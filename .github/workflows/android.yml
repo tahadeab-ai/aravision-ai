@@ -101,7 +101,9 @@ jobs:
         with:
           api-level: 31
           arch: x86_64
-          profile: pixel_5
+          profile: pixel_2
+          disk-size: 2048M
+          emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front none
           script: bash scripts/runtime.sh
