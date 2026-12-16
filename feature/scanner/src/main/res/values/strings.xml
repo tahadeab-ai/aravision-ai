@@ -27,4 +27,8 @@
     <string name="reset">Full frame</string>
     <string name="next">Preview</string>
     <string name="save">Accept page</string>
+    <string name="exit_scan">Close</string>
+    <string name="confirm_clear">Discard all unsaved pages?</string>
+    <string name="cancel_clear">Cancel</string>
+    <string name="undo_crop">Undo crop</string>
 </resources>

@@ -36,6 +36,10 @@ data class PageEntity(
 
 @Dao
 interface LibraryDao {
+    @Query("UPDATE documents SET title=:title WHERE id=:id")
+    suspend fun rename(id:String,title:String)
+    @Query("SELECT * FROM pages WHERE documentId=:id ORDER BY position LIMIT 1")
+    suspend fun cover(id:String):PageEntity?
     @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
     fun recent(): Flow<List<DocumentEntity>>
 

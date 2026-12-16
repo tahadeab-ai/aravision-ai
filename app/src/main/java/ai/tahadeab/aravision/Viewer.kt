@@ -1,0 +1,128 @@
+package ai.tahadeab.aravision
+
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import ai.tahadeab.aravision.core.database.*
+import ai.tahadeab.aravision.feature.scanner.decode
+import kotlinx.coroutines.*
+import java.io.File
+
+@Composable
+internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxSize()) {
+    val image by produceState<Bitmap?>(null,path,limit) {
+        value=null
+        value=withContext(Dispatchers.IO) {
+            try { decode(File(path),limit) } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
+        }
+    }
+    Box(modifier,contentAlignment=Alignment.Center) {
+        image?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize()) }
+            ?: Text(stringResource(R.string.unavailable),maxLines=2)
+    }
+}
+
+@Composable
+internal fun Updates() {
+    val ctx=LocalContext.current
+    val info=remember(ctx){ctx.packageManager.getPackageInfo(ctx.packageName,0)}
+    Text("AraVision AI  ${info.versionName} (${info.versionCode})")
+    Text(stringResource(if(ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        R.string.debug_channel else R.string.release_channel))
+    Text(stringResource(R.string.offline_updates))
+}
+
+@Composable
+internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var message by remember { mutableIntStateOf(0) }
+    val pages by produceState<List<PageEntity>?>(null,doc.id) {
+        value=try { dao.pages(doc.id) } catch(_:Exception){ emptyList() }
+    }
+    var original by rememberSaveable(doc.id){mutableStateOf(false)}
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun export(path:String, uri:android.net.Uri?) {
+        busy=true
+        scope.launch {
+            try {
+                val share=withContext(Dispatchers.IO) {
+                    val target=uri ?: File(ctx.cacheDir,"exports").let { dir ->
+                        dir.mkdirs()
+                        dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                        FileProvider.getUriForFile(ctx,ctx.packageName+".files",File.createTempFile("scan",".jpg",dir))
+                    }
+                    val bitmap=decode(File(path),2560)
+                    try {
+                        requireNotNull(ctx.contentResolver.openOutputStream(target,"wt")).use {
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG,95,it))
+                        }
+                    } finally { bitmap.recycle() }
+                    target
+                }
+                if(uri==null) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type="image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM,share)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                },null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else message=R.string.saved
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){message=R.string.unavailable}
+            catch(_:OutOfMemoryError){message=R.string.unavailable}
+            finally {busy=false}
+        }
+    }
+    val picker=rememberLauncherForActivityResult(CreateDocument("image/jpeg")) { uri ->
+        if(uri!=null) pending?.let { export(it,uri) }
+        pending=null
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick=back){Text(stringResource(R.string.back))}
+            Text(doc.title,maxLines=1,modifier=Modifier.weight(1f))
+        }
+        val items=pages
+        if(items==null) { LinearProgressIndicator(); return@Column }
+        if(items.isEmpty()){Text(stringResource(R.string.unavailable));return@Column}
+        val pager=rememberPagerState { items.size }
+        fun path(i:Int)=items[i].let { if(original) it.originalPath else it.processedPath?:it.originalPath }
+        HorizontalPager(pager,Modifier.weight(1f)) { i ->
+            var zoom by remember(i,original){mutableFloatStateOf(1f)}
+            var pan by remember(i,original){mutableStateOf(Offset.Zero)}
+            val state=rememberTransformableState { factor,delta,_ ->
+                zoom=(zoom*factor).coerceIn(1f,5f)
+                pan=if(zoom==1f) Offset.Zero else pan+delta
+            }
+            Box(Modifier.fillMaxSize().graphicsLayer { clip=true }) {
+                Picture(path(i),1600,Modifier.fillMaxSize().transformable(state,canPan={zoom>1f})
+                    .graphicsLayer { scaleX=zoom;scaleY=zoom
+                        translationX=pan.x.coerceIn(-size.width*(zoom-1)/2,size.width*(zoom-1)/2)
+                        translationY=pan.y.coerceIn(-size.height*(zoom-1)/2,size.height*(zoom-1)/2)
+                    })
+            }
+        }
+        if(message!=0) Text(stringResource(message))
+        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
+            Text(stringResource(R.string.page,pager.currentPage+1,items.size))
+            FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
+            TextButton(enabled=!busy,onClick={pending=path(pager.currentPage);picker.launch("AraVision.jpg")}){Text(stringResource(R.string.export_image))}
+            TextButton(enabled=!busy,onClick={export(path(pager.currentPage),null)}){Text(stringResource(R.string.share))}
+        }
+    }
+}

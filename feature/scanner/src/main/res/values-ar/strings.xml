@@ -27,4 +27,8 @@
     <string name="reset">كامل الصورة</string>
     <string name="next">معاينة</string>
     <string name="save">اعتماد الصفحة</string>
+    <string name="exit_scan">إغلاق</string>
+    <string name="confirm_clear">تجاهل كل الصفحات غير المحفوظة؟</string>
+    <string name="cancel_clear">إلغاء</string>
+    <string name="undo_crop">تراجع عن القص</string>
 </resources>

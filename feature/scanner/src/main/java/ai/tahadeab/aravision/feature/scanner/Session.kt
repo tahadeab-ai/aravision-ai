@@ -18,7 +18,7 @@ internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
 internal data class Shot(val file:File,val split:Boolean,val preset:Preset)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
     val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true)
-internal fun decode(f:File, limit:Int=0):Bitmap {
+fun decode(f:File, limit:Int=0):Bitmap {
     val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
     BitmapFactory.decodeFile(f.path,opts)
     require(opts.outWidth>0 && opts.outHeight>0)
@@ -54,6 +54,9 @@ internal class Session(app:Application):AndroidViewModel(app) {
     var review by mutableStateOf<Review?>(null)
     var busy by mutableStateOf(false)
     var failed by mutableStateOf(false)
+    val finalShot get()=queue.size==1
+    val position get()=pages.size+1
+    var confirm by mutableStateOf(false)
     fun target()=File(temp,UUID.randomUUID().toString()+".jpg")
     private fun task(block:suspend ()->Unit){
         if(busy)return
@@ -86,7 +89,15 @@ internal class Session(app:Application):AndroidViewModel(app) {
                     f.outputStream().use { input.copyTo(it) }
                 }
             }
-            add(f)
+            val imported=withContext(Dispatchers.IO) {
+                val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                BitmapFactory.decodeFile(f.path,opts)
+                val mime=requireNotNull(opts.outMimeType)
+                val ext=android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                    ?.takeIf { it.matches(Regex("[a-zA-Z0-9]+")) } ?: "img"
+                File(temp,f.nameWithoutExtension+"."+ext).also { if(it!=f) check(f.renameTo(it)) }
+            }
+            add(imported)
         }
         if(mode!=Mode.BATCH && queue.isNotEmpty()) open()
     }
@@ -95,7 +106,7 @@ internal class Session(app:Application):AndroidViewModel(app) {
         val shot=queue.first()
         review=withContext(Dispatchers.Default){
             val bmp=decode(shot.file,1200)
-            val ratio=minOf(1.0,480.0/bmp.width)
+            val ratio=minOf(1.0,480.0/maxOf(bmp.width,bmp.height))
             val small=Bitmap.createScaledBitmap(bmp,(bmp.width*ratio).toInt().coerceAtLeast(1),
                 (bmp.height*ratio).toInt().coerceAtLeast(1),true)
             val corners=try { Vision.detect(small) } finally { if(small!==bmp)small.recycle() }
@@ -111,11 +122,11 @@ internal class Session(app:Application):AndroidViewModel(app) {
         try {
             withContext(Dispatchers.Default){
                 check(dir.isDirectory || dir.mkdirs())
-                val source=decode(r.shot.file)
+                val source=decode(r.shot.file,2560)
                 try {
                     repeat(if(r.shot.split)2 else 1){ index ->
                         val id=UUID.randomUUID().toString()
-                        val orig=File(dir,"${id}_orig.jpg")
+                        val orig=File(dir,"${id}_orig.${r.shot.file.extension}")
                         val proc=File(dir,"${id}_proc.jpg")
                         created.add(orig)
                         created.add(proc)
