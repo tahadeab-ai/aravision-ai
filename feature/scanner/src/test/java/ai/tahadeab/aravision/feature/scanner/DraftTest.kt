@@ -25,8 +25,9 @@ class DraftTest {
     private val root get()=File(app.noBackupFilesDir,"drafts")
     private val scans get()=File(app.filesDir,"scans")
     private val store get()=DraftStore(root,scans)
-    private fun image(file:File) {
+    private fun image(file:File,index:Int) {
         val bmp=Bitmap.createBitmap(80,60,Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(if(index==0) android.graphics.Color.WHITE else android.graphics.Color.BLUE)
         file.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG,92,it)) }
         bmp.recycle()
     }
@@ -57,7 +58,7 @@ class DraftTest {
         val id=UUID.randomUUID().toString()
         val shots=List(2){ i ->
             val file=store.target(id)
-            image(file)
+            image(file,i)
             Shot(file,false,Preset.ORIGINAL,store.digest(file),
                 Edit(Vision.full,Preset.ORIGINAL,0,false,i==0))
         }

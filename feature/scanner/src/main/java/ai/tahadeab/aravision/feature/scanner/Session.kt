@@ -129,7 +129,8 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         thumb=tiny
     }
     fun capture(file:File)=task {
-        add(file)
+        try { add(file) }
+        finally { if(sources.none { it.file==file }) file.delete() }
         if(mode!=Mode.BATCH) open()
     }
     fun import(uris:List<Uri>)=task {
@@ -162,7 +163,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                         else -> requireNotNull(android.webkit.MimeTypeMap.getSingleton()
                             .getExtensionFromMimeType(mime)?.takeIf { it.matches(Regex("[a-zA-Z0-9]+")) })
                     }
-                    val typed=File(temp,file.nameWithoutExtension+"."+ext)
+                    val typed=File(store.directory(doc),file.nameWithoutExtension+"."+ext)
                     if(typed!=file) check(file.renameTo(typed))
                     file=typed
                 }
