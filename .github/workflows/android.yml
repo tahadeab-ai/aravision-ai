@@ -1,32 +1,69 @@
 name: Android M2
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  crop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          set -o pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libopencv-java
+          src=core/opencv/src/main/java/ai/tahadeab/aravision/core/opencv
+          jar=$(dpkg -L libopencv-java | grep -E '/opencv[^/]*[.]jar$' | head -1)
+          jni=$(dirname "$(find /usr/lib -name 'libopencv_java*.so' -print -quit)")
+          javac -d /tmp -cp "$jar" "$src"/{Geometry,Detector}.java scripts/Benchmark.java
+          java -Djava.library.path="$jni" -cp "/tmp:$jar" Benchmark | tee -a "$GITHUB_STEP_SUMMARY"
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify wrapper
-        run: |
+          cache: gradle
+      - run: |
+          git rev-parse HEAD
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
-          chmod +x gradlew
-      - run: python3 scripts/verify.py
-      - run: python3 scripts/schema_test.py
-      - run: ./gradlew assembleDebug :core:opencv:testDebugUnitTest :core:database:testDebugUnitTest --stacktrace
-      - run: python3 scripts/verify.py app/build/outputs/apk/debug/app-debug.apk
-      - run: ./gradlew :app:assembleRelease --stacktrace
-      - run: python3 scripts/verify.py app/build/outputs/apk/release/*.apk
+          python3 scripts/verify.py
+          python3 scripts/schema_test.py
+      - run: ./gradlew :core:database:testDebugUnitTest :core:opencv:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - run: |
+          python3 scripts/verify.py app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+      - run: ./gradlew :app:lintDebug :app:assembleRelease --stacktrace
+      - run: |
+          python3 scripts/verify.py app/build/outputs/apk/release/*.apk
+          git diff --exit-code -- core/database/schemas
+          sha256sum app/build/outputs/apk/*/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AraVision-debug
+          path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AraVision-unsigned
+          path: app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: AraVision-M2
+          name: reports
           path: |
-            app/build/outputs/apk/debug/*.apk
-            core/database/schemas/
+            app/build/reports/
             core/*/build/reports/tests/
