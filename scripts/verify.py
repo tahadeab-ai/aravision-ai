@@ -30,3 +30,22 @@ for arg in sys.argv[1:]:
     if 'GITHUB_STEP_SUMMARY' in os.environ:
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: print(msg,file=f)
     if 'debug' in apk.name: assert size<40_000_000,msg
+
+    import hashlib, struct, subprocess
+    print(hashlib.sha256(apk.read_bytes()).hexdigest())
+    if os.environ.get("ANDROID_HOME"):
+        tool=Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0/aapt"
+        perms=subprocess.check_output([tool,"dump","permissions",apk],text=True)
+        print(perms)
+        assert "android.permission.CAMERA" in perms
+        assert not set(re.findall(r"android\.permission\.\w+",perms))-{"android.permission.CAMERA","android.permission.WAKE_LOCK","android.permission.FOREGROUND_SERVICE"}
+    with ZipFile(apk) as z:
+        assert not any(n.lower().endswith((".tflite",".onnx",".binmodel",".safetensors",".pt",".ggml")) for n in z.namelist())
+        for lib in libs:
+            data=z.read(lib)
+            assert data[:6]==b'\x7fELF\x02\x01'
+            start=struct.unpack_from("<Q",data,32)[0]
+            step,count=struct.unpack_from("<HH",data,54)
+            aligns=[struct.unpack_from("<Q",data,p+48)[0] for p in range(start,start+step*count,step) if struct.unpack_from("<I",data,p)[0]==1]
+            print(lib.filename,"16K ELF ready:",min(aligns)>=16384,aligns)
+
