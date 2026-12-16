@@ -83,9 +83,15 @@ class RuntimeNavigationTest {
         val uri=FileProvider.getUriForFile(context,context.packageName+".files",file)
         Intents.init()
         try {
-            Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_OK,Intent().setData(uri)))
+            Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_OK,Intent().apply { setDataAndType(uri,"image/png");clipData=android.content.ClipData.newRawUri("fixture",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }))
             tap("Import photos")
-            waitText("Drag the corners")
+            ui.waitForIdle()
+            check(Intents.getIntents().isNotEmpty()) { "Picker was not launched" }
+            try { waitText("Drag the corners") }
+            catch(error:Throwable){
+                screen("failure-import")
+                throw AssertionError("Import review missing",error)
+            }
             screen("06-import")
         } finally { Intents.release() }
         tap("Preview")

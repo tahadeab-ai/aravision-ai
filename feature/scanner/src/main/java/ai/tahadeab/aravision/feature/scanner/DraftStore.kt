@@ -18,9 +18,12 @@ internal data class Edit(val corners:Array<Pt>,val preset:Preset,val turns:Int,
 internal data class Draft(val id:String,val mode:Mode,val split:Boolean,val shots:List<Shot>,
                          val cursor:Int,val reviewing:Boolean)
 
-internal class DraftStore(private val root:File, private val scans:File,
+internal class DraftStore(root:File, scans:File,
                           private val free:(File)->Long={it.usableSpace}) {
-    private val record=File(root,"current.json")
+    // Android may alias /data/user/0 to /data/data. Normalize trusted roots only.
+    private val root=root.canonicalFile
+    private val scans=scans.canonicalFile
+    private val record=File(this.root,"current.json")
     private fun child(dir:File,name:String):File {
         require(dir.absoluteFile==dir.canonicalFile)
         return File(dir,name).also { require(it.absoluteFile==it.canonicalFile && it.parentFile==dir) }
