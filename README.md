@@ -1,18 +1,30 @@
-# AraVision AI • Android M2
+# AraVision AI · 0.2.1 (3)
 
-Offline scanning foundation. Open the Scan tab, grant camera access or select one or more photos. Choose Auto, Document / Book, Receipt / ID or Batch. Auto shutter is optional. The camera uses a shared CameraX viewport. Capture is manual when there is no stable quad. Batch stays in the viewfinder until Review is tapped.
+[![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg?branch=feat%2Fm2-1-scanner-experience)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
 
-Drag a corner to crop. Full frame restores the uncropped image. Preview applies the warp. Choose one of four presets, rotate, or hold to compare against the original. Accept each queued capture to commit the document. Book splits occur in the upright warped spread before rotating each leaf. Arabic starts on the right. Each leaf stores a byte copy of the same original spread. Imported photo bytes are preserved, even if their actual encoding differs from the private _orig.jpg filename. Library lists saved titles. Preview is downsampled and the saved image is rendered again at source resolution. Sources or warped targets over 32 megapixels are rejected to bound memory. Unsaved review sessions are in memory and do not survive process death.
+ماسح ضوئي يعمل محليًا على Android 8 فأحدث بمعمارية ARM64. اختر الكاميرا أو استورد صورًا، ثم صحّح الزوايا واحفظ الصفحات. يتيح وضع الكتاب تقسيم الصفحتين حسب اتجاه القراءة. تعرض المكتبة الصور الأصلية والمعالجة وتتيح البحث والتسمية والمشاركة. يمكنك إخفاء المصغرات في الإعدادات.
 
-## Build gates
-Use JDK 17 and Android SDK 35. The Actions workflow checks locale parity, debug assembly, JVM tests, ABI, size and R8 release assembly. Release is unsigned. Debug is for testing only. See ARCHITECTURE.md for locked decisions.
+Offline ARM64 scanner for Android 8+. Choose Auto, Document / Book, Receipt / ID or Batch. Drag corners, reset to full frame for ordinary photos, compare by holding the preview, and save after reviewing the last shot. Search, favorite, rename and page through scans. JPEG exports use the system picker or a temporary share grant.
 
-## Physical device sign-off
-1. On ARM64, check camera denial, settings return and multi-select without broad storage grants. Test English and Arabic, portrait and landscape, dark and light.
-2. Check overlay registration on all four corners near each screen edge. Test glare, motion, no border, tilted documents, manually cropped photos and changing orientation.
-3. Hold a page still for 1.5 seconds. Verify a single shutter event, remove it and present another. In batch check counts, thumbnail, order and last-page commit.
-4. Compare a book spread with an odd width in both reading directions. Check each preset on Arabic text, a faded receipt and a page in shadow. Compare original hashes with the input.
-5. Verify Room positions, distinct private paths, untouched AI fields, persistence after restart, immediate Library refresh, and behavior under low space.
-6. In a debug session enable AraVisionCV debug logging. Capture analysis_ns after warmup for 300 frames. Report median, p95 and fraction above 25 ms, total PSS and native allocation trend over 50 captures. Test with a release-like build too. Do not treat JVM tests as camera or leak measurements.
+## Privacy and recovery / الخصوصية والاستعادة
 
-No M3 PDF work, OCR, model downloads or inference.
+Original bytes remain in private storage. Render and export inputs are sampled to 2560 px on the long side. Room v1 commits ordered pages together. Android may restore cached inputs after interruption, restarting review. Cache eviction can lose unsaved work. Hide previews affects Home and Library only. Shared JPEGs leave the app. No OTA, inference, OCR or PDF tools.
+
+لا تحذف تطبيق M2 أو بياناته عند اختلاف التوقيع. استخدم جهاز اختبار منفصلًا. قد تفقد الصور غير المحفوظة إذا مسح النظام الذاكرة المؤقتة. لا توجد تحديثات تلقائية.
+
+## Build and contribute / البناء والمساهمة
+
+Use GitHub Actions with JDK 17, SDK 35 and the checked-in Gradle 8.11.1 wrapper. The workflow defines all commands. Debug APKs use temporary test keys. Unsigned release builds validate R8 and resource shrinking only. Submit reviewed PRs with synthetic fixtures, both locales, passing checks and device notes. Never attach private scans.
+
+Compose and Hilt host the workspace. CameraX sends cropped luma frames to OpenCV. Room stores paths and metadata. See [verification](VERIFICATION.md) and [architecture](ARCHITECTURE.md).
+
+## Attribution / التراخيص
+
+AndroidX, CameraX, Room, Hilt and [OpenCV 4.11](https://opencv.org/license/) use Apache-2.0 compatible terms. Preserve upstream notices and check bundled third-party notices before redistribution. GRADLE-LICENSE applies to the wrapper. No license for the application source is granted here.
+
+## Device matrix / الأجهزة
+
+| Device | Status |
+|---|---|
+| Galaxy Note10 · Android 12 | Pending physical verification / بانتظار الاختبار |
+| Galaxy Tab S8 | Pending tablet verification / بانتظار الاختبار |

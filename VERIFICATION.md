@@ -1,27 +1,14 @@
-# M2 cloud build verification
+# Candidate verification
+M2 main [49845194599](https://github.com/tahadeab-ai/aravision-ai/actions/runs/49845194599) passed. Debug 22,897,430 bytes. Release unsigned 11,809,471 bytes.
+Candidate evidence is attached to the PR. Host OpenCV results use synthetic grayscale inputs and a static false-lock proxy. They cannot establish real shutter timing. Check compressed native libraries separately for ELF alignment.
+Pending physical testing / مطلوب اختبار جهاز حقيقي
+Review 20 pages and track 50 captures. Test launcher masks, stock and themed. Keep M2 intact. Roll back by closing the candidate PR and retaining main. Use a spare device for test builds.
+## Physical device sign-off
+1. On ARM64, check camera denial, settings return and multi-select without broad storage grants. Test English and Arabic, portrait and landscape, dark and light.
+2. Check overlay registration on all four corners near each screen edge. Test glare, motion, no border, tilted documents, manually cropped photos and changing orientation.
+3. Hold a page still for 1.5 seconds. Verify a single shutter event, remove it and present another. In batch check counts, thumbnail, order and last-page commit.
+4. Compare a book spread with an odd width in both reading directions. Check each preset on Arabic text, a faded receipt and a page in shadow. Compare original hashes with the input.
+5. Verify Room positions, distinct private paths, untouched AI fields, persistence after restart, immediate Library refresh, and behavior under low space.
+6. In a debug session enable AraVisionCV debug logging. Capture analysis_ns after warmup for 300 frames. Report median, p95 and fraction above 25 ms, total PSS and native allocation trend over 50 captures. Test with a release-like build too. Do not treat JVM tests as camera or leak measurements.
 
-JDK 17, Gradle 8.11.1, Android SDK 35. Isolated cloud build. No GitHub Actions run or hardware test.
-
-AraVision-M2-debug.apk | 22897430 bytes | SHA-256 aaa6488ad449f572cf7105138376d52f635c74a057bf0bbc5d504ba0281c6148
-
-app-release-unsigned.apk | 11809407 bytes | SHA-256 a8a13f5e493da326fc0858dff722efb0700c5b24e3b723f3c18ec9d3fb149658
-
-## ai.tahadeab.aravision.core.database.PageTest
-
-- invalidStatus
-- defaults
-- protectSource
-
-## ai.tahadeab.aravision.core.opencv.GeometryTest
-
-- preview
-- book
-- permutations
-- invalid
-
-## ai.tahadeab.aravision.core.opencv.TrackerTest
-
-- movingOrDisabled
-- stableLockOnlyOnce
-
-SQL smoke test passed for the exported v1 schema using host SQLite. Locale check passed on 38 entries. Debug v2 signature verified. Test keys are not release credentials. See README.md for acceptance steps.
+No M3 PDF work, OCR, model downloads or inference.

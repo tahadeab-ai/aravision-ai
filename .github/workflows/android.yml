@@ -1,7 +1,7 @@
 name: Android M2
 on:
   push:
-    branches: [main, feat/m2-1-scanner-experience]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
