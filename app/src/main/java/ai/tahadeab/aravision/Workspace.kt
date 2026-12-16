@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -240,7 +241,7 @@ private fun ScanGlyph(){
                 TextButton(all){Text(stringResource(R.string.all_items))}
             }}
         } else item(span={GridItemSpan(maxLineSpan)}) {
-            val focus=LocalFocusManager.current
+            val filters=remember { androidx.compose.ui.focus.FocusRequester() }
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.library),Modifier.testTag("library-title"),
                     style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
@@ -250,11 +251,11 @@ private fun ScanGlyph(){
                     singleLine=true,shape=Sheet,
                     keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
                         imeAction=androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={focus.clearFocus()}),
+                    keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={filters.requestFocus()}),
                     leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
                 Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))})
+                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.focusRequester(filters))
                     FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
                 }
             }
