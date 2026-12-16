@@ -77,7 +77,12 @@ class WorkspaceTest {
         ui.onNodeWithText("Preview").assertIsDisplayed().performClick()
         ui.waitUntil(30000) { ui.onAllNodes(hasText("Accept page") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Accept page").assertIsDisplayed().performClick()
-        ui.waitUntil(30000) { saved.isNotEmpty() }
+        // Synchronize the paused Robolectric main looper with the background encode.
+        ui.waitUntil(30000) {
+            val errors=ui.onAllNodesWithText("Could not finish.",substring=true).fetchSemanticsNodes()
+            check(errors.isEmpty()) { "Saving the accepted page failed" }
+            saved.isNotEmpty()
+        }
         ui.waitForIdle()
         ui.activityRule.scenario.recreate()
         val page=saved.single()
