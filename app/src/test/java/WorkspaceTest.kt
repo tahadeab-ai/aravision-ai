@@ -1,7 +1,10 @@
 package ai.tahadeab.aravision
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.activity.ComponentActivity
+import org.robolectric.Shadows.shadowOf
 import androidx.compose.ui.platform.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.Density
@@ -18,7 +21,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],application=android.app.Application::class)
 class WorkspaceTest {
-    @get:Rule val ui=createComposeRule()
+    @get:Rule val ui=createAndroidComposeRule<ComponentActivity>()
     private val dao=object:LibraryDao {
         override fun recent()=flowOf(emptyList<DocumentEntity>())
         override fun count()=flowOf(0)
@@ -44,4 +47,31 @@ class WorkspaceTest {
     @Test @Config(qualifiers="en-rUS-w360dp-h800dp-port-notnight") fun small()=checkHome(1f)
     @Test @Config(qualifiers="ar-rSA-ldrtl-w600dp-h960dp-port-night") fun arabic()=checkHome(2f)
     @Test @Config(qualifiers="en-rUS-w840dp-h420dp-land-night") fun landscape()=checkHome(2f)
+    private fun navigate(arabic:Boolean, granted:Boolean) {
+        val app=shadowOf(ui.activity.application)
+        val permission=android.Manifest.permission.CAMERA
+        if(granted) app.grantPermissions(permission) else app.denyPermissions(permission)
+        val restore=StateRestorationTester(ui)
+        restore.setContent { Workspace(dao) }
+        val scan=if(arabic) "مسح" else "Scan"
+        val close=if(arabic) "إغلاق" else "Close"
+        val actions=if(arabic) listOf("كتاب","دفعة","استيراد صور") else listOf("Book","Batch","Import photos")
+        for((i,label) in (listOf(scan,scan)+actions).withIndex()){
+            val button=ui.onAllNodesWithText(label)[if(i==1) 1 else 0]
+            button.performClick()
+            ui.onNodeWithText(close).assertExists()
+            if(!granted) ui.onNodeWithText(if(arabic)"السماح بالكاميرا" else "Allow camera").assertExists()
+            if(i==0){
+                restore.emulateSavedInstanceStateRestore()
+                ui.onNodeWithText(close).assertExists()
+            }
+            if(i%2==0) ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            else ui.onNodeWithText(close).performClick()
+            ui.onNodeWithText("AraVision AI").assertExists()
+        }
+    }
+    @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp") fun scanDenied()=navigate(false,false)
+    @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicDenied()=navigate(true,false)
+    @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp") fun scanGranted()=navigate(false,true)
+    @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicGranted()=navigate(true,true)
 }
