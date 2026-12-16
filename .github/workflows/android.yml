@@ -17,6 +17,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/checkout@v4
+        with:
+          ref: 376da3feed78dca78fa8464b69fc95d8011485a9
+          path: rc1
+          persist-credentials: false
       - run: |
           set -o pipefail
           sudo apt-get update -qq
@@ -24,8 +29,12 @@ jobs:
           src=core/opencv/src/main/java/ai/tahadeab/aravision/core/opencv
           jar=$(dpkg -L libopencv-java | grep -E '/opencv[^/]*[.]jar$' | head -1)
           jni=$(dirname "$(find /usr/lib -name 'libopencv_java*.so' -print -quit)")
-          javac -d /tmp -cp "$jar" "$src"/{Geometry,Detector}.java scripts/Benchmark.java
-          java -Djava.library.path="$jni" -cp "/tmp:$jar" Benchmark | tee -a "$GITHUB_STEP_SUMMARY"
+          sed 's/Detector/RcDetector/g' "rc1/$src/Detector.java" > /tmp/RcDetector.java
+          sed 's/class Tracker/class RcTracker/' "rc1/$src/Tracker.kt" > /tmp/RcTracker.kt
+          javac -d /tmp -cp "$jar" "$src"/{Geometry,Detector}.java /tmp/RcDetector.java
+          kotlinc -cp /tmp "$src/Tracker.kt" /tmp/RcTracker.kt -include-runtime -d /tmp/tracking.jar
+          javac -d /tmp -cp "/tmp:/tmp/tracking.jar:$jar" scripts/Benchmark.java
+          java -Djava.library.path="$jni" -cp "/tmp:/tmp/tracking.jar:$jar" Benchmark | tee -a "$GITHUB_STEP_SUMMARY"
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35

@@ -20,6 +20,12 @@ public final class Detector {
             Imgproc.adaptiveThreshold(blurred,mask,255,Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
                 Imgproc.THRESH_BINARY,41,5);
             search.rank(mask,blurred);
+            // A dark page can disappear into the background of the bright-page mask.
+            if(search.best==null) {
+                Imgproc.adaptiveThreshold(blurred,mask,255,Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                    Imgproc.THRESH_BINARY_INV,41,5);
+                search.rank(mask,blurred);
+            }
             return search.best;
         } finally { kernel.release(); mask.release(); blurred.release(); }
     }
@@ -79,7 +85,7 @@ public final class Detector {
                 if(delta>=14) supported++;
                 contrast+=Math.min(1,delta/55);
             }
-            if(supported<10) return 0;
+            if(supported<12) return 0;
             hits+=supported;
         }
         return .20*fit+.17*alignment/4+.33*hits/80+.22*contrast/80+.08*area-.16*border;

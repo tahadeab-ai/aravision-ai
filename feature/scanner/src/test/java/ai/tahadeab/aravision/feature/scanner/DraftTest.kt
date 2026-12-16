@@ -64,6 +64,31 @@ class DraftTest {
         }
         return Draft(id,Mode.BATCH,false,shots,1,true)
     }
+    @Test fun croppedLumaAndSavedRotation(){
+        val buffer=java.nio.ByteBuffer.wrap(ByteArray(96){it.toByte()})
+        buffer.position(3)
+        val (y,w,h)=sampleLuma(buffer,2,1,3,2,16,2)
+        assertEquals(3,w)
+        assertEquals(2,h)
+        assertArrayEquals(byteArrayOf(23,25,27,39,41,43),y)
+        assertEquals(3,buffer.position())
+        val wide=sampleLuma(java.nio.ByteBuffer.allocate(960*480),0,0,960,480,960,1)
+        assertEquals(480,wide.second)
+        assertEquals(240,wide.third)
+        val jpeg=store.target(UUID.randomUUID().toString())
+        image(jpeg,0)
+        android.media.ExifInterface(jpeg.path).apply {
+            setAttribute(android.media.ExifInterface.TAG_ORIENTATION,"6")
+            saveAttributes()
+        }
+        val upright=decode(jpeg,120)
+        assertEquals(60,upright.width)
+        assertEquals(80,upright.height)
+        val pt=Geometry.map(Geometry.Pt(.25,.75),90,upright.width.toDouble(),upright.height.toDouble())
+        assertEquals(15.0,pt.x,0.001)
+        assertEquals(20.0,pt.y,0.001)
+        upright.recycle()
+    }
     @Test fun journalFailuresPreserveLastCompleteEdit() {
         val job=fixture()
         val q=Vision.full

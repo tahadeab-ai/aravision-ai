@@ -19,19 +19,27 @@ import ai.tahadeab.aravision.core.opencv.Geometry.Pt
 import kotlinx.coroutines.*
 import kotlin.math.*
 
+// CameraX already crops all three use cases to the same FILL_CENTER viewport.
+internal fun sampleLuma(buffer:java.nio.ByteBuffer,left:Int,top:Int,width:Int,height:Int,
+                       rowStride:Int,pixelStride:Int):Triple<ByteArray,Int,Int> {
+    require(width>0 && height>0 && rowStride>0 && pixelStride>0)
+    val scale=minOf(1.0,480.0/max(width,height))
+    val w=max(1,(width*scale).roundToInt())
+    val h=max(1,(height*scale).roundToInt())
+    val origin=buffer.position()+top*rowStride+left*pixelStride
+    val y=ByteArray(w*h)
+    for(j in 0 until h){
+        val start=origin+((j+.5)*height/h).toInt()*rowStride
+        for(i in 0 until w)y[j*w+i]=buffer.get(start+((i+.5)*width/w).toInt()*pixelStride)
+    }
+    return Triple(y,w,h)
+}
+
 private suspend fun analyze(frame:ImageProxy):Array<Pt>? {
     val crop=frame.cropRect
     val plane=frame.planes[0]
-    val buf=plane.buffer.duplicate()
-    val origin=buf.position()
-    val scale=minOf(1.0,480.0/max(crop.width(),crop.height()))
-    val w=max(1,(crop.width()*scale).roundToInt())
-    val h=max(1,(crop.height()*scale).roundToInt())
-    val y=ByteArray(w*h)
-    for(j in 0 until h){
-        val start=origin+(crop.top+j*crop.height()/h)*plane.rowStride
-        for(i in 0 until w)y[j*w+i]=buf.get(start+(crop.left+i*crop.width()/w)*plane.pixelStride)
-    }
+    val sample=sampleLuma(plane.buffer,crop.left,crop.top,crop.width(),crop.height(),plane.rowStride,plane.pixelStride)
+    val (y,w,h)=sample
     val quad=Vision.detect(y,w,h)?:return null
     return Geometry.order(quad.map { Geometry.map(it,frame.imageInfo.rotationDegrees,1.0,1.0) }.toTypedArray())
 }
