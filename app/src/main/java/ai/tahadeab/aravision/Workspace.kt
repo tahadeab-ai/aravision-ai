@@ -61,7 +61,10 @@ fun Workspace(dao:LibraryDao){
     val config=remember(system,language) { Configuration(system).apply {
         if(language!=0)setLocale(Locale(if(language==1)"ar" else "en"))
     } }
-    val ctx=remember(config,base){base.createConfigurationContext(config)}
+    val ctx=remember(config,base) {
+        // Launcher and Back dispatchers resolve their owners through the Activity context chain.
+        android.view.ContextThemeWrapper(base,0).apply { applyOverrideConfiguration(config) }
+    }
     val rtl=config.layoutDirection==1
     val dark=theme==2 || (theme==0 && isSystemInDarkTheme()) || tab==1
     val colors=if(dark)darkColorScheme(primary=Mint,onPrimary=Ink,background=Color(0xFF08181F),
