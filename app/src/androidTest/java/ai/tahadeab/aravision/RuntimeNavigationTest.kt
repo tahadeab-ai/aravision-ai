@@ -104,6 +104,16 @@ class RuntimeNavigationTest {
         ui.onAllNodes(hasText("Scan ",substring=true))[0].performClick()
         waitText("Page 1")
         screen("07-reopen")
+        try {
+            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+            ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
+            waitText("Page 1")
+            screen("07-landscape")
+        } finally {
+            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+        }
+        ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
+        waitText("Page 1")
         back()
         tap("Home")
         ui.onAllNodesWithText("Scan")[1].performClick()

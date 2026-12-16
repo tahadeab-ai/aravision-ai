@@ -18,8 +18,8 @@ android {
         minSdk = 26
         applicationId = "ai.tahadeab.aravision"
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if(emulatorTest) "x86_64" else "arm64-v8a" }
     }
@@ -28,7 +28,7 @@ android {
         if(!emulatorTest) excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
     } }
     buildTypes {
-        getByName("debug") { if(emulatorTest) applicationIdSuffix = ".emulator" }
+        getByName("debug") { applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview" }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
