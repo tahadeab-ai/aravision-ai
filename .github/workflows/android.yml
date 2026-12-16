@@ -33,7 +33,7 @@ jobs:
           sed 's/class Tracker/class RcTracker/' "rc1/$src/Tracker.kt" > /tmp/RcTracker.kt
           javac -d /tmp -cp "$jar" "$src"/{Geometry,Detector}.java /tmp/RcDetector.java
           kotlinc -cp /tmp "$src/Tracker.kt" /tmp/RcTracker.kt -include-runtime -d /tmp/tracking.jar
-          javac -d /tmp -cp "/tmp:/tmp/tracking.jar:$jar" scripts/Benchmark.java
+          javac -sourcepath "" -d /tmp -cp "/tmp:/tmp/tracking.jar:$jar" scripts/Benchmark.java
           java -Djava.library.path="$jni" -cp "/tmp:/tmp/tracking.jar:$jar" Benchmark | tee -a "$GITHUB_STEP_SUMMARY"
   build:
     runs-on: ubuntu-latest
