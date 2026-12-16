@@ -64,10 +64,12 @@ class WorkspaceTest {
             }
         })
         ui.waitUntil(30000) { ui.onAllNodesWithText("Preview").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Preview").performClick()
+        ui.onNodeWithText("Preview").assertIsDisplayed().performClick()
         ui.waitUntil(30000) { ui.onAllNodes(hasText("Accept page") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Accept page").performClick()
+        ui.onNodeWithText("Accept page").assertIsDisplayed().performClick()
         ui.waitUntil(30000) { saved.isNotEmpty() }
+        ui.waitForIdle()
+        ui.activityRule.scenario.recreate()
         val page=saved.single()
         val source=java.io.File(page.originalPath)
         Assert.assertEquals("png",source.extension)

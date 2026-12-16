@@ -221,13 +221,15 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
         }
     }
     SliderRow {
+        if(r.editing){
+            Button(enabled=!s.busy,onClick={s.review=r.copy(editing=false)}){Text(stringResource(R.string.next))}
+        } else Button(enabled=result!=null && !s.busy,onClick={s.save(dao,rtl,title,done)}){
+            Text(stringResource(if(s.finalShot) R.string.save else R.string.next))
+        }
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
         if(r.editing){
             TextButton(enabled=!s.busy,onClick={s.review=r.copy(corners=initial)}){Text(stringResource(R.string.undo_crop))}
             TextButton(enabled=!s.busy,onClick={s.review=r.copy(corners=Vision.full)}){Text(stringResource(R.string.reset))}
-            Button(enabled=!s.busy,onClick={s.review=r.copy(editing=false)}){Text(stringResource(R.string.next))}
-        } else Button(enabled=result!=null && !s.busy,onClick={s.save(dao,rtl,title,done)}){
-            Text(stringResource(if(s.finalShot) R.string.save else R.string.next))
         }
     }
 }
