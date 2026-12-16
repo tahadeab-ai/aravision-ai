@@ -22,7 +22,8 @@ fun decode(f:File, limit:Int=0):Bitmap {
     val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
     BitmapFactory.decodeFile(f.path,opts)
     require(opts.outWidth>0 && opts.outHeight>0)
-    if(limit>0) while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize.coerceAtLeast(1)>limit*2)
+    if(limit>0) while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize.coerceAtLeast(1)>limit*2 ||
+        opts.outWidth.toLong()*opts.outHeight / opts.inSampleSize.coerceAtLeast(1) / opts.inSampleSize.coerceAtLeast(1)>8_000_000L)
         opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
     else require(opts.outWidth.toLong()*opts.outHeight<=32000000L)
     opts.inJustDecodeBounds=false
@@ -53,6 +54,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     var count by mutableIntStateOf(0)
     var thumb by mutableStateOf<Bitmap?>(null)
     var review by mutableStateOf<Review?>(null)
+    var taking by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var failed by mutableStateOf(false)
     val finalShot get()=queue.size==1

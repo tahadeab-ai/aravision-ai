@@ -16,6 +16,15 @@ class TrackerTest {
         for(t in 2500L..3900L step 100L)assertFalse(tracker.update(q,true,t))
         assertTrue(tracker.update(q,true,4000))
     }
+    @Test fun newPageRequiresFreshLock() {
+        val tracker=Tracker()
+        for(t in 0L..1500L step 100L) tracker.update(q,true,t)
+        assertTrue(tracker.fired)
+        val shifted=q.map { Pt(it.x+.14,it.y) }.toTypedArray()
+        for(t in 1600L..3000L step 100L) assertFalse(tracker.update(shifted,true,t))
+        assertTrue(tracker.update(shifted,true,3100))
+        assertFalse(tracker.update(shifted,true,3200))
+    }
     @Test fun movingOrDisabled(){
         val tracker=Tracker()
         for(t in 0L..2000L step 100L)assertFalse(tracker.update(q,false,t))

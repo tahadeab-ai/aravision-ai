@@ -37,7 +37,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
     val session=viewModel<Session>()
     var leaving by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun exit() {
-        if(session.busy)return
+        if(session.busy || session.taking)return
         if(session.count==0){session.discard();close()} else { leaving=true; session.confirm=true }
     }
     BackHandler { exit() }
@@ -79,20 +79,20 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     var flash by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     var auto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultAuto) }
-    var taking by remember { mutableStateOf(false) }
+    val taking=s.taking
     val capture:()->Unit={
         val c=camera
-        if(c!=null && !taking && !s.busy){
-            taking=true
+        if(c!=null && !s.taking && !s.busy && !s.confirm){
+            s.taking=true
             val f=s.target()
             c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
                 ContextCompat.getMainExecutor(ctx),object:ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(result:ImageCapture.OutputFileResults){ taking=false;s.capture(f) }
-                    override fun onError(exception:ImageCaptureException){ taking=false;s.failed=true;f.delete() }
+                    override fun onImageSaved(result:ImageCapture.OutputFileResults){ s.taking=false;s.capture(f) }
+                    override fun onError(exception:ImageCaptureException){ s.taking=false;s.failed=true;f.delete() }
                 })
         }
     }
-    val available=!s.busy && !taking
+    val available=!s.busy && !taking && !s.confirm
     SliderRow {
         TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
         TextButton(onClick=language,enabled=available){Text(if(LocalLayoutDirection.current==LayoutDirection.Rtl)"EN" else "عربي")}
