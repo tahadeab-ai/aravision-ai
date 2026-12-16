@@ -35,7 +35,13 @@ class WorkspaceTest {
     }
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun pickerCancelMixedInputAndReopen(){
+    fun pickerCancelMixedInputAndReopen()=exerciseReview(false)
+
+    @Test @Config(sdk=[31],qualifiers="en-rUS-w840dp-h420dp-land")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun landscapeReview()=exerciseReview(true)
+
+    private fun exerciseReview(landscape:Boolean){
         val app=shadowOf(ui.activity.application)
         app.denyPermissions(android.Manifest.permission.CAMERA)
         val resolver=shadowOf(ui.activity.contentResolver)
@@ -58,6 +64,7 @@ class WorkspaceTest {
         resolver.registerInputStream(bad,byteArrayOf(0,1,2).inputStream())
         ui.setContent { Workspace(dao) }
         fun deliver(result:Int,data:android.content.Intent?) {
+            if(landscape) ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Import photos"))
             ui.onNodeWithText("Import photos").performClick()
             ui.waitForIdle()
             ui.runOnIdle {
@@ -75,9 +82,15 @@ class WorkspaceTest {
             }
         })
         ui.waitUntil(30000) { ui.onAllNodesWithText("Preview").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Preview").assertIsDisplayed().performClick()
-        ui.waitUntil(30000) { ui.onAllNodes(hasText("Accept page") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Accept page").assertIsDisplayed().performClick()
+        if(landscape){
+            ui.onNodeWithText("Discard all").assertIsDisplayed().performClick()
+            ui.onNodeWithText("Cancel").performClick()
+            ui.onNodeWithText("Full frame").performScrollTo().performClick()
+            ui.onNodeWithText("Undo crop").assertIsEnabled().performClick()
+        }
+        ui.onNodeWithText("Preview").performScrollTo().assertIsDisplayed().performClick()
+        ui.waitUntil(30000) { ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Save document").assertIsDisplayed().performClick()
         // Synchronize the paused Robolectric main looper with the background encode.
         ui.waitUntil(30000) {
             val errors=ui.onAllNodesWithText("Could not finish.",substring=true).fetchSemanticsNodes()

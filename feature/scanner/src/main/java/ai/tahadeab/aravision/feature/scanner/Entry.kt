@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
@@ -141,8 +142,10 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     SliderRow {
         TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
         TextButton(onClick=language,enabled=available){Text(if(LocalLayoutDirection.current==LayoutDirection.Rtl)"EN" else "عربي")}
-        if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch))})
-        FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture))})
+        if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch)+" · "+
+            stringResource(if(torch) R.string.control_on else R.string.control_off))})
+        FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture)+" · "+
+            stringResource(if(auto) R.string.control_on else R.string.control_off))})
         if(s.mode==Mode.DOCUMENT_BOOK)
             FilterChip(s.split,{s.split=!s.split;s.checkpoint()},{Text(stringResource(R.string.split))},enabled=available)
     }
@@ -186,7 +189,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
 @Composable
 private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) {
     val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
-    val initial=remember(r.shot){r.corners}
+    var undo by remember(r.shot.file){ mutableStateOf<Array<Pt>?>(null) }
     var before by remember { mutableStateOf(false) }
     var result by remember(r) { mutableStateOf<Bitmap?>(null) }
     BackHandler(enabled=!s.busy){ s.adjust(if(r.editing)null else r.copy(editing=true)) }
@@ -200,14 +203,18 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
     }
     val image=if(before || r.editing)r.original else result
     val title=stringResource(R.string.document)+" "+DateFormat.getDateTimeInstance().format(Date())
-    Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance)+" · "+s.position+"/"+s.count)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+        Text("${s.position}/${s.count} · ")
+        if(r.shot.split) Text(stringResource(if(rtl) R.string.right_first else R.string.left_first)+" · ")
+        Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance))
+    }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(14.dp),contentAlignment=Alignment.Center){
         if(image==null && s.failed) Text(stringResource(R.string.failure)) else if(image==null) CircularProgressIndicator() else {
             val ratio=image.width.toFloat()/image.height
             val width=minOf(maxWidth,maxHeight*ratio)
             Box(Modifier.size(width,width/ratio)){
                 Image(image.asImageBitmap(),null,Modifier.fillMaxSize())
-                if(r.editing) Handles(r.corners,!s.busy,s::checkpoint){ s.adjust(r.copy(corners=it),false) }
+                if(r.editing) Handles(image,r.corners,!s.busy,{undo=it},s::checkpoint){ s.adjust(r.copy(corners=it),false) }
                 else if(r.shot.split && !before) Canvas(Modifier.fillMaxSize()){
                     if(r.turns%2==0)drawLine(Color(0xFF5AF2BF),Offset(size.width/2,0f),Offset(size.width/2,size.height),1.5.dp.toPx())
                     else drawLine(Color(0xFF5AF2BF),Offset(0f,size.height/2),Offset(size.width,size.height/2),1.5.dp.toPx())
@@ -215,46 +222,46 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
             }
         }
     }
-    if(!r.editing){
-        val names=listOf(R.string.original,R.string.magic,R.string.gray,R.string.bw)
-        SliderRow {
-            Preset.entries.forEach { p -> FilterChip(r.preset==p,{s.adjust(r.copy(preset=p))},
-                {Text(stringResource(names[p.ordinal]))},enabled=!s.busy) }
-        }
-        SliderRow {
-            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(editing=true))}){Text(stringResource(R.string.crop))}
-            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(turns=(r.turns+1)%4))}){Text(stringResource(R.string.rotate))}
-            Text(stringResource(R.string.hold),Modifier.pointerInput(Unit){
-                detectTapGestures(onPress={before=true;try {tryAwaitRelease()} finally {before=false}})
-            }.padding(14.dp))
-        }
-    }
     SliderRow {
         if(r.editing){
             Button(enabled=!s.busy,onClick={s.adjust(r.copy(editing=false))}){Text(stringResource(R.string.next))}
-        } else Button(enabled=result!=null && !s.busy,onClick={s.save(dao,rtl,title,done)}){
-            Text(stringResource(if(s.finalShot) R.string.accept_page else R.string.next))
+        } else Button(enabled=result!=null && !s.busy,onClick={if(s.review===r && !s.busy)s.save(dao,rtl,title,done)}){
+            Text(stringResource(if(s.finalShot) R.string.accept_page else R.string.next_page))
         }
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
         if(r.editing){
-            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(corners=initial))}){Text(stringResource(R.string.undo_crop))}
-            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(corners=Vision.full))}){Text(stringResource(R.string.reset))}
+            TextButton(enabled=!s.busy && undo!=null,onClick={undo?.let { s.adjust(r.copy(corners=it));undo=null }}){Text(stringResource(R.string.undo_crop))}
+            TextButton(enabled=!s.busy,onClick={undo=r.corners;s.adjust(r.copy(corners=Vision.full))}){Text(stringResource(R.string.reset))}
+        }
+        if(!r.editing){
+            val names=listOf(R.string.original,R.string.magic,R.string.gray,R.string.bw)
+                Preset.entries.forEach { p -> FilterChip(r.preset==p,{s.adjust(r.copy(preset=p))},
+                    {Text(stringResource(names[p.ordinal]))},enabled=!s.busy) }
+                TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(editing=true))}){Text(stringResource(R.string.crop))}
+                TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(turns=(r.turns+1)%4))}){Text(stringResource(R.string.rotate))}
+                Text(stringResource(R.string.hold),Modifier.pointerInput(Unit){
+                    detectTapGestures(onPress={before=true;try {tryAwaitRelease()} finally {before=false}})
+                }.padding(14.dp))
         }
     }
 }
 
 @Composable
-private fun Handles(points:Array<Pt>,enabled:Boolean,finish:()->Unit,update:(Array<Pt>)->Unit){
+private fun Handles(image:Bitmap,points:Array<Pt>,enabled:Boolean,startEdit:(Array<Pt>)->Unit,finish:()->Unit,update:(Array<Pt>)->Unit){
+    var active by remember { mutableIntStateOf(-1) }
+    val bitmap=remember(image){image.asImageBitmap()}
     val current by rememberUpdatedState(points)
     val send by rememberUpdatedState(update)
     Canvas(Modifier.fillMaxSize().pointerInput(enabled){
         if(!enabled)return@pointerInput
         var index=0
-        detectDragGestures(onDragEnd=finish,onDragCancel=finish,onDragStart={start->
+        detectDragGestures(onDragEnd={active=-1;finish()},onDragCancel={active=-1;finish()},onDragStart={start->
+            startEdit(current)
             index=current.indices.minBy { i ->
                 val p=current[i]
                 (Offset((p.x*size.width).toFloat(),(p.y*size.height).toFloat())-start).getDistance()
             }
+            active=index
         }){change,delta->
             change.consume()
             val p=current[index]
@@ -269,6 +276,25 @@ private fun Handles(points:Array<Pt>,enabled:Boolean,finish:()->Unit,update:(Arr
             drawLine(Color(0xFF5AF2BF),pos(i),pos((i+1)%4),1.5.dp.toPx())
             drawCircle(Color(0xFF113A42),10.dp.toPx(),pos(i))
             drawCircle(Color(0xFF5AF2BF),6.dp.toPx(),pos(i))
+        }
+        if(active in points.indices){
+            val point=pos(active)
+            val side=minOf(104.dp.toPx(),size.minDimension*.48f)
+            val left=if(point.x<size.width/2) size.width-side else 0f
+            val center=Offset(left+side/2,side/2)
+            val zoom=2.75f
+            val origin=center-point*zoom
+            clipRect(left,0f,left+side,side){
+                drawRect(Color.Black)
+                drawImage(bitmap,dstOffset=IntOffset(origin.x.toInt(),origin.y.toInt()),
+                    dstSize=IntSize((size.width*zoom).toInt().coerceAtLeast(1),(size.height*zoom).toInt().coerceAtLeast(1)))
+                val cross=Offset(10.dp.toPx(),0f)
+                val vertical=Offset(0f,cross.x)
+                drawLine(Color.Red,center-cross,center+cross,2.dp.toPx())
+                drawLine(Color.Red,center-vertical,center+vertical,2.dp.toPx())
+            }
+            drawRect(Color.White,Offset(left,0f),androidx.compose.ui.geometry.Size(side,side),
+                style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
         }
     }
 }

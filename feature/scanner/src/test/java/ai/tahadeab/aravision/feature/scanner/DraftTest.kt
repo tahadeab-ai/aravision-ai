@@ -138,8 +138,11 @@ class DraftTest {
         val s=restart()
         dao.failure=null
         val oldRecord=File(root,"current.json").readBytes()
-        s.save(dao,false,"test"){}
+        var completions=0
+        s.save(dao,false,"test"){completions++}
+        s.save(dao,false,"test"){completions++}
         settle(s)
+        assertEquals(1,completions)
         assertEquals(listOf(0,1),dao.rows.map { it.position })
         assertNull(store.read())
         File(root,"current.json").writeBytes(oldRecord)

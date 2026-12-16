@@ -26,7 +26,12 @@
     <string name="hold">Hold for original</string>
     <string name="reset">Full frame</string>
     <string name="next">Preview</string>
-    <string name="accept_page">Accept page</string>
+    <string name="accept_page">Save document</string>
+    <string name="next_page">Next page</string>
+    <string name="control_on">On</string>
+    <string name="control_off">Off</string>
+    <string name="right_first">Right page first</string>
+    <string name="left_first">Left page first</string>
     <string name="exit_scan">Close</string>
     <string name="confirm_clear">Discard all unsaved pages?</string>
     <string name="cancel_clear">Cancel</string>
