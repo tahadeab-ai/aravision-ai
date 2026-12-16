@@ -6,6 +6,11 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+val emulatorTest = providers.gradleProperty("emulatorTest").orNull == "true"
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    if (emulatorTest) it.enable = false
+}
+
 android {
     namespace = "ai.tahadeab.aravision"
     compileSdk = 35
@@ -15,13 +20,15 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.2.1"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += if(emulatorTest) "x86_64" else "arm64-v8a" }
     }
     packaging { jniLibs {
         useLegacyPackaging = true
-        excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
+        if(!emulatorTest) excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
     } }
     buildTypes {
+        getByName("debug") { if(emulatorTest) applicationIdSuffix = ".emulator" }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -38,6 +45,10 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    androidTestImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.espresso:espresso-intents:3.6.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
