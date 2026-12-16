@@ -1,0 +1,27 @@
+package ai.tahadeab.aravision.core.opencv
+
+import org.junit.Test
+import org.junit.Assert.*
+import ai.tahadeab.aravision.core.opencv.Geometry.Pt
+
+class TrackerTest {
+    private val q=arrayOf(Pt(.1,.1),Pt(.8,.1),Pt(.8,.8),Pt(.1,.8))
+    @Test fun stableLockOnlyOnce(){
+        val tracker=Tracker()
+        for(t in 0L..1400L step 100L) assertFalse(tracker.update(q,true,t))
+        assertTrue(tracker.update(q,true,1500))
+        assertFalse(tracker.update(q,true,1700))
+        assertFalse(tracker.update(null,true,2400))
+        assertNull(tracker.smooth)
+        for(t in 2500L..3900L step 100L)assertFalse(tracker.update(q,true,t))
+        assertTrue(tracker.update(q,true,4000))
+    }
+    @Test fun movingOrDisabled(){
+        val tracker=Tracker()
+        for(t in 0L..2000L step 100L)assertFalse(tracker.update(q,false,t))
+        for(t in 2100L..3300L step 100L)assertFalse(tracker.update(q,true,t))
+        val moved=q.copyOf().apply { this[0]=Pt(.15,.1) }
+        assertFalse(tracker.update(moved,true,3500))
+        assertEquals(.1175,tracker.smooth!![0].x,1e-6)
+    }
+}

@@ -1,0 +1,115 @@
+package ai.tahadeab.aravision.feature.scanner
+
+import android.os.SystemClock
+import androidx.camera.core.*
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import ai.tahadeab.aravision.core.opencv.*
+import ai.tahadeab.aravision.core.opencv.Geometry.Pt
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+private suspend fun analyze(frame:ImageProxy):Array<Pt>? {
+    val crop=frame.cropRect
+    val plane=frame.planes[0]
+    val buf=plane.buffer.duplicate()
+    val origin=buf.position()
+    val scale=minOf(1.0,480.0/max(crop.width(),crop.height()))
+    val w=max(1,(crop.width()*scale).roundToInt())
+    val h=max(1,(crop.height()*scale).roundToInt())
+    val y=ByteArray(w*h)
+    for(j in 0 until h){
+        val start=origin+(crop.top+j*crop.height()/h)*plane.rowStride
+        for(i in 0 until w)y[j*w+i]=buf.get(start+(crop.left+i*crop.width()/w)*plane.pixelStride)
+    }
+    val quad=Vision.detect(y,w,h)?:return null
+    return Geometry.order(quad.map { Geometry.map(it,frame.imageInfo.rotationDegrees,1.0,1.0) }.toTypedArray())
+}
+
+@Composable
+internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
+    ready:(ImageCapture?,Boolean)->Unit,fail:()->Unit){
+    val owner=LocalLifecycleOwner.current
+    var view by remember { mutableStateOf<PreviewView?>(null) }
+    var bounds by remember { mutableStateOf(0 to 0) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var corners by remember { mutableStateOf<Array<Pt>?>(null) }
+    val enabled by rememberUpdatedState(auto)
+    val shutter by rememberUpdatedState(onShot)
+    Box(modifier){
+        AndroidView(factory={ ctx ->
+            PreviewView(ctx).apply {
+                implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+                scaleType=PreviewView.ScaleType.FILL_CENTER
+                addOnLayoutChangeListener { _,l,t,r,b,_,_,_,_->bounds=(r-l) to (b-t) }
+                view=this
+            }
+        },modifier=Modifier.fillMaxSize())
+        Canvas(Modifier.fillMaxSize()){
+            corners?.let { q ->
+                fun offset(p:Pt)=Offset(p.x.toFloat()*size.width,p.y.toFloat()*size.height)
+                for(i in q.indices)drawLine(Color(0xFF50FFD2),offset(q[i]),offset(q[(i+1)%4]),3.dp.toPx())
+            }
+        }
+    }
+    LaunchedEffect(torch,camera){ camera?.cameraControl?.enableTorch(torch) }
+    val v=view?:return
+    if(bounds.first<=0 || bounds.second<=0)return
+    DisposableEffect(owner,v,bounds){
+        val main=ContextCompat.getMainExecutor(v.context)
+        val provider=ProcessCameraProvider.getInstance(v.context)
+        val preview=Preview.Builder().build().apply { setSurfaceProvider(v.surfaceProvider) }
+        val capture=ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setJpegQuality(97).build()
+        val analysis=ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        val tracker=Tracker()
+        var active=true
+        var bound:ProcessCameraProvider?=null
+        provider.addListener({
+            if(active)try {
+                val group=UseCaseGroup.Builder().setViewPort(requireNotNull(v.viewPort))
+                    .addUseCase(preview).addUseCase(capture).addUseCase(analysis).build()
+                val p=provider.get()
+                bound=p
+                val cam=p.bindToLifecycle(owner,CameraSelector.DEFAULT_BACK_CAMERA,group)
+                camera=cam
+                ready(capture,cam.cameraInfo.hasFlashUnit())
+                analysis.setAnalyzer(Dispatchers.Default.asExecutor()){ frame ->
+                    try {
+                        val start=SystemClock.elapsedRealtimeNanos()
+                        val q=runBlocking { analyze(frame) }
+                        val elapsed=SystemClock.elapsedRealtimeNanos()-start
+                        if(android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
+                            android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
+                        main.execute {
+                            if(active){
+                                val fire=tracker.update(q,enabled,SystemClock.elapsedRealtime())
+                                corners=tracker.smooth
+                                if(fire)shutter()
+                            }
+                        }
+                    } catch(e:Exception){
+                        main.execute { if(active){ analysis.clearAnalyzer();fail() } }
+                    } finally { frame.close() }
+                }
+            } catch(e:Exception){ fail() }
+        },main)
+        onDispose {
+            active=false
+            analysis.clearAnalyzer()
+            bound?.unbind(preview,capture,analysis)
+            camera=null
+            ready(null,false)
+        }
+    }
+}

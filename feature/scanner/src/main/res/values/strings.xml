@@ -1,0 +1,30 @@
+<resources>
+    <string name="failure">Could not finish. Check the file, available memory and storage.</string>
+    <string name="torch">Torch</string>
+    <string name="lock_capture">Auto shutter</string>
+    <string name="split">Split spread</string>
+    <string name="rationale">Allow camera access to scan, or choose photos from your device.</string>
+    <string name="allow">Allow camera</string>
+    <string name="permissions">App permissions</string>
+    <string name="auto">Auto</string>
+    <string name="book">Document / Book</string>
+    <string name="receipt">Receipt / ID</string>
+    <string name="batch">Batch</string>
+    <string name="gallery">Gallery</string>
+    <string name="shutter">Scan</string>
+    <string name="review">Review · %1$d</string>
+    <string name="clear">Discard all</string>
+    <string name="document">Scan</string>
+    <string name="adjust">Drag the corners to crop</string>
+    <string name="enhance">Preview</string>
+    <string name="original">Original</string>
+    <string name="magic">Magic Color</string>
+    <string name="gray">Grayscale</string>
+    <string name="bw">High contrast</string>
+    <string name="crop">Crop</string>
+    <string name="rotate">Rotate 90°</string>
+    <string name="hold">Hold for original</string>
+    <string name="reset">Full frame</string>
+    <string name="next">Preview</string>
+    <string name="save">Accept page</string>
+</resources>

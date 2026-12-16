@@ -1,0 +1,200 @@
+package ai.tahadeab.aravision.feature.scanner
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import androidx.activity.compose.*
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.*
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ai.tahadeab.aravision.core.database.LibraryDao
+import ai.tahadeab.aravision.core.opencv.*
+import ai.tahadeab.aravision.core.opencv.Geometry.Pt
+import kotlinx.coroutines.CancellationException
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun ScannerEntry(dao:LibraryDao,done:()->Unit){
+    val session=viewModel<Session>()
+    Column(Modifier.fillMaxSize().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
+        if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val review=session.review
+        if(review!=null) Editor(session,review,dao,done) else Capture(session)
+    }
+}
+
+@Composable
+private fun SliderRow(content:@Composable RowScope.()->Unit){
+    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),
+        verticalAlignment=Alignment.CenterVertically,content=content)
+}
+
+@Composable
+private fun ColumnScope.Capture(s:Session){
+    val ctx=LocalContext.current
+    val perm=Manifest.permission.CAMERA
+    fun granted()=ContextCompat.checkSelfPermission(ctx,perm)==PackageManager.PERMISSION_GRANTED
+    var allowed by remember { mutableStateOf(granted()) }
+    LifecycleResumeEffect(Unit){ allowed=granted();onPauseOrDispose {} }
+    val request=rememberLauncherForActivityResult(RequestPermission()){allowed=it}
+    val gallery=rememberLauncherForActivityResult(PickMultipleVisualMedia()){ if(it.isNotEmpty())s.import(it) }
+    var camera by remember { mutableStateOf<ImageCapture?>(null) }
+    var flash by remember { mutableStateOf(false) }
+    var torch by remember { mutableStateOf(false) }
+    var auto by remember { mutableStateOf(false) }
+    var taking by remember { mutableStateOf(false) }
+    val capture:()->Unit={
+        val c=camera
+        if(c!=null && !taking && !s.busy){
+            taking=true
+            val f=s.target()
+            c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
+                ContextCompat.getMainExecutor(ctx),object:ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(result:ImageCapture.OutputFileResults){ taking=false;s.capture(f) }
+                    override fun onError(exception:ImageCaptureException){ taking=false;s.failed=true;f.delete() }
+                })
+        }
+    }
+    val available=!s.busy && !taking
+    SliderRow {
+        if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch))})
+        FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture))})
+        if(s.mode==Mode.DOCUMENT_BOOK)
+            FilterChip(s.split,{s.split=!s.split},{Text(stringResource(R.string.split))},enabled=available)
+    }
+    if(allowed) Live(Modifier.weight(1f).fillMaxWidth(),torch,auto && available,capture,
+        { c,has -> camera=c; flash=has },{s.failed=true})
+    else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center){
+        Text(stringResource(R.string.rationale))
+        Button(onClick={request.launch(perm)}){ Text(stringResource(R.string.allow)) }
+        TextButton(onClick={
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:"+ctx.packageName)))
+        }) { Text(stringResource(R.string.permissions)) }
+    }
+    val modes=listOf(R.string.auto,R.string.book,R.string.receipt,R.string.batch)
+    SliderRow {
+        Mode.entries.forEach { m ->
+            FilterChip(s.mode==m,{s.mode=m},{Text(stringResource(modes[m.ordinal]))},enabled=available)
+        }
+    }
+    SliderRow {
+        TextButton(enabled=available,onClick={gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))}){
+            Text(stringResource(R.string.gallery))
+        }
+        Button(enabled=camera!=null && available,onClick=capture,shape=CircleShape,
+            contentPadding=PaddingValues(10.dp),modifier=Modifier.size(72.dp)){
+            Text(stringResource(R.string.shutter))
+        }
+        if(s.count>0){
+            TextButton(enabled=available,onClick=s::begin){
+                s.thumb?.let { Image(it.asImageBitmap(),null,Modifier.size(36.dp)) }
+                Text(stringResource(R.string.review,s.count))
+            }
+            TextButton(enabled=available,onClick=s::discard){Text(stringResource(R.string.clear))}
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) {
+    val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
+    var before by remember { mutableStateOf(false) }
+    var result by remember(r) { mutableStateOf<Bitmap?>(null) }
+    BackHandler(enabled=!s.busy){ s.review=if(r.editing)null else r.copy(editing=true) }
+    LaunchedEffect(r){
+        if(!r.editing)try {
+            result=Vision.render(r.original,r.corners,r.preset,r.turns)
+        } catch(e:CancellationException){throw e}
+        catch(e:Exception){s.failed=true}
+    }
+    val image=if(before || r.editing)r.original else result
+    val title=stringResource(R.string.document)+" "+DateFormat.getDateTimeInstance().format(Date())
+    Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance))
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(14.dp),contentAlignment=Alignment.Center){
+        if(image==null) CircularProgressIndicator() else {
+            val ratio=image.width.toFloat()/image.height
+            val width=minOf(maxWidth,maxHeight*ratio)
+            Box(Modifier.size(width,width/ratio)){
+                Image(image.asImageBitmap(),null,Modifier.fillMaxSize())
+                if(r.editing) Handles(r.corners,!s.busy){ s.review=r.copy(corners=it) }
+                else if(r.shot.split && !before) Canvas(Modifier.fillMaxSize()){
+                    if(r.turns%2==0)drawLine(Color.Cyan,Offset(size.width/2,0f),Offset(size.width/2,size.height),2.dp.toPx())
+                    else drawLine(Color.Cyan,Offset(0f,size.height/2),Offset(size.width,size.height/2),2.dp.toPx())
+                }
+            }
+        }
+    }
+    if(!r.editing){
+        val names=listOf(R.string.original,R.string.magic,R.string.gray,R.string.bw)
+        SliderRow {
+            Preset.entries.forEach { p -> FilterChip(r.preset==p,{s.review=r.copy(preset=p)},
+                {Text(stringResource(names[p.ordinal]))},enabled=!s.busy) }
+        }
+        SliderRow {
+            TextButton(enabled=!s.busy,onClick={s.review=r.copy(editing=true)}){Text(stringResource(R.string.crop))}
+            TextButton(enabled=!s.busy,onClick={s.review=r.copy(turns=(r.turns+1)%4)}){Text(stringResource(R.string.rotate))}
+            Text(stringResource(R.string.hold),Modifier.pointerInput(Unit){
+                detectTapGestures(onPress={before=true;try {tryAwaitRelease()} finally {before=false}})
+            }.padding(14.dp))
+        }
+    }
+    SliderRow {
+        TextButton(enabled=!s.busy,onClick=s::discard){Text(stringResource(R.string.clear))}
+        if(r.editing){
+            TextButton(enabled=!s.busy,onClick={s.review=r.copy(corners=Vision.full)}){Text(stringResource(R.string.reset))}
+            Button(enabled=!s.busy,onClick={s.review=r.copy(editing=false)}){Text(stringResource(R.string.next))}
+        } else Button(enabled=result!=null && !s.busy,onClick={s.save(dao,rtl,title,done)}){
+            Text(stringResource(R.string.save))
+        }
+    }
+}
+
+@Composable
+private fun Handles(points:Array<Pt>,enabled:Boolean,update:(Array<Pt>)->Unit){
+    val current by rememberUpdatedState(points)
+    val send by rememberUpdatedState(update)
+    Canvas(Modifier.fillMaxSize().pointerInput(enabled){
+        if(!enabled)return@pointerInput
+        var index=0
+        detectDragGestures(onDragStart={start->
+            index=current.indices.minBy { i ->
+                val p=current[i]
+                (Offset((p.x*size.width).toFloat(),(p.y*size.height).toFloat())-start).getDistance()
+            }
+        }){change,delta->
+            change.consume()
+            val p=current[index]
+            val next=current.copyOf()
+            next[index]=Pt((p.x+delta.x/size.width).coerceIn(0.0,1.0),
+                (p.y+delta.y/size.height).coerceIn(0.0,1.0))
+            if(Geometry.area(next)>.005)send(next)
+        }
+    }){
+        fun pos(i:Int)=Offset((points[i].x*size.width).toFloat(),(points[i].y*size.height).toFloat())
+        for(i in points.indices){
+            drawLine(Color.Cyan,pos(i),pos((i+1)%4),2.dp.toPx())
+            drawCircle(Color.Black,11.dp.toPx(),pos(i))
+            drawCircle(Color.Cyan,8.dp.toPx(),pos(i))
+        }
+    }
+}

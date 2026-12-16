@@ -1,0 +1,30 @@
+<resources>
+    <string name="failure">تعذر الإكمال. تحقق من الملف والذاكرة ومساحة التخزين.</string>
+    <string name="torch">المصباح</string>
+    <string name="lock_capture">التقاط تلقائي</string>
+    <string name="split">تقسيم الكتاب</string>
+    <string name="rationale">اسمح باستخدام الكاميرا للمسح أو اختر صورًا من جهازك.</string>
+    <string name="allow">السماح بالكاميرا</string>
+    <string name="permissions">أذونات التطبيق</string>
+    <string name="auto">تلقائي</string>
+    <string name="book">مستند أو كتاب</string>
+    <string name="receipt">إيصال أو بطاقة</string>
+    <string name="batch">دفعة</string>
+    <string name="gallery">المعرض</string>
+    <string name="shutter">التقاط</string>
+    <string name="review">مراجعة · %1$d</string>
+    <string name="clear">إلغاء الكل</string>
+    <string name="document">مسح</string>
+    <string name="adjust">اسحب الزوايا للقص</string>
+    <string name="enhance">معاينة</string>
+    <string name="original">الأصل</string>
+    <string name="magic">ألوان محسنة</string>
+    <string name="gray">رمادي</string>
+    <string name="bw">تباين عالٍ</string>
+    <string name="crop">قص</string>
+    <string name="rotate">تدوير ٩٠°</string>
+    <string name="hold">اضغط مطولًا للأصل</string>
+    <string name="reset">كامل الصورة</string>
+    <string name="next">معاينة</string>
+    <string name="save">اعتماد الصفحة</string>
+</resources>

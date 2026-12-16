@@ -1,0 +1,5 @@
+-keepclasseswithmembernames,includedescriptorclasses class org.opencv.** { native <methods>; }
+-keep class org.opencv.core.Mat { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class ai.tahadeab.aravision.core.database.LibraryDb_Impl { *; }
+-keep,allowoptimization class ai.tahadeab.aravision.Hilt_VisionApp { *; }

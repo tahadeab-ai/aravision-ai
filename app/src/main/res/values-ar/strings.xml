@@ -1,0 +1,12 @@
+<resources>
+    <string name="home">الرئيسية</string>
+    <string name="scan">مسح</string>
+    <string name="library">المكتبة</string>
+    <string name="settings">الإعدادات</string>
+    <string name="error_db">تعذرت قراءة المكتبة.</string>
+    <string name="loading">جارٍ فتح المكتبة…</string>
+    <string name="empty">مكتبتك فارغة حاليًا.</string>
+    <string name="count">عدد المستندات %1$d</string>
+    <string name="open_library">فتح المكتبة</string>
+    <string name="sandbox_info">مختبر الذكاء الاصطناعي مخطط للمحطة الرابعة. يتبع المظهر إعدادات الجهاز.</string>
+</resources>
