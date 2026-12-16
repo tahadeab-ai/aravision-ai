@@ -93,6 +93,11 @@ jobs:
       - name: Prepare disposable emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          # Some system images enforce a 6 GiB minimum even with a smaller AVD setting.
+          if [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]; then
+            sudo rm -rf -- /usr/share/dotnet /opt/ghc
+          fi
+          df -h "$HOME"
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
@@ -102,7 +107,6 @@ jobs:
           api-level: 31
           arch: x86_64
           profile: pixel_2
-          disk-size: 2048M
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front none
