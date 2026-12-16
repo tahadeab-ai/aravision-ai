@@ -32,13 +32,6 @@
     <string name="protect">Hide previews</string>
     <string name="protect_desc">Hide thumbnails on Home and in Library</string>
     <string name="about">App updates</string>
-    <string name="check">Check for updates</string>
-    <string name="download">Download update</string>
-    <string name="install">Install update</string>
-    <string name="network_fail">Cannot check releases. Verify the connection and repository access.</string>
-    <string name="invalid">Update unavailable or verification failed.</string>
-    <string name="current">You have the latest version.</string>
-    <string name="enable_installs">Allow installation from this app, then tap Install again.</string>
     <string name="close">Close</string>
     <string name="rename">Rename</string>
     <string name="save">Save</string>

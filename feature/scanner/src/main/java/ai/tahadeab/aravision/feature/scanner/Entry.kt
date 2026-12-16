@@ -33,12 +33,12 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,close:()->Unit,done:()->Unit){
+fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,language:()->Unit,close:()->Unit,done:()->Unit){
     val session=viewModel<Session>()
     var leaving by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun exit() {
         if(session.busy)return
-        if(session.count==0)close() else { leaving=true; session.confirm=true }
+        if(session.count==0){session.discard();close()} else { leaving=true; session.confirm=true }
     }
     BackHandler { exit() }
     if(session.confirm) AlertDialog(onDismissRequest={session.confirm=false;leaving=false},
@@ -49,7 +49,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val review=session.review
-        if(review!=null) Editor(session,review,dao,done) else Capture(session,defaultAuto,initialMode,openGallery,::exit)
+        if(review!=null) Editor(session,review,dao,done) else Capture(session,defaultAuto,initialMode,openGallery,language,::exit)
     }
 }
 
@@ -60,7 +60,7 @@ private fun SliderRow(content:@Composable RowScope.()->Unit){
 }
 
 @Composable
-private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,exit:()->Unit){
+private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,language:()->Unit,exit:()->Unit){
     val ctx=LocalContext.current
     val perm=Manifest.permission.CAMERA
     fun granted()=ContextCompat.checkSelfPermission(ctx,perm)==PackageManager.PERMISSION_GRANTED
@@ -71,7 +71,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     val gallery=rememberLauncherForActivityResult(PickMultipleVisualMedia()){ if(it.isNotEmpty())s.import(it) }
     LaunchedEffect(Unit){ if(!started){
         started=true
-        if(s.count==0 && !s.busy)s.mode=Mode.entries[initialMode.coerceIn(0,3)]
+        if(s.count==0 && !s.busy && !s.initialized)s.mode=Mode.entries[initialMode.coerceIn(0,3)]
         if(!s.busy)s.checkpoint()
         if(openGallery && s.count==0 && !s.busy)gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     }}
@@ -95,6 +95,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     val available=!s.busy && !taking
     SliderRow {
         TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
+        TextButton(onClick=language,enabled=available){Text(if(LocalLayoutDirection.current==LayoutDirection.Rtl)"EN" else "عربي")}
         if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch))})
         FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture))})
         if(s.mode==Mode.DOCUMENT_BOOK)

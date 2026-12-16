@@ -32,13 +32,6 @@
     <string name="protect">إخفاء المعاينات</string>
     <string name="protect_desc">إخفاء الصور المصغّرة في الرئيسية والمكتبة</string>
     <string name="about">تحديث التطبيق</string>
-    <string name="check">التحقق من التحديثات</string>
-    <string name="download">تنزيل التحديث</string>
-    <string name="install">تثبيت التحديث</string>
-    <string name="network_fail">تعذر التحقق من الإصدارات. تحقق من الاتصال وإتاحة المستودع.</string>
-    <string name="invalid">التحديث غير متاح أو فشل التحقق منه.</string>
-    <string name="current">لديك أحدث إصدار.</string>
-    <string name="enable_installs">اسمح بالتثبيت من التطبيق ثم اضغط تثبيت مجددًا.</string>
     <string name="close">إغلاق</string>
     <string name="rename">إعادة تسمية</string>
     <string name="save">حفظ</string>

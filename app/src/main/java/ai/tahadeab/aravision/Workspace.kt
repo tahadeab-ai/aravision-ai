@@ -113,7 +113,10 @@ fun Workspace(dao:LibraryDao){
                         dbError && tab!=1 && tab!=3->Text(stringResource(R.string.error_db))
                         selected!=null->Viewer(dao,selected,back)
                         tab==1->Column {
-                            ScannerEntry(dao,auto,mode,gallery,back){tab=2}
+                            ScannerEntry(dao,auto,mode,gallery,{
+                                language=if(rtl)2 else 1
+                                prefs.edit().putInt("language",language).apply()
+                            },back){tab=2}
                         }
                         tab==3->Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement=Arrangement.spacedBy(16.dp)){
@@ -198,7 +201,7 @@ private fun ScanGlyph(){
             }
             item(span={GridItemSpan(maxLineSpan)}) {
                 Box(Modifier.fillMaxWidth().clip(Sheet).background(Brush.linearGradient(listOf(Ink,Color(0xFF08595B)))).padding(20.dp)){
-                    Canvas(Modifier.align(Alignment.CenterEnd).size(80.dp,100.dp)){
+                    if(LocalConfiguration.current.fontScale<=1.4f) Canvas(Modifier.align(Alignment.CenterEnd).size(80.dp,100.dp)){
                         val w=size.width
                         val h=size.height
                         rotate(11f){drawRoundRect(Mint.copy(alpha=.38f),Offset(.13f*w,0f),Size(.83f*w,.91f*h),CornerRadius(16f))}
@@ -208,7 +211,7 @@ private fun ScanGlyph(){
                         }
                         drawLine(Mint,Offset(-w*.08f,h*.55f),Offset(w,h*.55f),3.dp.toPx(),StrokeCap.Round)
                     }
-                    Column(Modifier.padding(end=88.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Column(Modifier.padding(end=if(LocalConfiguration.current.fontScale>1.4f) 0.dp else 88.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                         Text(stringResource(R.string.new_scan),color=Color.White,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         Text(stringResource(R.string.start_hint),color=Color(0xFFD0EAE7),style=MaterialTheme.typography.bodyMedium)
                         Button({scan(0,false)},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){

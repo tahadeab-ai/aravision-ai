@@ -59,6 +59,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     val position get()=pages.size+1
     var confirm by mutableStateOf(false)
     private val sources=mutableListOf<Shot>()
+    val initialized get()=state.contains("mode")
     fun checkpoint() {
         state["mode"]=mode.name
         state["split"]=split
@@ -181,6 +182,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 doc=UUID.randomUUID().toString()
                 count=0
                 thumb=null
+                state.remove<String>("mode")
                 done()
             } else open()
         } finally { if(!committed)created.forEach { it.delete() } }
@@ -197,6 +199,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         thumb=null
         review=null
         failed=false
+        state.remove<String>("mode")
     }
     override fun onCleared(){ if(!busy) { discard();temp.deleteRecursively() } }
 }
