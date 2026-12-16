@@ -9,7 +9,7 @@ import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.feature.scanner.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.catch
 import java.util.*
 import java.io.File
 import java.text.DateFormat
@@ -79,7 +80,8 @@ fun Workspace(dao:LibraryDao){
             }
         }
     }
-    val docs by remember(dao){dao.recent()}.collectAsStateWithLifecycle(emptyList())
+    var dbError by remember { mutableStateOf(false) }
+    val docs by remember(dao){dao.recent().catch { dbError=true; emit(emptyList()) }}.collectAsStateWithLifecycle(emptyList())
     val selected=docs.find { it.id==opened }
     val scan:(Int,Boolean)->Unit={m,g->previous=tab;mode=m;gallery=g;tab=1}
     val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
@@ -108,6 +110,7 @@ fun Workspace(dao:LibraryDao){
             }){ padding ->
                 Box(Modifier.fillMaxSize().padding(padding).imePadding()){
                     when {
+                        dbError && tab!=1 && tab!=3->Text(stringResource(R.string.error_db))
                         selected!=null->Viewer(dao,selected,back)
                         tab==1->Column {
                             ScannerEntry(dao,auto,mode,gallery,back){tab=2}
@@ -183,15 +186,17 @@ private fun ScanGlyph(){
     val shown=if(home)docs.take(6) else docs.filter { it.title.contains(query,true) && (!onlyStars || it.id in stars) }
         .let { if(alpha) it.sortedBy { d->d.title.lowercase() } else it }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    val columns=if(LocalConfiguration.current.screenWidthDp>=600 && LocalConfiguration.current.fontScale<1.5f) 2 else 1
+    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
+        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(home){
-            item {
+            item(span={GridItemSpan(maxLineSpan)}) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Image(painterResource(R.drawable.mark),null,Modifier.size(42.dp).background(Ink,RoundedCornerShape(13.dp)))
                     Column { Heading("AraVision AI");Text(stringResource(R.string.local),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
-            item {
+            item(span={GridItemSpan(maxLineSpan)}) {
                 Box(Modifier.fillMaxWidth().clip(Sheet).background(Brush.linearGradient(listOf(Ink,Color(0xFF08595B)))).padding(20.dp)){
                     Canvas(Modifier.align(Alignment.CenterEnd).size(80.dp,100.dp)){
                         val w=size.width
@@ -212,7 +217,7 @@ private fun ScanGlyph(){
                     }
                 }
             }
-            item {
+            item(span={GridItemSpan(maxLineSpan)}) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,res ->
                         Surface(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.weight(1f),shape=RoundedCornerShape(16.dp)){
@@ -224,11 +229,11 @@ private fun ScanGlyph(){
                     }
                 }
             }
-            item {Row(verticalAlignment=Alignment.CenterVertically){
+            item(span={GridItemSpan(maxLineSpan)}) {Row(verticalAlignment=Alignment.CenterVertically){
                 Text(stringResource(R.string.recent),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 TextButton(all){Text(stringResource(R.string.all_items))}
             }}
-        } else item {
+        } else item(span={GridItemSpan(maxLineSpan)}) {
             Heading(stringResource(R.string.library))
             Text(stringResource(R.string.count,docs.size),color=MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
@@ -239,11 +244,11 @@ private fun ScanGlyph(){
                 FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
             }
         }
-        if(shown.isEmpty())item {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}
+        if(shown.isEmpty())item(span={GridItemSpan(maxLineSpan)}) {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}
         items(shown,key={it.id}){ doc ->
             Surface(onClick={open(doc.id)},shape=RoundedCornerShape(18.dp)){
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    val cover by produceState<String?>(null,doc.id,hide){value=if(hide)null else dao.cover(doc.id)?.processedPath}
+                    val cover by produceState<String?>(null,doc.id,hide){value=if(hide)null else runCatching { dao.cover(doc.id)?.let { it.processedPath?:it.originalPath } }.getOrNull()}
                     Box(Modifier.size(52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
                         if(!hide && cover!=null) Picture(cover!!,160) else Icon(Icons.Default.Lock,null)
                     }
@@ -258,7 +263,7 @@ private fun ScanGlyph(){
                 }
             }
         }
-        if(home)item { Panel {Text(stringResource(R.string.tip_label),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+        if(home)item(span={GridItemSpan(maxLineSpan)}) { Panel {Text(stringResource(R.string.tip_label),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(stringResource(R.string.tip),style=MaterialTheme.typography.bodyMedium) } }
     }
 }

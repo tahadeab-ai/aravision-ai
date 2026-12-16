@@ -71,8 +71,9 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     val gallery=rememberLauncherForActivityResult(PickMultipleVisualMedia()){ if(it.isNotEmpty())s.import(it) }
     LaunchedEffect(Unit){ if(!started){
         started=true
-        if(s.count==0)s.mode=Mode.entries[initialMode.coerceIn(0,3)]
-        if(openGallery && s.count==0)gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+        if(s.count==0 && !s.busy)s.mode=Mode.entries[initialMode.coerceIn(0,3)]
+        if(!s.busy)s.checkpoint()
+        if(openGallery && s.count==0 && !s.busy)gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     }}
     var camera by remember { mutableStateOf<ImageCapture?>(null) }
     var flash by remember { mutableStateOf(false) }
@@ -97,7 +98,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
         if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch))})
         FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture))})
         if(s.mode==Mode.DOCUMENT_BOOK)
-            FilterChip(s.split,{s.split=!s.split},{Text(stringResource(R.string.split))},enabled=available)
+            FilterChip(s.split,{s.split=!s.split;s.checkpoint()},{Text(stringResource(R.string.split))},enabled=available)
     }
     if(allowed) Live(Modifier.weight(1f).fillMaxWidth(),torch,auto && available,capture,
         { c,has -> camera=c; flash=has },{s.failed=true})
@@ -112,7 +113,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     val modes=listOf(R.string.auto,R.string.book,R.string.receipt,R.string.batch)
     SliderRow {
         Mode.entries.forEach { m ->
-            FilterChip(s.mode==m,{s.mode=m},{Text(stringResource(modes[m.ordinal]))},enabled=available)
+            FilterChip(s.mode==m,{s.mode=m;s.checkpoint()},{Text(stringResource(modes[m.ordinal]))},enabled=available)
         }
     }
     Box(Modifier.fillMaxWidth().height(84.dp)) {

@@ -25,15 +25,17 @@ import java.io.File
 
 @Composable
 internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxSize()) {
+    var loaded by remember(path,limit){ mutableStateOf(false) }
     val image by produceState<Bitmap?>(null,path,limit) {
         value=null
         value=withContext(Dispatchers.IO) {
             try { decode(File(path),limit) } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
         }
+        loaded=true
     }
     Box(modifier,contentAlignment=Alignment.Center) {
         image?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize()) }
-            ?: Text(stringResource(R.string.unavailable),maxLines=2)
+            ?: if(loaded) Text(stringResource(R.string.unavailable),maxLines=2) else CircularProgressIndicator()
     }
 }
 
@@ -52,6 +54,18 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var message by remember { mutableIntStateOf(0) }
+    var rename by rememberSaveable(doc.id){ mutableStateOf(false) }
+    var title by rememberSaveable(doc.id,doc.title){ mutableStateOf(doc.title) }
+    if(rename) AlertDialog(onDismissRequest={rename=false},
+        title={Text(stringResource(R.string.rename))},
+        text={OutlinedTextField(title,{title=it.take(160)},singleLine=true)},
+        confirmButton={TextButton(enabled=title.isNotBlank(),onClick={
+            scope.launch {
+                try { dao.rename(doc.id,title.trim()); rename=false }
+                catch(_:Exception){message=R.string.error_db}
+            }
+        }){Text(stringResource(R.string.save))}},
+        dismissButton={TextButton(onClick={rename=false}){Text(stringResource(R.string.close))}})
     val pages by produceState<List<PageEntity>?>(null,doc.id) {
         value=try { dao.pages(doc.id) } catch(_:Exception){ emptyList() }
     }
@@ -96,6 +110,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=back){Text(stringResource(R.string.back))}
             Text(doc.title,maxLines=1,modifier=Modifier.weight(1f))
+            TextButton(onClick={title=doc.title;rename=true}){Text(stringResource(R.string.rename))}
         }
         val items=pages
         if(items==null) { LinearProgressIndicator(); return@Column }

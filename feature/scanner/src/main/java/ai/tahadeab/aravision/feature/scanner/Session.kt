@@ -42,13 +42,14 @@ fun decode(f:File, limit:Int=0):Bitmap {
     }
 }
 
-internal class Session(app:Application):AndroidViewModel(app) {
-    private val temp=File(app.cacheDir,"session-"+UUID.randomUUID()).apply { mkdirs() }
+internal class Session(app:Application,private val state:androidx.lifecycle.SavedStateHandle):AndroidViewModel(app) {
+    private val token=state.get<String>("token") ?: UUID.randomUUID().toString().also { state["token"]=it }
+    private val temp=File(app.cacheDir,"session-"+token).apply { mkdirs() }
     private val queue=ArrayDeque<Shot>()
     private val pages=mutableListOf<PageEntity>()
     private var doc=UUID.randomUUID().toString()
-    var mode by mutableStateOf(Mode.AUTO)
-    var split by mutableStateOf(false)
+    var mode by mutableStateOf(Mode.valueOf(state["mode"] ?: "AUTO"))
+    var split by mutableStateOf(state.get<Boolean>("split") ?: false)
     var count by mutableIntStateOf(0)
     var thumb by mutableStateOf<Bitmap?>(null)
     var review by mutableStateOf<Review?>(null)
@@ -57,6 +58,27 @@ internal class Session(app:Application):AndroidViewModel(app) {
     val finalShot get()=queue.size==1
     val position get()=pages.size+1
     var confirm by mutableStateOf(false)
+    private val sources=mutableListOf<Shot>()
+    fun checkpoint() {
+        state["mode"]=mode.name
+        state["split"]=split
+        state["sources"]=ArrayList(sources.map { it.file.name+"|"+it.split+"|"+it.preset.name })
+    }
+    init {
+        val saved=state.get<ArrayList<String>>("sources").orEmpty()
+        if(saved.isNotEmpty()) task {
+            for(item in saved) {
+                val parts=item.split('|')
+                val file=File(temp,parts[0])
+                if(!file.isFile){failed=true;continue}
+                val shot=Shot(file,parts[1].toBoolean(),Preset.valueOf(parts[2]))
+                sources.add(shot)
+                queue.add(shot)
+                count+=if(shot.split) 2 else 1
+            }
+            if(queue.isNotEmpty()) open()
+        }
+    }
     fun target()=File(temp,UUID.randomUUID().toString()+".jpg")
     private fun task(block:suspend ()->Unit){
         if(busy)return
@@ -74,6 +96,8 @@ internal class Session(app:Application):AndroidViewModel(app) {
         val tiny=withContext(Dispatchers.Default){ decode(file,120) }
         val book=mode==Mode.DOCUMENT_BOOK && split
         queue.add(Shot(file,book,if(mode==Mode.RECEIPT_ID) Preset.BW_HIGH_CONTRAST else Preset.ORIGINAL))
+        sources.add(queue.last())
+        checkpoint()
         count+=if(book) 2 else 1
         thumb=tiny
     }
@@ -147,10 +171,13 @@ internal class Session(app:Application):AndroidViewModel(app) {
                 pages.addAll(pending)
                 committed=true
             }
-            queue.removeFirst().file.delete()
+            queue.removeFirst()
             review=null
             if(last){
                 pages.clear()
+                sources.forEach { it.file.delete() }
+                sources.clear()
+                checkpoint()
                 doc=UUID.randomUUID().toString()
                 count=0
                 thumb=null
@@ -162,7 +189,9 @@ internal class Session(app:Application):AndroidViewModel(app) {
         if(busy)return
         pages.forEach { File(it.originalPath).delete(); it.processedPath?.let { p->File(p).delete() } }
         pages.clear()
-        queue.forEach { it.file.delete() }
+        sources.forEach { it.file.delete() }
+        sources.clear()
+        checkpoint()
         queue.clear()
         count=0
         thumb=null

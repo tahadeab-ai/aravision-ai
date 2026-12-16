@@ -21,8 +21,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libopencv-java
           src=core/opencv/src/main/java/ai/tahadeab/aravision/core/opencv
-          javac -d /tmp -cp /usr/share/java/opencv.jar "$src"/{Geometry,Detector}.java scripts/Benchmark.java
-          java -Djava.library.path=/usr/lib/jni -cp /tmp:/usr/share/java/opencv.jar Benchmark | tee -a "$GITHUB_STEP_SUMMARY"
+          jar=$(dpkg -L libopencv-java | grep -E '/opencv[^/]*[.]jar$' | head -1)
+          jni=$(dirname "$(find /usr/lib -name 'libopencv_java*.so' -print -quit)")
+          javac -d /tmp -cp "$jar" "$src"/{Geometry,Detector}.java scripts/Benchmark.java
+          java -Djava.library.path="$jni" -cp "/tmp:$jar" Benchmark | tee -a "$GITHUB_STEP_SUMMARY"
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
