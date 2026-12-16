@@ -22,6 +22,7 @@ import org.robolectric.annotation.Config
 @Config(sdk=[35],application=android.app.Application::class)
 class WorkspaceTest {
     @get:Rule val ui=createAndroidComposeRule<ComponentActivity>()
+    private val saved=java.util.concurrent.CopyOnWriteArrayList<PageEntity>()
     private val dao=object:LibraryDao {
         override fun recent()=flowOf(emptyList<DocumentEntity>())
         override fun count()=flowOf(0)
@@ -29,7 +30,52 @@ class WorkspaceTest {
         override suspend fun pages(id:String)=emptyList<PageEntity>()
         override suspend fun rename(id:String,title:String)=Unit
         override suspend fun insertDocument(document:DocumentEntity)=Unit
-        override suspend fun insertPage(page:PageEntity)=Unit
+        override suspend fun insertPage(page:PageEntity){ saved.add(page) }
+    }
+    @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun pickerCancelMixedInputAndReopen(){
+        val app=shadowOf(ui.activity.application)
+        app.denyPermissions(android.Manifest.permission.CAMERA)
+        val resolver=shadowOf(ui.activity.contentResolver)
+        val bytes=java.io.ByteArrayOutputStream().apply {
+            val bmp=android.graphics.Bitmap.createBitmap(1600,800,android.graphics.Bitmap.Config.ARGB_8888)
+            check(bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,this))
+            bmp.recycle()
+        }.toByteArray()
+        val good=android.net.Uri.parse("content://fixture/one.jpg")
+        val bad=android.net.Uri.parse("content://fixture/two")
+        resolver.registerInputStream(good,bytes.inputStream())
+        resolver.registerInputStream(bad,byteArrayOf(0,1,2).inputStream())
+        ui.setContent { Workspace(dao) }
+        fun deliver(result:Int,data:android.content.Intent?) {
+            ui.onNodeWithText("Import photos").performClick()
+            ui.waitForIdle()
+            ui.runOnIdle {
+                val launch=shadowOf(ui.activity).nextStartedActivityForResult
+                check(ui.activity.activityResultRegistry.dispatchResult(launch.requestCode,result,data))
+            }
+        }
+        deliver(android.app.Activity.RESULT_CANCELED,null)
+        ui.onNodeWithText("AraVision AI").assertExists()
+        deliver(android.app.Activity.RESULT_OK,android.content.Intent().apply {
+            clipData=android.content.ClipData.newRawUri("photos",bad).apply {
+                addItem(android.content.ClipData.Item(good))
+            }
+        })
+        ui.waitUntil(30000) { ui.onAllNodesWithText("Preview").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Preview").performClick()
+        ui.waitUntil(30000) { ui.onAllNodes(hasText("Accept page") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Accept page").performClick()
+        ui.waitUntil(30000) { saved.isNotEmpty() }
+        val page=saved.single()
+        val source=java.io.File(page.originalPath)
+        Assert.assertEquals("png",source.extension)
+        Assert.assertArrayEquals(bytes,source.readBytes())
+        val processed=java.io.File(requireNotNull(page.processedPath))
+        val preview=ai.tahadeab.aravision.feature.scanner.decode(processed,120)
+        Assert.assertTrue(preview.width in 1..120)
+        preview.recycle()
     }
     private fun checkHome(scale:Float){
         ui.setContent {
@@ -60,7 +106,11 @@ class WorkspaceTest {
             val button=ui.onAllNodesWithText(label)[if(i==1) 1 else 0]
             button.performClick()
             ui.onNodeWithText(close).assertExists()
-            if(!granted) ui.onNodeWithText(if(arabic)"السماح بالكاميرا" else "Allow camera").assertExists()
+            if(label==actions.last()) {
+                ui.onNodeWithText(if(arabic)"السماح بالكاميرا" else "Allow camera").assertDoesNotExist()
+                ui.onNodeWithText("EN").assertDoesNotExist()
+                ui.onNodeWithText("عربي").assertDoesNotExist()
+            } else if(!granted) ui.onNodeWithText(if(arabic)"السماح بالكاميرا" else "Allow camera").assertExists()
             if(i==0){
                 restore.emulateSavedInstanceStateRestore()
                 ui.onNodeWithText(close).assertExists()

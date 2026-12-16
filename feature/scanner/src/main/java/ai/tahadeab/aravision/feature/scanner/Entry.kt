@@ -49,7 +49,9 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val review=session.review
-        if(review!=null) Editor(session,review,dao,done) else Capture(session,defaultAuto,initialMode,openGallery,language,::exit)
+        if(review!=null) Editor(session,review,dao,done)
+        else if(openGallery) ImportOnly(session,::exit)
+        else Capture(session,defaultAuto,initialMode,language,::exit)
     }
 }
 
@@ -60,7 +62,33 @@ private fun SliderRow(content:@Composable RowScope.()->Unit){
 }
 
 @Composable
-private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,language:()->Unit,exit:()->Unit){
+private fun ColumnScope.ImportOnly(s:Session,exit:()->Unit) {
+    var launched by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val picker=rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
+        if(uris.isNotEmpty()) s.import(uris) else if(s.count==0) exit()
+    }
+    fun pick(){
+        try { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+        catch(_:android.content.ActivityNotFoundException){ s.failed=true }
+        catch(_:SecurityException){ s.failed=true }
+    }
+    LaunchedEffect(Unit) {
+        if(!launched && !s.busy && s.count==0 && !s.failed){
+            launched=true
+            s.mode=Mode.AUTO
+            s.checkpoint()
+            pick()
+        }
+    }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center) {
+        if(s.count>0) Button(enabled=!s.busy,onClick=s::begin){Text(stringResource(R.string.review,s.count))}
+        Button(enabled=!s.busy,onClick={pick()}){Text(stringResource(R.string.gallery))}
+        TextButton(enabled=!s.busy,onClick=exit){Text(stringResource(R.string.exit_scan))}
+    }
+}
+
+@Composable
+private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,language:()->Unit,exit:()->Unit){
     val ctx=LocalContext.current
     val perm=Manifest.permission.CAMERA
     fun granted()=ContextCompat.checkSelfPermission(ctx,perm)==PackageManager.PERMISSION_GRANTED
@@ -79,7 +107,6 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
         started=true
         if(s.count==0 && !s.busy && !s.initialized)s.mode=Mode.entries[initialMode.coerceIn(0,3)]
         if(!s.busy)s.checkpoint()
-        if(openGallery && s.count==0 && !s.busy)gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     }}
     var camera by remember { mutableStateOf<ImageCapture?>(null) }
     var flash by remember { mutableStateOf(false) }
@@ -156,15 +183,17 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
     BackHandler(enabled=!s.busy){ s.review=if(r.editing)null else r.copy(editing=true) }
     LaunchedEffect(r){
         if(!r.editing)try {
-            result=Vision.render(r.original,r.corners,r.preset,r.turns)
+            result=if(r.unchanged()) r.original else Vision.render(r.original,r.corners,r.preset,r.turns)
         } catch(e:CancellationException){throw e}
         catch(e:Exception){s.failed=true}
+        catch(_:LinkageError){s.failed=true}
+        catch(_:OutOfMemoryError){s.failed=true}
     }
     val image=if(before || r.editing)r.original else result
     val title=stringResource(R.string.document)+" "+DateFormat.getDateTimeInstance().format(Date())
     Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance)+" · "+s.position+"/"+s.count)
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(14.dp),contentAlignment=Alignment.Center){
-        if(image==null) CircularProgressIndicator() else {
+        if(image==null && s.failed) Text(stringResource(R.string.failure)) else if(image==null) CircularProgressIndicator() else {
             val ratio=image.width.toFloat()/image.height
             val width=minOf(maxWidth,maxHeight*ratio)
             Box(Modifier.size(width,width/ratio)){

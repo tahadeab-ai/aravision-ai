@@ -18,6 +18,9 @@ internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
 internal data class Shot(val file:File,val split:Boolean,val preset:Preset)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
     val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true)
+internal fun Review.unchanged() = !shot.split && turns==0 && preset==Preset.ORIGINAL &&
+    Vision.full.withIndex().all { (i,p) -> p.distance(corners[i])<1e-8 }
+
 fun decode(f:File, limit:Int=0):Bitmap {
     val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
     BitmapFactory.decodeFile(f.path,opts)
@@ -92,6 +95,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             catch(e:CancellationException){ throw e }
             catch(e:Exception){ failed=true }
             catch(e:OutOfMemoryError){ failed=true }
+            catch(_:LinkageError){ failed=true }
             finally { busy=false }
         }
     }
@@ -110,21 +114,43 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     }
     fun import(uris:List<Uri>)=task {
         for(uri in uris){
-            val f=target()
-            withContext(Dispatchers.IO){
-                requireNotNull(getApplication<Application>().contentResolver.openInputStream(uri)).use { input ->
-                    f.outputStream().use { input.copyTo(it) }
+            var file=target()
+            var accepted=false
+            try {
+                withContext(Dispatchers.IO) {
+                    require(uri.scheme=="content")
+                    val resolver=getApplication<Application>().contentResolver
+                    requireNotNull(resolver.openInputStream(uri)).use { input ->
+                        file.outputStream().use { output ->
+                            val buffer=ByteArray(65536)
+                            while(true){
+                                ensureActive()
+                                val n=input.read(buffer)
+                                if(n<0) break
+                                output.write(buffer,0,n)
+                            }
+                        }
+                    }
+                    val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                    BitmapFactory.decodeFile(file.path,opts)
+                    require(opts.outWidth>0 && opts.outHeight>0)
+                    val mime=requireNotNull(opts.outMimeType)
+                    val ext=when(mime){
+                        "image/jpeg" -> "jpg"
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> requireNotNull(android.webkit.MimeTypeMap.getSingleton()
+                            .getExtensionFromMimeType(mime)?.takeIf { it.matches(Regex("[a-zA-Z0-9]+")) })
+                    }
+                    val typed=File(temp,file.nameWithoutExtension+"."+ext)
+                    if(typed!=file) check(file.renameTo(typed))
+                    file=typed
                 }
-            }
-            val imported=withContext(Dispatchers.IO) {
-                val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                BitmapFactory.decodeFile(f.path,opts)
-                val mime=requireNotNull(opts.outMimeType)
-                val ext=android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-                    ?.takeIf { it.matches(Regex("[a-zA-Z0-9]+")) } ?: "img"
-                File(temp,f.nameWithoutExtension+"."+ext).also { if(it!=f) check(f.renameTo(it)) }
-            }
-            add(imported)
+                add(file)
+                accepted=true
+            } catch(e:CancellationException){ throw e }
+            catch(_:Exception){ failed=true }
+            finally { if(!accepted) file.delete() }
         }
         if(mode!=Mode.BATCH && queue.isNotEmpty()) open()
     }
@@ -136,7 +162,11 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             val ratio=minOf(1.0,480.0/maxOf(bmp.width,bmp.height))
             val small=Bitmap.createScaledBitmap(bmp,(bmp.width*ratio).toInt().coerceAtLeast(1),
                 (bmp.height*ratio).toInt().coerceAtLeast(1),true)
-            val corners=try { Vision.detect(small) } finally { if(small!==bmp)small.recycle() }
+            val corners=try { Vision.detect(small) }
+            catch(e:CancellationException){ throw e }
+            catch(_:LinkageError){ null }
+            catch(_:Exception){ null }
+            finally { if(small!==bmp)small.recycle() }
             Review(shot,bmp,corners?:Vision.full)
         }
     }
@@ -158,10 +188,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                         created.add(orig)
                         created.add(proc)
                         r.shot.file.copyTo(orig)
-                        val output=Vision.render(source,r.corners,r.preset,r.turns,
+                        val output=if(r.unchanged()) source else Vision.render(source,r.corners,r.preset,r.turns,
                             if(r.shot.split) index to rtl else null)
                         try { proc.outputStream().use { check(output.compress(Bitmap.CompressFormat.JPEG,95,it)) } }
-                        finally { output.recycle() }
+                        finally { if(output!==source) output.recycle() }
                         pending.add(PageEntity(id,doc,pages.size+index,orig.path,proc.path))
                     }
                 } finally { source.recycle() }
