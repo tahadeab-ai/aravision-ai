@@ -31,4 +31,6 @@
     <string name="confirm_clear">تجاهل كل الصفحات غير المحفوظة؟</string>
     <string name="cancel_clear">إلغاء</string>
     <string name="undo_crop">تراجع عن القص</string>
+    <string name="camera_error">تعذّر تشغيل الكاميرا أو تحليل الصور. أعد المحاولة أو استورد صورًا.</string>
+    <string name="retry_camera">إعادة المحاولة</string>
 </resources>

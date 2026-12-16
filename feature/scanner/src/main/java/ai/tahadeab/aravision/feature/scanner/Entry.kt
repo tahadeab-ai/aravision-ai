@@ -65,8 +65,14 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     val perm=Manifest.permission.CAMERA
     fun granted()=ContextCompat.checkSelfPermission(ctx,perm)==PackageManager.PERMISSION_GRANTED
     var allowed by remember { mutableStateOf(granted()) }
-    LifecycleResumeEffect(Unit){ allowed=granted();onPauseOrDispose {} }
-    val request=rememberLauncherForActivityResult(RequestPermission()){allowed=it}
+    var resumed by remember { mutableStateOf(false) }
+    var unavailable by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit){
+        allowed=granted()
+        resumed=true
+        onPauseOrDispose { resumed=false }
+    }
+    val request=rememberLauncherForActivityResult(RequestPermission()){allowed=it && granted();unavailable=false}
     var started by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val gallery=rememberLauncherForActivityResult(PickMultipleVisualMedia()){ if(it.isNotEmpty())s.import(it) }
     LaunchedEffect(Unit){ if(!started){
@@ -80,16 +86,19 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
     var torch by remember { mutableStateOf(false) }
     var auto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultAuto) }
     val taking=s.taking
+    DisposableEffect(camera) {
+        onDispose { s.taking=false }
+    }
     val capture:()->Unit={
         val c=camera
         if(c!=null && !s.taking && !s.busy && !s.confirm){
             s.taking=true
             val f=s.target()
-            c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
+            try { c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
                 ContextCompat.getMainExecutor(ctx),object:ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(result:ImageCapture.OutputFileResults){ s.taking=false;s.capture(f) }
-                    override fun onError(exception:ImageCaptureException){ s.taking=false;s.failed=true;f.delete() }
-                })
+                    override fun onImageSaved(result:ImageCapture.OutputFileResults){ if(camera===c && resumed){s.taking=false;s.capture(f)} else f.delete() }
+                    override fun onError(exception:ImageCaptureException){ if(camera===c){s.taking=false;unavailable=true};f.delete() }
+                }) } catch(_:Exception) { s.taking=false;unavailable=true;f.delete() }
         }
     }
     val available=!s.busy && !taking && !s.confirm
@@ -101,8 +110,13 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,op
         if(s.mode==Mode.DOCUMENT_BOOK)
             FilterChip(s.split,{s.split=!s.split;s.checkpoint()},{Text(stringResource(R.string.split))},enabled=available)
     }
-    if(allowed) Live(Modifier.weight(1f).fillMaxWidth(),torch,auto && available,capture,
-        { c,has -> camera=c; flash=has },{s.failed=true})
+    if(!resumed) Spacer(Modifier.weight(1f))
+    else if(allowed && unavailable) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center) {
+        Text(stringResource(R.string.camera_error))
+        Button(onClick={allowed=granted();unavailable=false}){Text(stringResource(R.string.retry_camera))}
+    }
+    else if(allowed) Live(Modifier.weight(1f).fillMaxWidth(),torch,auto && available,capture,
+        { c,has -> camera=c; flash=has },{allowed=granted();unavailable=true})
     else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center){
         Text(stringResource(R.string.rationale))
         Button(onClick={request.launch(perm)}){ Text(stringResource(R.string.allow)) }

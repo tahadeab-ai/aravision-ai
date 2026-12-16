@@ -70,6 +70,32 @@ class WorkspaceTest {
             ui.onNodeWithText("AraVision AI").assertExists()
         }
     }
+    @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp")
+    fun repeatedEntryAndPermissionReturn() {
+        val app=shadowOf(ui.activity.application)
+        val permission=android.Manifest.permission.CAMERA
+        app.denyPermissions(permission)
+        ui.setContent { Workspace(dao) }
+        repeat(20) { index ->
+            ui.onAllNodesWithText("Scan")[0].performClick()
+            ui.onNodeWithText("Close").assertExists()
+            if(index==0) {
+                ui.onNodeWithText("Allow camera").assertExists()
+                val scenario=ui.activityRule.scenario
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                app.grantPermissions(permission)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                ui.onNodeWithText("Allow camera").assertDoesNotExist()
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                app.denyPermissions(permission)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                ui.onNodeWithText("Allow camera").assertExists()
+                app.grantPermissions(permission)
+            }
+            ui.onNodeWithText("Close").performClick()
+            ui.onNodeWithText("AraVision AI").assertExists()
+        }
+    }
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp") fun scanDenied()=navigate(false,false)
     @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicDenied()=navigate(true,false)
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp") fun scanGranted()=navigate(false,true)

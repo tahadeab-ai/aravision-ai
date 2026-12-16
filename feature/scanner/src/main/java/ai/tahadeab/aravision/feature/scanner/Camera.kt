@@ -67,22 +67,29 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
     if(bounds.first<=0 || bounds.second<=0)return
     DisposableEffect(owner,v,bounds){
         val main=ContextCompat.getMainExecutor(v.context)
-        val provider=ProcessCameraProvider.getInstance(v.context)
+        val provider=try { ProcessCameraProvider.getInstance(v.context) }
+        catch(_:Exception) { fail(); return@DisposableEffect onDispose {} }
+        catch(_:LinkageError) { fail(); return@DisposableEffect onDispose {} }
         val preview=Preview.Builder().build().apply { setSurfaceProvider(v.surfaceProvider) }
         val capture=ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .setJpegQuality(97).build()
         val analysis=ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         val tracker=Tracker()
         var active=true
+        val observer=androidx.lifecycle.Observer<CameraState> { state ->
+            if(active && state.error!=null) fail()
+        }
         var bound:ProcessCameraProvider?=null
         provider.addListener({
             if(active)try {
                 val group=UseCaseGroup.Builder().setViewPort(requireNotNull(v.viewPort))
                     .addUseCase(preview).addUseCase(capture).addUseCase(analysis).build()
                 val p=provider.get()
+                check(p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA))
                 bound=p
                 val cam=p.bindToLifecycle(owner,CameraSelector.DEFAULT_BACK_CAMERA,group)
                 camera=cam
+                cam.cameraInfo.cameraState.observe(owner,observer)
                 ready(capture,cam.cameraInfo.hasFlashUnit())
                 analysis.setAnalyzer(Dispatchers.Default.asExecutor()){ frame ->
                     try {
@@ -92,7 +99,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
                         if(android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
                             android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
                         main.execute {
-                            if(active){
+                            if(active && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
                                 val fire=tracker.update(q,enabled,SystemClock.elapsedRealtime())
                                 corners=tracker.smooth
                                 if(fire)shutter()
@@ -100,12 +107,17 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
                         }
                     } catch(e:Exception){
                         main.execute { if(active){ analysis.clearAnalyzer();fail() } }
+                    } catch(_:LinkageError){
+                        main.execute { if(active){ analysis.clearAnalyzer();fail() } }
                     } finally { frame.close() }
                 }
             } catch(e:Exception){ fail() }
+            catch(_:LinkageError){ fail() }
         },main)
         onDispose {
             active=false
+            camera?.cameraInfo?.cameraState?.removeObserver(observer)
+            corners=null
             analysis.clearAnalyzer()
             bound?.unbind(preview,capture,analysis)
             camera=null

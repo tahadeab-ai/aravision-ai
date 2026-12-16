@@ -31,4 +31,6 @@
     <string name="confirm_clear">Discard all unsaved pages?</string>
     <string name="cancel_clear">Cancel</string>
     <string name="undo_crop">Undo crop</string>
+    <string name="camera_error">Camera or image analysis unavailable. Retry or import photos.</string>
+    <string name="retry_camera">Retry</string>
 </resources>
