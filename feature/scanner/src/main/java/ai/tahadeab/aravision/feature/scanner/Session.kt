@@ -15,7 +15,7 @@ import java.util.UUID
 import kotlinx.coroutines.*
 
 internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
-internal data class Shot(val file:File,val split:Boolean,val preset:Preset)
+internal data class Shot(val file:File,val split:Boolean,val preset:Preset,val hash:String,var edit:Edit?=null)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
     val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true)
 internal fun Review.unchanged() = !shot.split && turns==0 && preset==Preset.ORIGINAL &&
@@ -47,45 +47,59 @@ fun decode(f:File, limit:Int=0):Bitmap {
 }
 
 internal class Session(app:Application,private val state:androidx.lifecycle.SavedStateHandle):AndroidViewModel(app) {
-    private val token=state.get<String>("token") ?: UUID.randomUUID().toString().also { state["token"]=it }
-    private val temp=File(app.cacheDir,"session-"+token).apply { mkdirs() }
-    private val queue=ArrayDeque<Shot>()
-    private val pages=mutableListOf<PageEntity>()
+    private val store=DraftStore(File(app.noBackupFilesDir,"drafts"),File(app.filesDir,"scans"))
     private var doc=UUID.randomUUID().toString()
-    var mode by mutableStateOf(Mode.valueOf(state["mode"] ?: "AUTO"))
-    var split by mutableStateOf(state.get<Boolean>("split") ?: false)
+    private val sources=mutableListOf<Shot>()
+    private var cursor=0
+    var mode by mutableStateOf(Mode.AUTO)
+    var split by mutableStateOf(false)
     var count by mutableIntStateOf(0)
     var thumb by mutableStateOf<Bitmap?>(null)
     var review by mutableStateOf<Review?>(null)
+        private set
     var taking by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var failed by mutableStateOf(false)
-    val finalShot get()=queue.size==1
-    val position get()=pages.size+1
+    var restored by mutableStateOf(!File(app.noBackupFilesDir,"drafts/current.json").exists())
+    val finalShot get()=cursor==sources.lastIndex
+    val position get()=1+sources.take(cursor).sumOf { if(it.split) 2L else 1L }
     var confirm by mutableStateOf(false)
-    private val sources=mutableListOf<Shot>()
-    val initialized get()=state.contains("mode")
+    val initialized get()=sources.isNotEmpty() || state.contains("mode")
+    private fun snapshot()=Draft(doc,mode,split,sources.toList(),cursor,review!=null)
     fun checkpoint() {
         state["mode"]=mode.name
         state["split"]=split
-        state["sources"]=ArrayList(sources.map { it.file.name+"|"+it.split+"|"+it.preset.name })
+        if(sources.isNotEmpty()) try { store.write(snapshot()) } catch(_:Exception){ failed=true }
     }
-    init {
-        val saved=state.get<ArrayList<String>>("sources").orEmpty()
-        if(saved.isNotEmpty()) task {
-            for(item in saved) {
-                val parts=item.split('|')
-                val file=File(temp,parts[0])
-                if(!file.isFile){failed=true;continue}
-                val shot=Shot(file,parts[1].toBoolean(),Preset.valueOf(parts[2]))
-                sources.add(shot)
-                queue.add(shot)
-                count+=if(shot.split) 2 else 1
+    fun adjust(next:Review?,persist:Boolean=true) {
+        review=next
+        if(next!=null) sources[cursor].edit=Edit(next.corners,next.preset,next.turns,next.editing,false)
+        if(persist) checkpoint()
+    }
+    fun restore(dao:LibraryDao)=task {
+        val job=withContext(Dispatchers.IO){store.read()}
+        if(job!=null){
+            if(dao.pages(job.id).isNotEmpty()){
+                withContext(Dispatchers.IO){store.retire(job.id)}
+            } else {
+                withContext(Dispatchers.IO){
+                    job.shots.forEach(store::validate)
+                    store.cleanPending(job)
+                }
+                doc=job.id
+                sources.clear()
+                sources.addAll(job.shots)
+                mode=job.mode
+                split=job.split
+                cursor=job.cursor
+                count=sources.size+sources.count { it.split }
+                if(job.reviewing) open()
+                else thumb=withContext(Dispatchers.Default){decode(sources.last().file,120)}
             }
-            if(queue.isNotEmpty()) open()
         }
+        restored=true
     }
-    fun target()=File(temp,UUID.randomUUID().toString()+".jpg")
+    fun target()=store.target(doc)
     private fun task(block:suspend ()->Unit){
         if(busy)return
         busy=true
@@ -102,9 +116,15 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     private suspend fun add(file:File){
         val tiny=withContext(Dispatchers.Default){ decode(file,120) }
         val book=mode==Mode.DOCUMENT_BOOK && split
-        queue.add(Shot(file,book,if(mode==Mode.RECEIPT_ID) Preset.BW_HIGH_CONTRAST else Preset.ORIGINAL))
-        sources.add(queue.last())
-        checkpoint()
+        val shot=withContext(Dispatchers.IO) {
+            java.io.RandomAccessFile(file,"rw").use { it.fd.sync() }
+            Shot(file,book,if(mode==Mode.RECEIPT_ID) Preset.BW_HIGH_CONTRAST else Preset.ORIGINAL,store.digest(file))
+        }
+        val next=snapshot().copy(shots=sources+shot,reviewing=mode!=Mode.BATCH)
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO){store.write(next)}
+            sources.add(shot)
+        }
         count+=if(book) 2 else 1
         thumb=tiny
     }
@@ -151,15 +171,16 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             } catch(e:CancellationException){ throw e }
             catch(_:Exception){ failed=true }
             catch(_:OutOfMemoryError){ failed=true }
-            finally { if(!accepted) file.delete() }
+            finally { if(!accepted && sources.none { it.file==file }) file.delete() }
         }
-        if(mode!=Mode.BATCH && queue.isNotEmpty()) open()
+        if(mode!=Mode.BATCH && sources.isNotEmpty()) open()
     }
     fun begin()=task { open() }
     private suspend fun open(){
-        val shot=queue.first()
+        val shot=sources[cursor]
         review=withContext(Dispatchers.Default){
             val bmp=decode(shot.file,1200)
+            shot.edit?.let { return@withContext Review(shot,bmp,it.corners,it.preset,it.turns,it.editing) }
             val ratio=minOf(1.0,480.0/maxOf(bmp.width,bmp.height))
             val small=Bitmap.createScaledBitmap(bmp,(bmp.width*ratio).toInt().coerceAtLeast(1),
                 (bmp.height*ratio).toInt().coerceAtLeast(1),true)
@@ -170,69 +191,85 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             finally { if(small!==bmp)small.recycle() }
             Review(shot,bmp,corners?:Vision.full)
         }
+        adjust(review)
     }
     fun save(dao:LibraryDao,rtl:Boolean,title:String,done:()->Unit)=task {
         val r=requireNotNull(review)
-        val dir=File(getApplication<Application>().filesDir,"scans/$doc")
-        val pending=mutableListOf<PageEntity>()
-        val created=mutableListOf<File>()
-        var committed=false
-        try {
-            withContext(Dispatchers.Default){
-                check(dir.isDirectory || dir.mkdirs())
-                val source=decode(r.shot.file,2560)
-                try {
-                    repeat(if(r.shot.split)2 else 1){ index ->
-                        val id=UUID.randomUUID().toString()
-                        val orig=File(dir,"${id}_orig.${r.shot.file.extension}")
-                        val proc=File(dir,"${id}_proc.jpg")
-                        created.add(orig)
-                        created.add(proc)
-                        r.shot.file.copyTo(orig)
-                        val output=if(r.unchanged()) source else Vision.render(source,r.corners,r.preset,r.turns,
-                            if(r.shot.split) index to rtl else null)
-                        try { proc.outputStream().use { check(output.compress(Bitmap.CompressFormat.JPEG,95,it)) } }
-                        finally { if(output!==source) output.recycle() }
-                        pending.add(PageEntity(id,doc,pages.size+index,orig.path,proc.path))
-                    }
-                } finally { source.recycle() }
-            }
-            val last=queue.size==1
-            if(last) withContext(NonCancellable) {
-                dao.save(DocumentEntity(doc,title,System.currentTimeMillis()),pages+pending)
-                committed=true
-            } else {
-                pages.addAll(pending)
-                committed=true
-            }
-            queue.removeFirst()
+        sources[cursor].edit=Edit(r.corners,r.preset,r.turns,r.editing,rtl)
+        val job=snapshot()
+        if(!finalShot){
+            withContext(Dispatchers.IO){store.write(job.copy(cursor=cursor+1))}
+            cursor++
             review=null
-            if(last){
-                pages.clear()
-                sources.forEach { it.file.delete() }
-                sources.clear()
-                checkpoint()
-                doc=UUID.randomUUID().toString()
-                count=0
-                thumb=null
-                state.remove<String>("mode")
-                done()
-            } else open()
-        } finally { if(!committed)created.forEach { it.delete() } }
+            open()
+            return@task
+        }
+        withContext(Dispatchers.IO){store.write(job)}
+        // A process may have died between the Room transaction and journal retirement.
+        if(dao.pages(doc).isEmpty()){
+            val pages=store.pages(job)
+            var attempted=false
+            try {
+                withContext(Dispatchers.IO){
+                    val dir=store.output(doc)
+                    check(dir.isDirectory || dir.mkdirs())
+                    var index=0
+                    for(shot in job.shots){
+                        ensureActive()
+                        store.validate(shot)
+                        val edit=requireNotNull(shot.edit)
+                        val source=decode(shot.file,2560)
+                        try {
+                            val plan=Review(shot,source,edit.corners,edit.preset,edit.turns,false)
+                            repeat(if(shot.split)2 else 1){ side ->
+                                val page=pages[index++]
+                                val orig=File(page.originalPath)
+                                val proc=File(requireNotNull(page.processedPath))
+                                check(orig.createNewFile() && proc.createNewFile())
+                                shot.file.inputStream().use { input ->
+                                    orig.outputStream().use { input.copyTo(it);it.fd.sync() }
+                                }
+                                check(store.digest(orig)==shot.hash)
+                                val output=if(plan.unchanged()) source else Vision.render(source,edit.corners,
+                                    edit.preset,edit.turns,if(shot.split) side to edit.rtl else null)
+                                try { proc.outputStream().use {
+                                    check(output.compress(Bitmap.CompressFormat.JPEG,95,it))
+                                    it.fd.sync()
+                                } } finally { if(output!==source)output.recycle() }
+                            }
+                        } finally { source.recycle() }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                attempted=true
+                withContext(NonCancellable){
+                    dao.save(DocumentEntity(doc,title,System.currentTimeMillis()),pages)
+                }
+            } catch(error:Throwable){
+                withContext(NonCancellable+Dispatchers.IO){
+                    if(!attempted || dao.pages(doc).isEmpty()) store.cleanPending(job)
+                }
+                throw error
+            }
+        }
+        withContext(NonCancellable+Dispatchers.IO){store.retire(doc)}
+        reset()
+        done()
     }
-    fun discard(){
-        if(busy)return
-        pages.forEach { File(it.originalPath).delete(); it.processedPath?.let { p->File(p).delete() } }
-        pages.clear()
-        sources.forEach { it.file.delete() }
+    private fun reset(){
         sources.clear()
-        checkpoint()
-        queue.clear()
+        cursor=0
+        doc=UUID.randomUUID().toString()
         count=0
         thumb=null
         review=null
         failed=false
+        split=false
         state.remove<String>("mode")
     }
-    override fun onCleared(){ if(!busy) { discard();temp.deleteRecursively() } }
+    fun discard(){
+        if(busy)return
+        try { if(sources.isNotEmpty()) store.retire(doc); reset() }
+        catch(_:Exception){ failed=true }
+    }
 }

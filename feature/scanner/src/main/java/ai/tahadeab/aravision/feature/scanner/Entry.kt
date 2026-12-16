@@ -35,6 +35,15 @@ import java.util.Date
 @Composable
 fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,language:()->Unit,close:()->Unit,done:()->Unit){
     val session=viewModel<Session>()
+    LaunchedEffect(session){ if(!session.restored)session.restore(dao) }
+    if(!session.restored) {
+        if(session.failed) {
+            Text(stringResource(R.string.failure))
+            Button(onClick={session.restore(dao)}){Text(stringResource(R.string.retry_camera))}
+        } else LinearProgressIndicator()
+        TextButton(onClick=close){Text(stringResource(R.string.exit_scan))}
+        return
+    }
     var leaving by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun exit() {
         if(session.busy || session.taking)return
@@ -116,11 +125,11 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     DisposableEffect(camera) {
         onDispose { s.taking=false }
     }
-    val capture:()->Unit={
+    val capture:()->Unit=shoot@{
         val c=camera
         if(c!=null && !s.taking && !s.busy && !s.confirm){
             s.taking=true
-            val f=s.target()
+            val f=try { s.target() } catch(_:Exception){ s.taking=false;s.failed=true;return@shoot }
             try { c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
                 ContextCompat.getMainExecutor(ctx),object:ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result:ImageCapture.OutputFileResults){ if(camera===c && resumed){s.taking=false;s.capture(f)} else f.delete() }
@@ -180,7 +189,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
     val initial=remember(r.shot){r.corners}
     var before by remember { mutableStateOf(false) }
     var result by remember(r) { mutableStateOf<Bitmap?>(null) }
-    BackHandler(enabled=!s.busy){ s.review=if(r.editing)null else r.copy(editing=true) }
+    BackHandler(enabled=!s.busy){ s.adjust(if(r.editing)null else r.copy(editing=true)) }
     LaunchedEffect(r){
         if(!r.editing)try {
             result=if(r.unchanged()) r.original else Vision.render(r.original,r.corners,r.preset,r.turns)
@@ -198,7 +207,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
             val width=minOf(maxWidth,maxHeight*ratio)
             Box(Modifier.size(width,width/ratio)){
                 Image(image.asImageBitmap(),null,Modifier.fillMaxSize())
-                if(r.editing) Handles(r.corners,!s.busy){ s.review=r.copy(corners=it) }
+                if(r.editing) Handles(r.corners,!s.busy,s::checkpoint){ s.adjust(r.copy(corners=it),false) }
                 else if(r.shot.split && !before) Canvas(Modifier.fillMaxSize()){
                     if(r.turns%2==0)drawLine(Color(0xFF5AF2BF),Offset(size.width/2,0f),Offset(size.width/2,size.height),1.5.dp.toPx())
                     else drawLine(Color(0xFF5AF2BF),Offset(0f,size.height/2),Offset(size.width,size.height/2),1.5.dp.toPx())
@@ -209,12 +218,12 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
     if(!r.editing){
         val names=listOf(R.string.original,R.string.magic,R.string.gray,R.string.bw)
         SliderRow {
-            Preset.entries.forEach { p -> FilterChip(r.preset==p,{s.review=r.copy(preset=p)},
+            Preset.entries.forEach { p -> FilterChip(r.preset==p,{s.adjust(r.copy(preset=p))},
                 {Text(stringResource(names[p.ordinal]))},enabled=!s.busy) }
         }
         SliderRow {
-            TextButton(enabled=!s.busy,onClick={s.review=r.copy(editing=true)}){Text(stringResource(R.string.crop))}
-            TextButton(enabled=!s.busy,onClick={s.review=r.copy(turns=(r.turns+1)%4)}){Text(stringResource(R.string.rotate))}
+            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(editing=true))}){Text(stringResource(R.string.crop))}
+            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(turns=(r.turns+1)%4))}){Text(stringResource(R.string.rotate))}
             Text(stringResource(R.string.hold),Modifier.pointerInput(Unit){
                 detectTapGestures(onPress={before=true;try {tryAwaitRelease()} finally {before=false}})
             }.padding(14.dp))
@@ -222,26 +231,26 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
     }
     SliderRow {
         if(r.editing){
-            Button(enabled=!s.busy,onClick={s.review=r.copy(editing=false)}){Text(stringResource(R.string.next))}
+            Button(enabled=!s.busy,onClick={s.adjust(r.copy(editing=false))}){Text(stringResource(R.string.next))}
         } else Button(enabled=result!=null && !s.busy,onClick={s.save(dao,rtl,title,done)}){
             Text(stringResource(if(s.finalShot) R.string.accept_page else R.string.next))
         }
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
         if(r.editing){
-            TextButton(enabled=!s.busy,onClick={s.review=r.copy(corners=initial)}){Text(stringResource(R.string.undo_crop))}
-            TextButton(enabled=!s.busy,onClick={s.review=r.copy(corners=Vision.full)}){Text(stringResource(R.string.reset))}
+            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(corners=initial))}){Text(stringResource(R.string.undo_crop))}
+            TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(corners=Vision.full))}){Text(stringResource(R.string.reset))}
         }
     }
 }
 
 @Composable
-private fun Handles(points:Array<Pt>,enabled:Boolean,update:(Array<Pt>)->Unit){
+private fun Handles(points:Array<Pt>,enabled:Boolean,finish:()->Unit,update:(Array<Pt>)->Unit){
     val current by rememberUpdatedState(points)
     val send by rememberUpdatedState(update)
     Canvas(Modifier.fillMaxSize().pointerInput(enabled){
         if(!enabled)return@pointerInput
         var index=0
-        detectDragGestures(onDragStart={start->
+        detectDragGestures(onDragEnd=finish,onDragCancel=finish,onDragStart={start->
             index=current.indices.minBy { i ->
                 val p=current[i]
                 (Offset((p.x*size.width).toFloat(),(p.y*size.height).toFloat())-start).getDistance()
