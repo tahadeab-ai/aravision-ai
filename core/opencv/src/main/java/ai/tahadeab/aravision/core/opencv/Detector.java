@@ -39,6 +39,9 @@ public final class Detector {
                 if(area<.095) continue;
                 c.convertTo(curve,CvType.CV_32F);
                 Imgproc.approxPolyDP(curve,approx,Imgproc.arcLength(curve,true)*.02,true);
+                // A fingertip or small notch can introduce extra vertices on an otherwise straight side.
+                if(approx.total()>4 && approx.total()<=8)
+                    Imgproc.approxPolyDP(curve,approx,Imgproc.arcLength(curve,true)*.035,true);
                 if(approx.total()!=4) continue;
                 Pt[] q=new Pt[4];
                 int i=0;
