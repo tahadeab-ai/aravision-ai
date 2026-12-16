@@ -240,14 +240,23 @@ private fun ScanGlyph(){
                 TextButton(all){Text(stringResource(R.string.all_items))}
             }}
         } else item(span={GridItemSpan(maxLineSpan)}) {
-            Heading(stringResource(R.string.library))
-            Text(stringResource(R.string.count,docs.size),color=MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,shape=Sheet,
-                leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))})
-                FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
+            val focus=LocalFocusManager.current
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.library),Modifier.testTag("library-title"),
+                    style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                Text(stringResource(R.string.count,docs.size),Modifier.testTag("library-count"),
+                    color=MaterialTheme.colorScheme.primary)
+                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().testTag("library-search"),
+                    singleLine=true,shape=Sheet,
+                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction=androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={focus.clearFocus()}),
+                    leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
+                Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))})
+                    FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
+                }
             }
         }
         if(shown.isEmpty())item(span={GridItemSpan(maxLineSpan)}) {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}

@@ -23,8 +23,9 @@ import org.robolectric.annotation.Config
 class WorkspaceTest {
     @get:Rule val ui=createAndroidComposeRule<ComponentActivity>()
     private val saved=java.util.concurrent.CopyOnWriteArrayList<PageEntity>()
+    private val documents=kotlinx.coroutines.flow.MutableStateFlow(emptyList<DocumentEntity>())
     private val dao=object:LibraryDao {
-        override fun recent()=flowOf(emptyList<DocumentEntity>())
+        override fun recent()=documents
         override fun count()=flowOf(0)
         override suspend fun cover(id:String):PageEntity?=null
         override suspend fun pages(id:String)=emptyList<PageEntity>()
@@ -94,6 +95,29 @@ class WorkspaceTest {
         Assert.assertTrue(preview.width in 1..120)
         preview.recycle()
     }
+    private fun checkShelf(label:String) {
+        ui.setContent {
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,2f)){ Workspace(dao) }
+        }
+        ui.onNodeWithText(label).performClick()
+        fun bounds() {
+            val boxes=listOf("title","count","search","filters").map {
+                ui.onNodeWithTag("library-"+it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            }
+            boxes.zipWithNext().forEach { (a,b) -> Assert.assertTrue("$a overlaps $b",a.bottom < b.top) }
+        }
+        bounds()
+        documents.value=listOf(DocumentEntity("fixture","Sample",1L))
+        ui.waitForIdle()
+        ui.onNodeWithText("Sample").assertExists()
+        bounds()
+        ui.onNodeWithTag("library-search").performTextInput("Sam")
+        ui.onNodeWithTag("library-search").performImeAction()
+        ui.onNodeWithTag("library-search").assertIsNotFocused()
+    }
+    @Test @Config(qualifiers="en-rUS-w360dp-h900dp-port") fun shelfEnglish()=checkShelf("Library")
+    @Test @Config(qualifiers="ar-rSA-ldrtl-w360dp-h900dp-port-night") fun shelfArabic()=checkShelf("المكتبة")
     private fun checkHome(scale:Float){
         ui.setContent {
             val density=LocalDensity.current
