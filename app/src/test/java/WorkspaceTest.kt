@@ -45,6 +45,14 @@ class WorkspaceTest {
         }.toByteArray()
         val good=android.net.Uri.parse("content://fixture/one.jpg")
         val bad=android.net.Uri.parse("content://fixture/two")
+        val expired=android.net.Uri.parse("content://fixture/expired")
+        val pressure=android.net.Uri.parse("content://fixture/pressure")
+        resolver.registerInputStream(expired,object:java.io.InputStream(){
+            override fun read():Int=throw SecurityException("expired")
+        })
+        resolver.registerInputStream(pressure,object:java.io.InputStream(){
+            override fun read():Int=throw OutOfMemoryError("simulated allocation failure")
+        })
         resolver.registerInputStream(good,bytes.inputStream())
         resolver.registerInputStream(bad,byteArrayOf(0,1,2).inputStream())
         ui.setContent { Workspace(dao) }
@@ -60,6 +68,8 @@ class WorkspaceTest {
         ui.onNodeWithText("AraVision AI").assertExists()
         deliver(android.app.Activity.RESULT_OK,android.content.Intent().apply {
             clipData=android.content.ClipData.newRawUri("photos",bad).apply {
+                addItem(android.content.ClipData.Item(expired))
+                addItem(android.content.ClipData.Item(pressure))
                 addItem(android.content.ClipData.Item(good))
             }
         })

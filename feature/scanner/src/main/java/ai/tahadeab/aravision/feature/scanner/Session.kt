@@ -150,6 +150,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 accepted=true
             } catch(e:CancellationException){ throw e }
             catch(_:Exception){ failed=true }
+            catch(_:OutOfMemoryError){ failed=true }
             finally { if(!accepted) file.delete() }
         }
         if(mode!=Mode.BATCH && queue.isNotEmpty()) open()
