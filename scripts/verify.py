@@ -48,3 +48,4 @@ for arg in sys.argv[1:]:
             step,count=struct.unpack_from("<HH",data,54)
             aligns=[struct.unpack_from("<Q",data,p+48)[0] for p in range(start,start+step*count,step) if struct.unpack_from("<I",data,p)[0]==1]
             print(lib.filename,"16K ELF ready:",min(aligns)>=16384,aligns)
+            assert min(aligns)>=16384, lib.filename

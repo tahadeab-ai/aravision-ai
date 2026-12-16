@@ -20,7 +20,7 @@ Compose and Hilt host the workspace. CameraX sends cropped luma frames to OpenCV
 
 ## Attribution / التراخيص
 
-AndroidX, CameraX, Room, Hilt and [OpenCV 4.11](https://opencv.org/license/) use Apache-2.0 compatible terms. Preserve upstream notices and check bundled third-party notices before redistribution. GRADLE-LICENSE applies to the wrapper. No license for the application source is granted here.
+AndroidX, CameraX, Room, Hilt and [OpenCV 4.12](https://opencv.org/license/) use Apache-2.0 compatible terms. Preserve upstream notices and check bundled third-party notices before redistribution. GRADLE-LICENSE applies to the wrapper. No license for the application source is granted here.
 
 ## Device matrix / الأجهزة
 
