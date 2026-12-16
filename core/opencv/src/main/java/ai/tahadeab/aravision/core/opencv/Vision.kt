@@ -30,7 +30,7 @@ object Vision {
     suspend fun detect(bytes:ByteArray,w:Int,h:Int) = stage {
         val gray = keep(Mat(h,w,CvType.CV_8UC1))
         gray.put(0,0,bytes)
-        contours(gray)
+        Detector.detect(gray)
     }
 
     suspend fun detect(bitmap:Bitmap) = stage {
@@ -38,35 +38,7 @@ object Vision {
         Utils.bitmapToMat(bitmap,rgba)
         val gray = mat()
         Imgproc.cvtColor(rgba,gray,Imgproc.COLOR_RGBA2GRAY)
-        contours(gray)
-    }
-
-    private fun Pool.contours(gray:Mat):Array<Pt>? {
-        val w=gray.cols().toDouble()
-        val h=gray.rows().toDouble()
-        val edges=mat()
-        Imgproc.GaussianBlur(gray,edges,Size(5.0,5.0),0.0)
-        Imgproc.Canny(edges,edges,45.0,135.0)
-        val kernel=keep(Imgproc.getStructuringElement(Imgproc.MORPH_RECT,Size(5.0,5.0)))
-        Imgproc.morphologyEx(edges,edges,Imgproc.MORPH_CLOSE,kernel)
-        val list=mutableListOf<MatOfPoint>()
-        var best:Array<Pt>?=null
-        var score=.15
-        val approx=keep(MatOfPoint2f())
-        val curve=keep(MatOfPoint2f())
-        try {
-            Imgproc.findContours(edges,list,mat(),Imgproc.RETR_LIST,Imgproc.CHAIN_APPROX_SIMPLE)
-            for (c in list) {
-                if (Imgproc.contourArea(c)<.13*w*h) continue
-                c.convertTo(curve,CvType.CV_32F)
-                Imgproc.approxPolyDP(curve,approx,Imgproc.arcLength(curve,true)*.02,true)
-                if (approx.total()!=4L) continue
-                val q=Geometry.order(approx.toArray().map { Pt(it.x/w,it.y/h) }.toTypedArray())
-                val area=Geometry.area(q)
-                if (area>=score) { best=q; score=area }
-            }
-        } finally { list.forEach { it.release() } }
-        return best
+        Detector.detect(gray)
     }
 
     suspend fun render(source:Bitmap,q:Array<Pt>,preset:Preset,turns:Int,side:Pair<Int,Boolean>?=null) = stage {
