@@ -141,7 +141,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     val available=!s.busy && !taking && !s.confirm
     SliderRow {
         TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
-        TextButton(onClick=language,enabled=available){Text(if(LocalLayoutDirection.current==LayoutDirection.Rtl)"EN" else "عربي")}
+        TextButton(onClick=language,enabled=available){Text(stringResource(R.string.switch_language))}
         if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch)+" · "+
             stringResource(if(torch) R.string.control_on else R.string.control_off))})
         FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture)+" · "+
@@ -170,19 +170,21 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
             FilterChip(s.mode==m,{s.mode=m;s.checkpoint()},{Text(stringResource(modes[m.ordinal]))},enabled=available)
         }
     }
-    Box(Modifier.fillMaxWidth().height(84.dp)) {
-        TextButton(modifier=Modifier.align(Alignment.CenterStart).widthIn(max=112.dp),enabled=available,
+    Row(Modifier.fillMaxWidth().heightIn(min=84.dp),verticalAlignment=Alignment.CenterVertically) {
+        TextButton(modifier=Modifier.weight(1f),enabled=available,
             onClick={gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))}){
-            Text(stringResource(R.string.gallery),maxLines=2)
+            Text(stringResource(R.string.gallery),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
         Button(enabled=camera!=null && available,onClick=capture,shape=CircleShape,
-            contentPadding=PaddingValues(6.dp),modifier=Modifier.align(Alignment.Center).size(72.dp)){
+            contentPadding=PaddingValues(6.dp),modifier=Modifier.size(72.dp)){
             Box(Modifier.size(56.dp).background(Color.White,CircleShape).semantics { contentDescription=ctx.getString(R.string.shutter) })
         }
-        if(s.count>0) TextButton(modifier=Modifier.align(Alignment.CenterEnd),enabled=available,onClick=s::begin){
-            s.thumb?.let { Image(it.asImageBitmap(),stringResource(R.string.review,s.count),Modifier.size(36.dp)) }
-            Text(s.count.toString())
-        }
+        if(s.count>0) TextButton(modifier=Modifier.weight(1f),enabled=available,onClick=s::begin){
+            Column(horizontalAlignment=Alignment.CenterHorizontally){
+                s.thumb?.let { Image(it.asImageBitmap(),stringResource(R.string.review,s.count),Modifier.size(36.dp)) }
+                Text(stringResource(R.string.shot_count,s.count))
+            }
+        } else Spacer(Modifier.weight(1f))
     }
 }
 
@@ -202,9 +204,13 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
         catch(_:OutOfMemoryError){s.failed=true}
     }
     val image=if(before || r.editing)r.original else result
-    val title=stringResource(R.string.document)+" "+DateFormat.getDateTimeInstance().format(Date())
+    val locale=LocalConfiguration.current.locales[0]
+    val timestamp=remember(r.shot.file,locale){
+        DateFormat.getDateTimeInstance(DateFormat.DEFAULT,DateFormat.DEFAULT,locale).format(Date())
+    }
+    val title=stringResource(R.string.document)+" "+timestamp
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-        Text("${s.position}/${s.count} · ")
+        Text(stringResource(R.string.page_position,s.position,s.count))
         if(r.shot.split) Text(stringResource(if(rtl) R.string.right_first else R.string.left_first)+" · ")
         Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance))
     }

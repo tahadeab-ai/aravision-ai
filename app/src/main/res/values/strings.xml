@@ -2,6 +2,10 @@
     <string name="home">Home</string>
     <string name="scan">Scan</string>
     <string name="library">Library</string>
+    <string name="product_name">AraVision AI</string>
+    <string name="language_ar">العربية</string>
+    <string name="language_en">English</string>
+    <string name="product_version">%1$s  %2$s (%3$d)</string>
     <string name="settings">Settings</string>
     <string name="error_db">Cannot read the library.</string>
     <string name="loading">Opening library…</string>

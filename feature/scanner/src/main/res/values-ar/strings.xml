@@ -10,6 +10,9 @@
     <string name="book">مستند أو كتاب</string>
     <string name="receipt">إيصال أو بطاقة</string>
     <string name="batch">دفعة</string>
+    <string name="switch_language">EN</string>
+    <string name="page_position">\u2066%1$d/%2$d\u2069 ·\u0020</string>
+    <string name="shot_count">%1$d</string>
     <string name="gallery">المعرض</string>
     <string name="shutter">التقاط</string>
     <string name="review">مراجعة · %1$d</string>

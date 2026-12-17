@@ -10,6 +10,9 @@
     <string name="book">Document / Book</string>
     <string name="receipt">Receipt / ID</string>
     <string name="batch">Batch</string>
+    <string name="switch_language">عربي</string>
+    <string name="page_position">\u2066%1$d/%2$d\u2069 ·\u0020</string>
+    <string name="shot_count">%1$d</string>
     <string name="gallery">Gallery</string>
     <string name="shutter">Scan</string>
     <string name="review">Review · %1$d</string>

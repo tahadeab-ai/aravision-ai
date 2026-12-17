@@ -124,6 +124,26 @@ class WorkspaceTest {
         ui.onNodeWithText("Trash").performScrollTo().performClick()
         ui.onNodeWithText("Sample 999").assertExists()
     }
+    @Test @Config(qualifiers="en-rUS-w320dp-h800dp-port")
+    fun compactLanguageSwitchRestoresSettings() {
+        val restore=StateRestorationTester(ui)
+        restore.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,1.5f)){ Workspace(dao) }
+        }
+        fun settingsLeft()=ui.onNodeWithTag("open-settings").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
+        val englishLeft=settingsLeft()
+        ui.onNodeWithTag("open-settings").performClick()
+        ui.onNodeWithText("العربية").performScrollTo().performClick()
+        ui.onNodeWithText("اللغة").assertExists()
+        Assert.assertTrue(settingsLeft()<englishLeft)
+        restore.emulateSavedInstanceStateRestore()
+        ui.onNodeWithText("اللغة").assertExists()
+        Assert.assertTrue(settingsLeft()<englishLeft)
+        ui.onNodeWithText("النظام").performScrollTo().performClick()
+        ui.onNodeWithText("Language").assertExists()
+        Assert.assertEquals(englishLeft,settingsLeft(),1f)
+    }
+
     private fun checkShelf(label:String) {
         ui.setContent {
             val density=LocalDensity.current

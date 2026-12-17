@@ -49,7 +49,7 @@ private val Target=48.dp
 private val AraShapes=Shapes(medium=RoundedCornerShape(16.dp),large=Sheet)
 private val AraType=Typography().run {
     copy(bodyLarge=bodyLarge.copy(lineHeight=25.sp),titleLarge=titleLarge.copy(fontWeight=FontWeight.Bold),
-        labelLarge=labelLarge.copy(lineHeight=22.sp))
+        labelMedium=labelMedium.copy(lineHeight=20.sp),labelLarge=labelLarge.copy(lineHeight=22.sp))
 }
 
 @Composable
@@ -67,7 +67,12 @@ fun Workspace(dao:LibraryDao){
     var previous by rememberSaveable { mutableIntStateOf(0) }
     val system=LocalConfiguration.current
     val config=remember(system,language) { Configuration(system).apply {
-        if(language!=0)setLocale(Locale(if(language==1)"ar" else "en"))
+        val selectedLocale=when(language){
+            1->Locale("ar")
+            2->Locale.ENGLISH
+            else->system.locales.get(0).takeIf { it.language in setOf("ar","en") } ?: Locale.ENGLISH
+        }
+        setLocale(selectedLocale)
     } }
     val ctx=remember(config,base) {
         // Launcher and Back dispatchers resolve their owners through the Activity context chain.
@@ -89,7 +94,7 @@ fun Workspace(dao:LibraryDao){
         if(hide) window?.addFlags(flag)
         onDispose { if(hide) window?.clearFlags(flag) }
     }
-    SideEffect {
+    LaunchedEffect(base,view,dark) {
         (base as? android.app.Activity)?.let {
             WindowCompat.getInsetsController(it.window,view).apply {
                 isAppearanceLightStatusBars=!dark
@@ -123,8 +128,8 @@ fun Workspace(dao:LibraryDao){
                 if(showNav) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=Gutter),
                     verticalAlignment=Alignment.CenterVertically){
                     Image(painterResource(R.drawable.mark),null,Modifier.size(40.dp).background(Ink,RoundedCornerShape(12.dp)))
-                    Text("AraVision AI",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
-                    TextButton(onClick={tab=3}){
+                    Text(stringResource(R.string.product_name),Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
+                    TextButton(onClick={tab=3},modifier=Modifier.widthIn(max=160.dp).testTag("open-settings")){
                         Icon(Icons.Default.Settings,null)
                         Text(stringResource(R.string.settings))
                     }
@@ -133,7 +138,7 @@ fun Workspace(dao:LibraryDao){
                 if(showNav && !wide) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
                     labels.forEachIndexed { i,res ->
                         NavigationBarItem(active==i,{navigate(i)},icon={ DestinationGlyph(i) },
-                            label={Text(stringResource(res),maxLines=1)})
+                            label={Text(stringResource(res),textAlign=androidx.compose.ui.text.style.TextAlign.Center)})
                     }
                 }
             }){ padding ->
@@ -160,7 +165,7 @@ fun Workspace(dao:LibraryDao){
                                     theme=it;prefs.edit().putInt("theme",it).apply()
                                 }
                                 HorizontalDivider()
-                                Options(R.string.language,listOf(stringResource(R.string.system),"العربية","English"),language){
+                                Options(R.string.language,listOf(stringResource(R.string.system),stringResource(R.string.language_ar),stringResource(R.string.language_en)),language){
                                     language=it;prefs.edit().putInt("language",it).apply()
                                 }
                             }
@@ -238,9 +243,10 @@ private fun ScanGlyph(){
         Switch(enabled,change)
     }
 }
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun Options(title:Int,labels:List<String>,index:Int,choose:(Int)->Unit){
     Text(stringResource(title),fontWeight=FontWeight.SemiBold)
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         labels.forEachIndexed { i,s->FilterChip(i==index,{choose(i)},{Text(s)},modifier=Modifier.heightIn(min=Target)) }
     }
 }
@@ -288,7 +294,8 @@ private fun ScanGlyph(){
         finishSelection()
     }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
-    val columns=if((grid || home && LocalConfiguration.current.screenWidthDp>=600) && LocalConfiguration.current.fontScale<1.5f) 2 else 1
+    val columns=if((grid || home && LocalConfiguration.current.screenWidthDp>=600) && LocalDensity.current.fontScale<1.5f && LocalConfiguration.current.screenWidthDp>=360) 2 else 1
+    val dateFormat=remember(LocalConfiguration.current.locales){ DateFormat.getDateInstance(DateFormat.MEDIUM,ctx.resources.configuration.locales[0]) }
     LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(home){
@@ -333,7 +340,8 @@ private fun ScanGlyph(){
                         imeAction=androidx.compose.ui.text.input.ImeAction.Search),
                     keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={filters.requestFocus()}),
                     leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
-                Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.fillMaxWidth().testTag("library-filters"),
                     horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.heightIn(min=Target).focusRequester(filters))
                     FilterChip(alpha,{bySize=false;alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
@@ -376,8 +384,9 @@ private fun ScanGlyph(){
                         if(selecting && grid) Checkbox(doc.id in selection,null) else if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
                     }
                     Column(Modifier.weight(1f)){
-                        Text(doc.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
-                        Text(DateFormat.getDateInstance().format(Date(doc.updatedAt)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(doc.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold,
+                            style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Content))
+                        Text(dateFormat.format(Date(doc.updatedAt)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconToggleButton(doc.id in stars,{on->
                         stars=if(on)stars+doc.id else stars-doc.id

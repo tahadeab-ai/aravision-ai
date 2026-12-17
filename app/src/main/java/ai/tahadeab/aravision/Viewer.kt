@@ -48,7 +48,8 @@ internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxS
 internal fun Updates() {
     val ctx=LocalContext.current
     val info=remember(ctx){ctx.packageManager.getPackageInfo(ctx.packageName,0)}
-    Text("AraVision AI  ${info.versionName} (${info.versionCode})")
+    Text(stringResource(R.string.product_version,stringResource(R.string.product_name),info.versionName.orEmpty(),info.versionCode),
+        style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Ltr))
     Text(stringResource(if(ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         R.string.debug_channel else R.string.release_channel))
     DirectUpdates()
@@ -112,10 +113,13 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         pending=null
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            TextButton(onClick=back){Text(stringResource(R.string.back))}
-            Text(doc.title,maxLines=1,modifier=Modifier.weight(1f))
-            TextButton(onClick={title=doc.title;rename=true}){Text(stringResource(R.string.rename))}
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                TextButton(onClick=back,modifier=Modifier.weight(1f,false)){Text(stringResource(R.string.back))}
+                TextButton(onClick={title=doc.title;rename=true},modifier=Modifier.weight(1f,false)){Text(stringResource(R.string.rename))}
+            }
+            Text(doc.title,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Content))
         }
         val items=pages
         if(items==null) { LinearProgressIndicator(); return@Column }
