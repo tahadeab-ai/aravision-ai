@@ -32,9 +32,12 @@ internal fun getSmall(url:String):Reply {
     } finally { c.disconnect() }
 }
 
+internal fun allowedRepo(repo:String)=repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+")) &&
+    !repo.equals("tahadeab-ai/aravision-ai",true)
+
 internal class GithubFeed(private val repo:String,private val fetch:(String)->Reply=::getSmall):ReleaseSource {
     override fun check(installed:Int,beta:Boolean):Candidate {
-        if(!repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+")) || repo.equals("tahadeab-ai/aravision-ai",true))
+        if(!allowedRepo(repo))
             return Candidate(FeedState.UNAVAILABLE)
         var latest=Candidate(FeedState.EMPTY)
         try {

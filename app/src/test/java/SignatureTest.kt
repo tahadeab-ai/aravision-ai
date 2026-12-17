@@ -20,6 +20,9 @@ class SignatureTest {
         fun check(body:String=raw,installed:Int=5,beta:Boolean=false,now:Long=100)=
             verifyRelease(body,signature,pin,Candidate(FeedState.FOUND,"https://github.com/a/b/",6),"p",installed,beta,now)
         Assert.assertEquals(6,check().version)
+        Assert.assertThrows(Exception::class.java){
+            verifyRelease(raw,signature,pin,Candidate(FeedState.FOUND,"https://github.com/a/b/",6),"wrong",5,false,100)
+        }
         Assert.assertThrows(Exception::class.java){ check(raw+" ") }
         Assert.assertThrows(Exception::class.java){ check("{") }
         Assert.assertThrows(Exception::class.java){ check(now=200) }

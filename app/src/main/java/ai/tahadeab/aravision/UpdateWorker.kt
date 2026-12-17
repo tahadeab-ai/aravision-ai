@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 internal val Context.updates get()=getSharedPreferences("updates",Context.MODE_PRIVATE)
 internal val Context.updateDir get()=File(filesDir,"updates").apply { mkdirs() }
 internal val Context.installedCode get()=packageManager.getPackageInfo(packageName,0).versionCode
-internal val configured get()=BuildConfig.binaryRepo.isNotBlank() && BuildConfig.metadataPin.isNotBlank()
+internal val configured get()=allowedRepo(BuildConfig.binaryRepo) && BuildConfig.metadataPin.isNotBlank()
 internal fun Context.pending():SignedRelease {
     val p=updates
     val version=p.getInt("version",0)
@@ -39,6 +39,19 @@ internal fun validRange(offset:Long,total:Long,tag:String,newTag:String?,range:S
     offset in 1 until total && tag.matches(Regex("\"[^\"]+\"")) && tag==newTag &&
         range=="bytes $offset-${total-1}/$total"
 
+internal fun File.matchesRelease(r:SignedRelease)=isFile && length()==r.size && digest()==r.digest
+
+internal fun Context.reconcileInstall(){
+    val target=updates.getInt("installTarget",0)
+    if(target>0 && installedCode>=target){
+        updates.edit().remove("installTarget").remove("raw").remove("sig").remove("version")
+            .remove("readyDigest").remove("progress").remove("partial").remove("tag")
+            .putString("status","INSTALLED").apply()
+        File(updateDir,"ready.apk").delete()
+        File(updateDir,"pending.part").delete()
+    }
+}
+
 private val updateMutex=Mutex()
 class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
     private val ctx=applicationContext
@@ -48,21 +61,35 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         updateMutex.withLock {
             try {
                 if(!configured) return@withLock Result.failure()
-                when(inputData.getString("action")){
+                val action=inputData.getString("action")
+                if(action==null && prefs.getString("status","") in
+                    setOf("WAITING","DOWNLOADING","PAUSED","INSTALLING","CHECKING")) return@withLock Result.success()
+                when(action){
                     "download" -> download(ctx.pending())
                     "clear" -> {
                         ctx.updateDir.listFiles()?.forEach { check(it.delete()) }
-                        prefs.edit().remove("tag").remove("partial").remove("progress").apply()
+                        prefs.edit().remove("tag").remove("partial").remove("progress").remove("readyDigest").apply()
                         status("CANCELLED")
                     }
-                    else -> refresh()
+                    else -> {
+                        if(action!=null) status("CHECKING")
+                        refresh()
+                    }
                 }
                 Result.success()
             } catch(e:CancellationException){ throw e }
+            catch(e:RateLimited){ status("LIMITED"); Result.failure() }
             catch(e:IOException){
                 status("OFFLINE")
                 if(runAttemptCount<3) Result.retry() else Result.failure()
-            } catch(e:Exception){ status("INVALID"); Result.failure() }
+            } catch(e:Exception){
+                if(inputData.getString("action")=="download"){
+                    File(ctx.updateDir,"pending.part").delete()
+                    prefs.edit().remove("partial").remove("tag").remove("progress").apply()
+                }
+                status("INVALID")
+                Result.failure()
+            }
         }
     }
     private fun refresh(){
@@ -71,7 +98,9 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         if(c.state==FeedState.FOUND){
             val raw=metadata(c.base+"manifest.json")
             val sig=metadata(c.base+"manifest.sig")
-            verifyRelease(raw,sig,BuildConfig.metadataPin,c,ctx.packageName,ctx.installedCode,beta)
+            val release=verifyRelease(raw,sig,BuildConfig.metadataPin,c,ctx.packageName,ctx.installedCode,beta)
+            if(beta!=prefs.getBoolean("beta",false)) return
+            if(prefs.getString("readyDigest",null)!=release.digest) File(ctx.updateDir,"ready.apk").delete()
             check(prefs.edit().putString("raw",raw).putString("sig",sig).putInt("version",c.version).commit())
         } else if(c.state==FeedState.CURRENT || c.state==FeedState.EMPTY) prefs.edit().remove("raw").apply()
         status(c.state.name)
@@ -79,7 +108,12 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
     private suspend fun download(r:SignedRelease){
         val part=File(ctx.updateDir,"pending.part")
         val ready=File(ctx.updateDir,"ready.apk")
-        if(ready.length()==r.size && ready.digest()==r.digest){ status("READY"); return }
+        fun readyStatus(){
+            prefs.edit().putString("readyDigest",r.digest).putString("status","READY")
+                .remove("partial").remove("tag").remove("progress").apply()
+        }
+        if(ready.matchesRelease(r)){ readyStatus(); return }
+        prefs.edit().remove("readyDigest").apply()
         ready.delete()
         repeat(2){
             currentCoroutineContext().ensureActive()
@@ -87,9 +121,10 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             if(prefs.getString("partial","")!=r.digest || !tag.matches(Regex("\"[^\"]+\"")) ||
                 part.length()>=r.size) part.delete()
             val offset=part.length()
-            check(ctx.updateDir.usableSpace>r.size-offset+16777216)
+            if(ctx.updateDir.usableSpace<r.size-offset+16777216L){ status("SPACE"); return }
             val c=asset(r.url,offset,tag)
             try {
+                c.checkLimit()
                 val next=c.getHeaderField("ETag")
                 val append=when(c.responseCode){
                     200 -> false
@@ -124,10 +159,10 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     out.fd.sync()
                 }
                 if(count!=r.size) throw EOFException()
-                require(part.length()==r.size && part.digest()==r.digest && ctx.pending()==r)
+                require(part.matchesRelease(r) && ctx.pending()==r)
                 currentCoroutineContext().ensureActive()
                 Files.move(part.toPath(),ready.toPath(),StandardCopyOption.ATOMIC_MOVE)
-                status("READY")
+                readyStatus()
                 return
             } finally { c.disconnect() }
         }
@@ -152,8 +187,14 @@ internal fun Context.queueUpdate(action:String){
         updates.edit().putString("status","PAUSED").apply()
         return
     }
-    updates.edit().putString("status","WAITING").apply()
+    val checking=action=="check"
+    if(checking && updates.getString("status","") in setOf("WAITING","DOWNLOADING","CHECKING")) return
+    updates.edit().putString("status",when(action){
+        "check" -> "CHECKING"
+        "clear" -> "CLEARING"
+        else -> "WAITING"
+    }).apply()
     wm.enqueueUniqueWork("release-action",ExistingWorkPolicy.REPLACE,
         OneTimeWorkRequestBuilder<UpdateWorker>().setInputData(workDataOf("action" to action))
-            .apply { if(action!="clear") setConstraints(constraints) }.build())
+            .apply { if(action=="download") setConstraints(constraints) }.build())
 }

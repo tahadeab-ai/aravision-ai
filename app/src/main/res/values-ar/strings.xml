@@ -92,4 +92,10 @@
     <string name="storage_usage">التخزين</string>
     <string name="receipt">إيصال أو هوية</string>
     <string name="cache_usage">ذاكرة التخزين المؤقت</string>
+    <string name="update_space">حرّر مساحة تخزين ثم أعد التنزيل.</string>
+    <string name="update_signer">شهادة التوقيع لا تطابق التطبيق المثبّت.</string>
+    <string name="update_failure">تعذّر التثبيت. أعد المحاولة عبر مثبّت أندرويد.</string>
+    <string name="update_cancelled">أُلغي التثبيت. يمكنك إعادة المحاولة.</string>
+    <string name="update_success">تم تثبيت التحديث بنجاح.</string>
+    <string name="update_confirm">أكّد التحديث في أندرويد. لا تحذف التطبيق الحالي حفاظًا على بياناتك.</string>
 </resources>

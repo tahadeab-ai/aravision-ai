@@ -7,6 +7,8 @@ def run(*args):
 
 apk, repo, channel, expiry, notes, key = sys.argv[1:]
 assert channel in ('stable','beta') and re.fullmatch(r'[\w-]+/[\w-]+',repo)
+if repo.lower() == "tahadeab-ai/aravision-ai":
+    raise ValueError("Use a separate binary repository")
 cert, = re.findall(r'Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})',
                    run('apksigner','verify','--verbose','--print-certs',apk).decode())
 info = run('aapt','dump','badging',apk).decode()

@@ -92,4 +92,10 @@
     <string name="storage_usage">Storage</string>
     <string name="receipt">Receipt or ID</string>
     <string name="cache_usage">Cache</string>
+    <string name="update_space">Free up storage and retry the download.</string>
+    <string name="update_signer">The signing certificate does not match the installed app.</string>
+    <string name="update_failure">Installation failed. Retry using the Android installer.</string>
+    <string name="update_cancelled">Installation cancelled. You can retry.</string>
+    <string name="update_success">Update installed successfully.</string>
+    <string name="update_confirm">Confirm the update in Android. Keep the current app installed to preserve your data.</string>
 </resources>

@@ -1,3 +1,7 @@
+import java.security.interfaces.RSAPublicKey
+import java.util.Base64
+import java.security.spec.X509EncodedKeySpec
+import java.security.KeyFactory
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,6 +22,16 @@ android {
         if(!providers.gradleProperty("play").isPresent) sourceSets.getByName("main").manifest.srcFile("src/direct/AndroidManifest.xml")
     defaultConfig {
         minSdk = 26
+        val repo = providers.gradleProperty("binaryRepo").orNull.orEmpty()
+        val pin = providers.gradleProperty("metadataPin").orNull.orEmpty()
+        require(repo.isEmpty() == pin.isEmpty()) { "Configure both binaryRepo and metadataPin" }
+        if (repo.isNotEmpty()) {
+            require(repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+")) &&
+                !repo.equals("tahadeab-ai/aravision-ai", true))
+            val publicKey = KeyFactory.getInstance("RSA").generatePublic(
+                X509EncodedKeySpec(Base64.getDecoder().decode(pin)))
+            require((publicKey as RSAPublicKey).modulus.bitLength() >= 2048)
+        }
         for (key in listOf("binaryRepo","metadataPin")) {
             val value = providers.gradleProperty(key).orNull.orEmpty()
             require(value.matches(Regex("[a-zA-Z0-9_+/=-]*")))

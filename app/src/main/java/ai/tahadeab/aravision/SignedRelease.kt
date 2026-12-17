@@ -65,9 +65,17 @@ internal fun asset(url:String,offset:Long=0,etag:String=""):HttpURLConnection {
     error("Redirect limit")
 }
 
+internal class RateLimited:java.io.IOException()
+internal fun HttpURLConnection.checkLimit(){
+    if(responseCode==429 || responseCode==403 &&
+        (getHeaderField("X-RateLimit-Remaining")=="0" || getHeaderField("Retry-After")!=null))
+        throw RateLimited()
+}
+
 internal fun metadata(url:String):String {
     val c=asset(url)
     try {
+        c.checkLimit()
         require(c.responseCode==200)
         val out=java.io.ByteArrayOutputStream()
         c.inputStream.use { stream ->
