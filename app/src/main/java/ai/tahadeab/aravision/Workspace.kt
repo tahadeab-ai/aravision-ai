@@ -252,7 +252,11 @@ private fun ScanGlyph(){
 @Composable private fun Options(title:Int,labels:List<String>,index:Int,choose:(Int)->Unit){
     Text(stringResource(title),fontWeight=FontWeight.SemiBold)
     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        labels.forEachIndexed { i,s->FilterChip(i==index,{choose(i)},{Text(s)},modifier=Modifier.heightIn(min=Target)) }
+        labels.forEachIndexed { position,label ->
+            val chip=Modifier.heightIn(min=Target)
+            FilterChip(position==index,{choose(position)},{Text(label)},
+                modifier=if(title==R.string.language && position==0) chip.testTag("language-system") else chip)
+        }
     }
 }
 

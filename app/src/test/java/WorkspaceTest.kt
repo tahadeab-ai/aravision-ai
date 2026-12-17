@@ -139,7 +139,7 @@ class WorkspaceTest {
         restore.emulateSavedInstanceStateRestore()
         ui.onNodeWithText("اللغة").assertExists()
         Assert.assertTrue(settingsLeft()<englishLeft)
-        ui.onNode(hasText("النظام") and hasAnySibling(hasText("English"))).performScrollTo().performClick()
+        ui.onNodeWithTag("language-system").assertTextEquals("النظام").performScrollTo().performClick()
         ui.onNodeWithText("Language").assertExists()
         Assert.assertEquals(englishLeft,settingsLeft(),1f)
     }
