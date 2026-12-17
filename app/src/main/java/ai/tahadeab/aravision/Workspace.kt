@@ -304,7 +304,8 @@ private fun ScanGlyph(){
     }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
     val columns=if((grid || home && LocalConfiguration.current.screenWidthDp>=600) && LocalDensity.current.fontScale<1.5f && LocalConfiguration.current.screenWidthDp>=360) 2 else 1
-    val dateFormat=remember(LocalConfiguration.current.locales){ DateFormat.getDateInstance(DateFormat.MEDIUM,ctx.resources.configuration.locales[0]) }
+    val locale=LocalConfiguration.current.locales[0]
+    val dateFormat=remember(locale){ DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
     LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(home){
