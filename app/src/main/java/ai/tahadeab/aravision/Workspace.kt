@@ -185,7 +185,12 @@ fun Workspace(dao:LibraryDao){
                                 Options(R.string.default_mode,listOf(R.string.automatic,R.string.book,R.string.receipt,R.string.batch).map { stringResource(it) },defaultMode){
                                     defaultMode=it;prefs.edit().putInt("mode",it).apply()
                                 }
-                                Options(R.string.quality,listOf("75%","85%","95%"),listOf(75,85,95).indexOf(quality)){
+                                val qualities=listOf(75,85,95)
+                                val percentages=remember(config){
+                                    val formatter=java.text.NumberFormat.getPercentInstance(config.locales[0])
+                                    qualities.map { formatter.format(it/100.0) }
+                                }
+                                Options(R.string.quality,percentages,qualities.indexOf(quality)){
                                     quality=listOf(75,85,95)[it];prefs.edit().putInt("quality",quality).apply()
                                 }
                                 for((label,dir) in listOf(R.string.storage_usage to ctx.filesDir,R.string.cache_usage to ctx.cacheDir)){
