@@ -13,3 +13,4 @@ adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. run
 grep -E 'FAILED|AssertionError|Caused by:|Exception:|RuntimeNavigationTest.kt:|tests completed|All tests passed' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
 if [ "$status" -ne 0 ]; then exit "$status"; fi
 test "$(find runtime-evidence -name '*.png' | wc -l)" -eq 9
+bash scripts/upgrade.sh
