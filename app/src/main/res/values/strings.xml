@@ -86,4 +86,6 @@
     <string name="default_mode">Default capture</string>
     <string name="quality">JPEG quality</string>
     <string name="storage">Storage</string>
+    <string name="receipt">Receipt or ID</string>
+    <string name="cache_usage">Cache</string>
 </resources>

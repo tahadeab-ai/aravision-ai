@@ -9,16 +9,22 @@ import kotlinx.coroutines.flow.first
 
 internal class BackupConflict : IOException()
 internal data class Snapshot(val docs: List<DocumentEntity>, val pages: List<PageEntity>,
-    val theme: Int, val language: Int, val auto: Boolean, val hide: Boolean, val stars: Set<String>) {
+    val theme: Int, val language: Int, val auto: Boolean, val hide: Boolean, val stars: Set<String>,
+    val mode:Int=0,val quality:Int=95,val grid:Boolean=false,
+    val trash:Set<String> = emptySet(), val archived:Set<String> = emptySet()) {
     fun applyTo(p: SharedPreferences) = p.edit().putInt("theme",theme).putInt("language",language)
-        .putBoolean("auto",auto).putBoolean("hide",hide).putStringSet("stars",stars).commit()
+        .putBoolean("auto",auto).putBoolean("hide",hide).putStringSet("stars",stars)
+        .putInt("mode",mode).putInt("quality",quality).putBoolean("grid",grid)
+        .putStringSet("trash",trash).putStringSet("archived",archived).commit()
 }
 
 internal suspend fun snapshot(dao: LibraryDao,p: SharedPreferences): Snapshot {
     val docs = dao.recent().first()
     return Snapshot(docs, docs.flatMap { dao.pages(it.id) }, p.getInt("theme",0),
         p.getInt("language",0),p.getBoolean("auto",false),p.getBoolean("hide",false),
-        p.getStringSet("stars",emptySet()).orEmpty().toSet())
+        p.getStringSet("stars",emptySet()).orEmpty().toSet(),p.getInt("mode",0),p.getInt("quality",95),
+        p.getBoolean("grid",false),p.getStringSet("trash",emptySet()).orEmpty().toSet(),
+        p.getStringSet("archived",emptySet()).orEmpty().toSet())
 }
 
 internal object Archive {
@@ -44,6 +50,7 @@ internal object Archive {
         with(data){
             writeUTF(VERSION)
             writeInt(s.theme); writeInt(s.language); writeBoolean(s.auto); writeBoolean(s.hide)
+            writeInt(s.mode); writeInt(s.quality); writeBoolean(s.grid)
             writeInt(s.docs.size)
             fun blob(path:String){
                 val f=File(path).canonicalFile
@@ -54,7 +61,7 @@ internal object Archive {
                 f.inputStream().use { transfer(it,data,length) }
             }
             for(d in s.docs){
-                writeUTF(id(d.id)); writeUTF(d.title); writeLong(d.updatedAt); writeBoolean(d.id in s.stars)
+                writeUTF(id(d.id)); writeUTF(d.title); writeLong(d.updatedAt); writeBoolean(d.id in s.stars); writeBoolean(d.id in s.trash); writeBoolean(d.id in s.archived)
                 val pages=groups.getValue(d.id)
                 writeInt(pages.size)
                 pages.forEachIndexed { i,p ->
@@ -97,6 +104,10 @@ internal object Archive {
             val theme=readInt(); val language=readInt()
             require(theme in 0..2 && language in 0..2)
             val auto=readBoolean(); val hide=readBoolean()
+            val mode=readInt(); val quality=readInt(); val grid=readBoolean()
+            require(mode in 0..3 && quality in listOf(75,85,95))
+            val trash=mutableSetOf<String>()
+            val archived=mutableSetOf<String>()
             fun nextId()=id(readUTF()).also { require(seen.add(it)) }
             fun optional()=if(readBoolean()) readUTF() else null
             var metadata=0L
@@ -105,6 +116,8 @@ internal object Archive {
                 val doc=DocumentEntity(nextId(),readUTF(),readLong())
                 docs.add(doc)
                 if(readBoolean()) stars.add(doc.id)
+                if(readBoolean()) trash.add(doc.id)
+                if(readBoolean()) archived.add(doc.id)
                 metadata+=start-limited.left
                 repeat(readInt().also { require(it in 1..(10000-pages.size)) }) { pos ->
                     val before=limited.left
@@ -127,7 +140,7 @@ internal object Archive {
             val expected=ByteArray(32)
             DataInputStream(input).readFully(expected)
             require(input.read()==-1 && MessageDigest.isEqual(hash.digest(),expected))
-            return Snapshot(docs,pages,theme,language,auto,hide,stars)
+            return Snapshot(docs,pages,theme,language,auto,hide,stars,mode,quality,grid,trash,archived)
         }
     }
 }
@@ -143,7 +156,7 @@ internal suspend fun restoreBackup(dao:LibraryDao,p:SharedPreferences,root:File,
         val pageIds=old.pages.map { it.id }.toSet()
         if(s.docs.any { it.id in ids } || s.pages.any { it.id in pageIds }) throw BackupConflict()
         try {
-            check(s.copy(stars=old.stars+s.stars).applyTo(p))
+            check(s.copy(stars=old.stars+s.stars,trash=old.trash+s.trash,archived=old.archived+s.archived).applyTo(p))
             dao.restore(s.docs,s.pages)
             done=true
             return s

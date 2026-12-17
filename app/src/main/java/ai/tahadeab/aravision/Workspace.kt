@@ -175,6 +175,22 @@ fun Workspace(dao:LibraryDao){
                                     theme=it.theme; language=it.language; auto=it.auto; hide=it.hide
                                 }
                             }
+                            Panel {
+                                var defaultMode by remember { mutableIntStateOf(prefs.getInt("mode",0)) }
+                                var quality by remember { mutableIntStateOf(prefs.getInt("quality",95)) }
+                                Options(R.string.default_mode,listOf(R.string.automatic,R.string.book,R.string.receipt,R.string.batch).map { stringResource(it) },defaultMode){
+                                    defaultMode=it;prefs.edit().putInt("mode",it).apply()
+                                }
+                                Options(R.string.quality,listOf("75%","85%","95%"),listOf(75,85,95).indexOf(quality)){
+                                    quality=listOf(75,85,95)[it];prefs.edit().putInt("quality",quality).apply()
+                                }
+                                for((label,dir) in listOf(R.string.storage to ctx.filesDir,R.string.cache_usage to ctx.cacheDir)){
+                                    val bytes by produceState<Long?>(null,dir){
+                                        value=withContext(Dispatchers.IO){dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }}
+                                    }
+                                    Text(stringResource(label)+" · "+(bytes?.let { android.text.format.Formatter.formatFileSize(ctx,it) }?:"…"))
+                                }
+                            }
                             Panel { Updates() }
                         }
                         tab==4->Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter)){
@@ -226,7 +242,7 @@ private fun ScanGlyph(){
 @Composable private fun Options(title:Int,labels:List<String>,index:Int,choose:(Int)->Unit){
     Text(stringResource(title),fontWeight=FontWeight.SemiBold)
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        labels.forEachIndexed { i,s->FilterChip(i==index,{choose(i)},{Text(s)}) }
+        labels.forEachIndexed { i,s->FilterChip(i==index,{choose(i)},{Text(s)},modifier=Modifier.heightIn(min=Target)) }
     }
 }
 

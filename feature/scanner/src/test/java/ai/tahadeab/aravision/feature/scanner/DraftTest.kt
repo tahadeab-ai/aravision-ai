@@ -34,6 +34,7 @@ class DraftTest {
     private class Dao:LibraryDao {
         var failure:Exception?=null
         var rows=emptyList<PageEntity>()
+        override fun allPages()=flowOf(rows)
         override fun recent()=flowOf(emptyList<DocumentEntity>())
         override fun count()=flowOf(0)
         override suspend fun cover(id:String):PageEntity?=null

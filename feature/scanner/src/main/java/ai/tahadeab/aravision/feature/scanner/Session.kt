@@ -234,7 +234,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                                 val output=if(plan.unchanged()) source else Vision.render(source,edit.corners,
                                     edit.preset,edit.turns,if(shot.split) side to edit.rtl else null)
                                 try { proc.outputStream().use {
-                                    check(output.compress(Bitmap.CompressFormat.JPEG,95,it))
+                                    check(output.compress(Bitmap.CompressFormat.JPEG,getApplication<Application>().getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
                                     it.fd.sync()
                                 } } finally { if(output!==source)output.recycle() }
                             }

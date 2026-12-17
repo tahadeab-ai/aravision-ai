@@ -85,7 +85,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                     val bitmap=decode(File(path),2560)
                     try {
                         requireNotNull(ctx.contentResolver.openOutputStream(target,"wt")).use {
-                            check(bitmap.compress(Bitmap.CompressFormat.JPEG,95,it))
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG,ctx.getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
                         }
                     } finally { bitmap.recycle() }
                     target

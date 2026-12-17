@@ -86,4 +86,6 @@
     <string name="default_mode">وضع الالتقاط الافتراضي</string>
     <string name="quality">جودة JPEG</string>
     <string name="storage">التخزين</string>
+    <string name="receipt">إيصال أو هوية</string>
+    <string name="cache_usage">ذاكرة التخزين المؤقت</string>
 </resources>
