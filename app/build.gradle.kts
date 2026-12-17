@@ -14,8 +14,16 @@ androidComponents.beforeVariants(androidComponents.selector().withBuildType("rel
 android {
     namespace = "ai.tahadeab.aravision"
     compileSdk = 35
+        sourceSets.getByName("main").java.srcDir(if(providers.gradleProperty("play").isPresent) "src/play/java" else "src/direct/java")
+        if(!providers.gradleProperty("play").isPresent) sourceSets.getByName("main").manifest.srcFile("src/direct/AndroidManifest.xml")
     defaultConfig {
         minSdk = 26
+        for (key in listOf("binaryRepo","metadataPin")) {
+            val value = providers.gradleProperty(key).orNull.orEmpty()
+            require(value.matches(Regex("[a-zA-Z0-9_+/=-]*")))
+            buildConfigField("String",key,"\"$value\"")
+        }
+
         applicationId = "ai.tahadeab.aravision"
         targetSdk = 35
         versionCode = if (providers.gradleProperty("ciNext").orNull == "true") 6 else 5
@@ -36,7 +44,7 @@ android {
         }
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -45,6 +53,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.6.2")
