@@ -108,20 +108,36 @@ fun Workspace(dao:LibraryDao){
             surfaceTint=colors.primary,surfaceContainer=colors.surface,surfaceContainerHigh=colors.surfaceVariant,
             surfaceContainerHighest=colors.surfaceVariant,surfaceContainerLow=colors.surface,
             surfaceContainerLowest=colors.surface)){
-            Scaffold(bottomBar={
-                if(tab!=1 && selected==null) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
-                    listOf(R.string.home,R.string.scan,R.string.library,R.string.settings).forEachIndexed { i,res ->
-                        NavigationBarItem(tab==i,{if(i==1)scan(0,false) else tab=i},icon={
-                            if(i==1)ScanGlyph() else Icon(when(i){
-                                0->Icons.Default.Home
-                                2->Icons.AutoMirrored.Filled.List
-                                else->Icons.Default.Settings
-                            },null)
-                        },label={Text(stringResource(res),maxLines=1)})
+            val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
+            val showNav=tab!=1 && selected==null
+            val labels=listOf(R.string.home,R.string.scan,R.string.library,R.string.tools)
+            val navigate:(Int)->Unit={ i-> if(i==1) scan(prefs.getInt("mode",0),false) else tab=if(i==3)4 else i }
+            val active=if(tab==4)3 else if(tab==3)-1 else tab
+            Scaffold(topBar={
+                if(showNav) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=Gutter),
+                    verticalAlignment=Alignment.CenterVertically){
+                    Image(painterResource(R.drawable.mark),null,Modifier.size(40.dp).background(Ink,RoundedCornerShape(12.dp)))
+                    Text("AraVision AI",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
+                    TextButton(onClick={tab=3}){
+                        Icon(Icons.Default.Settings,null)
+                        Text(stringResource(R.string.settings))
+                    }
+                }
+            },bottomBar={
+                if(showNav && !wide) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
+                    labels.forEachIndexed { i,res ->
+                        NavigationBarItem(active==i,{navigate(i)},icon={ DestinationGlyph(i) },
+                            label={Text(stringResource(res),maxLines=1)})
                     }
                 }
             }){ padding ->
-                Box(Modifier.fillMaxSize().padding(padding).imePadding()){
+                Row(Modifier.fillMaxSize().padding(padding).imePadding()){
+                    if(showNav && wide) NavigationRail {
+                        labels.forEachIndexed { i,res ->
+                            NavigationRailItem(active==i,{navigate(i)},icon={DestinationGlyph(i)},label={Text(stringResource(res))})
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()){
                     when {
                         dbError && tab!=1 && tab!=3->Text(stringResource(R.string.error_db))
                         selected!=null->Viewer(dao,selected,back)
@@ -155,7 +171,17 @@ fun Workspace(dao:LibraryDao){
                             }
                             Panel { Updates() }
                         }
+                        tab==4->Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter)){
+                            Heading(stringResource(R.string.tools))
+                            listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,label->
+                                OutlinedButton(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.fillMaxWidth()){
+                                    ToolGlyph(i)
+                                    Text(stringResource(label),Modifier.padding(start=8.dp))
+                                }
+                            }
+                        }
                         else->Shelf(dao,docs,tab==0,hide,prefs,scan,{tab=2},{opened=it})
+                    }
                     }
                 }
             }
@@ -204,7 +230,7 @@ private fun ScanGlyph(){
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
     var alpha by rememberSaveable { mutableStateOf(false) }
-    val shown=if(home)docs.take(6) else docs.filter { it.title.contains(query,true) && (!onlyStars || it.id in stars) }
+    val shown=if(home)docs.filter { it.title.contains(query,true) }.sortedByDescending { it.id in stars }.take(6) else docs.filter { it.title.contains(query,true) && (!onlyStars || it.id in stars) }
         .let { if(alpha) it.sortedBy { d->d.title.lowercase() } else it }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
     val columns=if(LocalConfiguration.current.screenWidthDp>=600 && LocalConfiguration.current.fontScale<1.5f) 2 else 1
@@ -212,30 +238,15 @@ private fun ScanGlyph(){
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(home){
             item(span={GridItemSpan(maxLineSpan)}) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Image(painterResource(R.drawable.mark),null,Modifier.size(42.dp).background(Ink,RoundedCornerShape(13.dp)))
-                    Column { Heading("AraVision AI");Text(stringResource(R.string.local),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            }
-            item(span={GridItemSpan(maxLineSpan)}) {
-                Box(Modifier.fillMaxWidth().clip(Sheet).background(Brush.linearGradient(listOf(Ink,Color(0xFF08595B)))).padding(20.dp)){
-                    if(LocalConfiguration.current.fontScale<=1.4f) Canvas(Modifier.align(Alignment.CenterEnd).size(80.dp,100.dp)){
-                        val w=size.width
-                        val h=size.height
-                        rotate(11f){drawRoundRect(Mint.copy(alpha=.38f),Offset(.13f*w,0f),Size(.83f*w,.91f*h),CornerRadius(16f))}
-                        rotate(-9f){
-                            drawRoundRect(Color.White,Offset(0f,h*.06f),Size(.83f*w,.91f*h),CornerRadius(16f))
-                            repeat(5){i->drawLine(if(i==0)Teal else Color(0xFFBDD3D0),Offset(w*.14f,h*(.24f+.114f*i)),Offset(w*(if(i==0).49f else .69f),h*(.24f+.114f*i)),3.dp.toPx(),StrokeCap.Round)}
-                        }
-                        drawLine(Mint,Offset(-w*.08f,h*.55f),Offset(w,h*.55f),3.dp.toPx(),StrokeCap.Round)
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+                        placeholder={Text(stringResource(R.string.find))},leadingIcon={Icon(Icons.Default.Search,null)})
+                    Button({scan(prefs.getInt("mode",0),false)},Modifier.fillMaxWidth().heightIn(min=56.dp)){
+                        ScanGlyph();Spacer(Modifier.width(8.dp));Text(stringResource(R.string.scan))
                     }
-                    Column(Modifier.padding(end=if(LocalConfiguration.current.fontScale>1.4f) 0.dp else 88.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text(stringResource(R.string.new_scan),color=Color.White,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        Text(stringResource(R.string.start_hint),color=Color(0xFFD0EAE7),style=MaterialTheme.typography.bodyMedium)
-                        Button({scan(0,false)},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){
-                            ScanGlyph();Spacer(Modifier.width(8.dp));Text(stringResource(R.string.scan))
-                        }
-                    }
+                    val context=LocalContext.current
+                    if(remember { File(context.noBackupFilesDir,"drafts/current.json").exists() })
+                        OutlinedButton({scan(0,false)}){Text(stringResource(R.string.resume_draft))}
                 }
             }
             item(span={GridItemSpan(maxLineSpan)}) {
@@ -243,7 +254,7 @@ private fun ScanGlyph(){
                     listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,res ->
                         Surface(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.weight(1f),shape=RoundedCornerShape(16.dp)){
                             Column(Modifier.padding(vertical=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                Icon(listOf(Icons.Default.Add,Icons.AutoMirrored.Filled.List,Icons.Default.Create)[i],null,tint=MaterialTheme.colorScheme.primary)
+                                ToolGlyph(i)
                                 Spacer(Modifier.height(6.dp));Text(stringResource(res),style=MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -340,4 +351,31 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snap
     OutlinedButton(enabled=!busy,onClick={restore.launch(arrayOf("*/*"))}){ Text(stringResource(R.string.backup_import)) }
     if(busy) LinearProgressIndicator()
     if(result!=0) Text(stringResource(result))
+}
+
+
+@Composable private fun DestinationGlyph(i:Int){
+    when(i){
+        0->Icon(Icons.Default.Home,null)
+        1->ScanGlyph()
+        2->Icon(Icons.AutoMirrored.Filled.List,null)
+        else->Icon(Icons.Default.Build,null)
+    }
+}
+
+@Composable private fun ToolGlyph(i:Int){
+    val color=MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(24.dp)){
+        val w=size.width/24
+        fun line(x:Int,y:Int,u:Int,v:Int)=drawLine(color,Offset(x*w,y*w),Offset(u*w,v*w),2*w,StrokeCap.Round)
+        fun frame(x:Int,y:Int,u:Int,v:Int){
+            line(x,y,u,y);line(u,y,u,v);line(u,v,x,v);line(x,v,x,y)
+        }
+        when(i){
+            0->{frame(2,4,22,20);line(3,18,9,11);line(9,11,14,16);line(14,16,18,12);line(18,12,22,16)
+                drawCircle(color,2*w,Offset(16*w,8*w))}
+            1->{frame(2,5,22,19);line(12,5,12,19);line(5,9,9,9);line(15,9,19,9)}
+            else->{frame(7,3,20,17);line(3,7,3,21);line(3,21,16,21)}
+        }
+    }
 }

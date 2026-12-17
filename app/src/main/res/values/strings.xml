@@ -72,4 +72,18 @@
     <string name="cancel_download">Cancel download</string>
     <string name="install_update">Install update</string>
     <string name="allow_install">Allow installation from this source, then tap Install again.</string>
+    <string name="tools">Tools</string>
+    <string name="resume_draft">Resume draft</string>
+    <string name="grid_view">Grid</string>
+    <string name="list_view">List</string>
+    <string name="sort_size">Size</string>
+    <string name="select_docs">Select</string>
+    <string name="trash_docs">Trash</string>
+    <string name="restore_docs">Restore</string>
+    <string name="duplicate_docs">Copy</string>
+    <string name="move_docs">Move to archive</string>
+    <string name="archive_docs">Archive</string>
+    <string name="default_mode">Default capture</string>
+    <string name="quality">JPEG quality</string>
+    <string name="storage">Storage</string>
 </resources>

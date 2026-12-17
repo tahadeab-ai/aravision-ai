@@ -72,4 +72,18 @@
     <string name="cancel_download">إلغاء التنزيل</string>
     <string name="install_update">تثبيت التحديث</string>
     <string name="allow_install">اسمح بالتثبيت من هذا المصدر ثم اضغط على التثبيت مجددًا.</string>
+    <string name="tools">الأدوات</string>
+    <string name="resume_draft">متابعة المسودة</string>
+    <string name="grid_view">شبكة</string>
+    <string name="list_view">قائمة</string>
+    <string name="sort_size">الحجم</string>
+    <string name="select_docs">تحديد</string>
+    <string name="trash_docs">المهملات</string>
+    <string name="restore_docs">استعادة</string>
+    <string name="duplicate_docs">نسخ</string>
+    <string name="move_docs">نقل إلى الأرشيف</string>
+    <string name="archive_docs">الأرشيف</string>
+    <string name="default_mode">وضع الالتقاط الافتراضي</string>
+    <string name="quality">جودة JPEG</string>
+    <string name="storage">التخزين</string>
 </resources>
