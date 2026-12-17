@@ -46,7 +46,7 @@ internal fun Updates() {
     Text("AraVision AI  ${info.versionName} (${info.versionCode})")
     Text(stringResource(if(ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         R.string.debug_channel else R.string.release_channel))
-    Text(stringResource(R.string.offline_updates))
+    DirectUpdates()
 }
 
 @Composable

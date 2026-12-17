@@ -38,7 +38,7 @@ for arg in sys.argv[1:]:
         perms=subprocess.check_output([tool,"dump","permissions",apk],text=True)
         print(perms)
         assert "android.permission.CAMERA" in perms
-        assert not set(re.findall(r"android\.permission\.\w+",perms))-{"android.permission.CAMERA","android.permission.WAKE_LOCK","android.permission.FOREGROUND_SERVICE","android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE","android.permission.RECEIVE_BOOT_COMPLETED"}
+        assert not set(re.findall(r"android\.permission\.\w+",perms))-{"android.permission.CAMERA","android.permission.WAKE_LOCK","android.permission.FOREGROUND_SERVICE","android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE","android.permission.RECEIVE_BOOT_COMPLETED","android.permission.REQUEST_INSTALL_PACKAGES"}
     with ZipFile(apk) as z:
         assert not any(n.lower().endswith((".tflite",".onnx",".binmodel",".safetensors",".pt",".ggml")) for n in z.namelist())
         for lib in libs:

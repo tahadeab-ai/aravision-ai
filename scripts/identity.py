@@ -21,7 +21,7 @@ def inspect(file, expected, code, version, signed=True):
     authorities = set(re.findall(r'android:authorities[^=]*="([^"]+)"', manifest))
     assert expected + ".files" in authorities, authorities
     assert all(name.startswith(expected + ".") for name in authorities), authorities
-    assert "android.permission.REQUEST_INSTALL_PACKAGES" not in manifest
+    assert ("android.permission.REQUEST_INSTALL_PACKAGES" in manifest) == (code >= 5)
     if signed:
         output = run("apksigner", "verify", "--print-certs", path)
         cert, = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})",output)

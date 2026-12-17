@@ -55,4 +55,21 @@
     <string name="backup_success">اكتملت العملية</string>
     <string name="backup_conflict">تعارض في المستندات. لم يتم الاستيراد.</string>
     <string name="backup_failed">فشلت العملية. تحقق من الملف والمساحة المتاحة.</string>
+    <string name="check_now">تحقق من التحديثات</string>
+    <string name="metered">السماح بالتنزيل عبر الشبكات محدودة البيانات</string>
+    <string name="daily">التحقق يوميًا</string>
+    <string name="beta">الإصدارات التجريبية</string>
+    <string name="paused">متوقف مؤقتًا</string>
+    <string name="waiting">بانتظار الشبكة أو بدء المهمة</string>
+    <string name="invalid">فشل التحقق من التحديث</string>
+    <string name="unauthorized">رُفض الوصول</string>
+    <string name="limited">بلغت حد الطلبات</string>
+    <string name="offline">تعذر الاتصال</string>
+    <string name="empty_feed">لا توجد إصدارات</string>
+    <string name="current_version">لديك أحدث إصدار</string>
+    <string name="start_download">تنزيل أو استئناف</string>
+    <string name="pause_download">إيقاف مؤقت</string>
+    <string name="cancel_download">إلغاء التنزيل</string>
+    <string name="install_update">تثبيت التحديث</string>
+    <string name="allow_install">اسمح بالتثبيت من هذا المصدر ثم اضغط على التثبيت مجددًا.</string>
 </resources>
