@@ -6,22 +6,37 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+val emulatorTest = providers.gradleProperty("emulatorTest").orNull == "true"
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    if (emulatorTest) it.enable = false
+}
+
 android {
     namespace = "ai.tahadeab.aravision"
     compileSdk = 35
+        sourceSets.getByName("main").java.srcDir(if(providers.gradleProperty("play").isPresent) "src/play/java" else "src/direct/java")
+        if(!providers.gradleProperty("play").isPresent) sourceSets.getByName("main").manifest.srcFile("src/direct/AndroidManifest.xml")
     defaultConfig {
         minSdk = 26
+        for (key in listOf("binaryRepo","metadataPin")) {
+            val value = providers.gradleProperty(key).orNull.orEmpty()
+            require(value.matches(Regex("[a-zA-Z0-9_+/=-]*")))
+            buildConfigField("String",key,"\"$value\"")
+        }
+
         applicationId = "ai.tahadeab.aravision"
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        versionCode = if (providers.gradleProperty("ciNext").orNull == "true") 6 else 5
+        versionName = "0.2.3"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += if(emulatorTest) "x86_64" else "arm64-v8a" }
     }
     packaging { jniLibs {
         useLegacyPackaging = true
-        excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
+        if(!emulatorTest) excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
     } }
     buildTypes {
+        getByName("debug") { applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview23" }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -29,7 +44,7 @@ android {
         }
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -38,6 +53,11 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.espresso:espresso-intents:3.6.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")

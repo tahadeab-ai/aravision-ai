@@ -1,0 +1,131 @@
+package ai.tahadeab.aravision
+
+import android.app.Activity
+import android.app.Instrumentation.ActivityResult
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.test.espresso.Espresso
+import androidx.test.espresso.intent.Intents
+import androidx.test.espresso.intent.matcher.IntentMatchers
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.*
+
+class RuntimeNavigationTest {
+    @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+    private val instrumentation get()=InstrumentationRegistry.getInstrumentation()
+    private val context get()=instrumentation.targetContext
+    private fun tap(text:String)=ui.onNodeWithText(text).assertIsDisplayed().assertHasClickAction().performClick()
+    private fun back() { Espresso.pressBack(); ui.waitForIdle() }
+    private fun waitText(text:String) {
+        ui.waitUntil(20000){ui.onAllNodesWithText(text,substring=true).fetchSemanticsNodes().isNotEmpty()}
+    }
+    private fun separate(vararg nodes:SemanticsNodeInteraction) {
+        val bounds=nodes.map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        for(i in bounds.indices) for(j in 0 until i)
+            check(!bounds[i].overlaps(bounds[j])) { "Overlapping controls $i and $j" }
+    }
+    private fun screen(name:String) {
+        ui.waitForIdle()
+        val bitmap=ui.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
+        val dir=File(context.getExternalFilesDir(null),"screens").apply { mkdirs() }
+        File(dir,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+        val colors=mutableSetOf<Int>()
+        for(y in 0 until bitmap.height step 8) for(x in 0 until bitmap.width step 8) colors.add(bitmap.getPixel(x,y))
+        check(colors.size>8) { "Blank rendering: $name" }
+        bitmap.recycle()
+    }
+    private fun library(name:String){
+        separate(*listOf("title","count","search","filters").map { ui.onNodeWithTag("library-$it") }.toTypedArray())
+        screen(name)
+    }
+    @Test fun navigateAndCapture(){
+        waitText("AraVision AI")
+        val buttons=listOf("Import photos","Book","Batch").map {ui.onNodeWithText(it).assertHasClickAction()}
+        separate(*buttons.toTypedArray())
+        screen("01-home")
+        tap("Library")
+        library("02-library")
+        back()
+        tap("Settings")
+        separate(ui.onNodeWithText("Appearance"),ui.onNodeWithText("Language"))
+        tap("Dark")
+        screen("03-settings")
+        tap("العربية")
+        tap("المكتبة")
+        library("04-rtl")
+        tap("الإعدادات")
+        tap("English")
+        tap("Light")
+        tap("Home")
+        for(label in listOf("Book","Batch")){
+            tap(label)
+            ui.onNodeWithText("Allow camera").assertIsDisplayed()
+            back()
+        }
+        ui.onAllNodesWithText("Scan")[0].assertIsDisplayed().performClick()
+        separate(ui.onNodeWithText("Close"),ui.onNodeWithText("Allow camera"),ui.onNodeWithText("Gallery"))
+        screen("05-denied")
+        tap("Close")
+        val file=File(context.cacheDir,"exports/fixture.png")
+        file.parentFile!!.mkdirs()
+        val source=Bitmap.createBitmap(640,480,Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.rgb(28,94,104))
+        android.graphics.Canvas(source).drawCircle(320f,240f,95f,android.graphics.Paint().apply {color=Color.WHITE})
+        file.outputStream().use { check(source.compress(Bitmap.CompressFormat.PNG,100,it)) }
+        source.recycle()
+        val uri=FileProvider.getUriForFile(context,context.packageName+".files",file)
+        Intents.init()
+        try {
+            Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_OK,Intent().apply { setDataAndType(uri,"image/png");clipData=android.content.ClipData.newRawUri("fixture",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }))
+            tap("Import photos")
+            ui.waitForIdle()
+            check(Intents.getIntents().isNotEmpty()) { "Picker was not launched" }
+            try { waitText("Drag the corners") }
+            catch(error:Throwable){
+                screen("failure-import")
+                throw AssertionError("Import review missing",error)
+            }
+            screen("06-import")
+        } finally { Intents.release() }
+        tap("Preview")
+        ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+        tap("Save document")
+        waitText("Search by name")
+        ui.activityRule.scenario.recreate()
+        waitText("Search by name")
+        ui.waitUntil(15000){ui.onAllNodes(hasText("Scan ",substring=true)).fetchSemanticsNodes().isNotEmpty()}
+        ui.onAllNodes(hasText("Scan ",substring=true))[0].performClick()
+        waitText("Page 1")
+        screen("07-reopen")
+        try {
+            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+            ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
+            waitText("Page 1")
+            screen("07-landscape")
+        } finally {
+            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+        }
+        ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
+        waitText("Page 1")
+        back()
+        tap("Home")
+        ui.onAllNodesWithText("Scan")[1].performClick()
+        ui.onNodeWithText("Allow camera").assertExists()
+        val scenario=ui.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName,android.Manifest.permission.CAMERA)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        ui.waitUntil(10000){ui.onAllNodesWithText("Allow camera").fetchSemanticsNodes().isEmpty()}
+        ui.onNodeWithText("Gallery").assertIsDisplayed().assertHasClickAction()
+        screen("08-granted")
+        back()
+        ui.onNodeWithText("AraVision AI").assertIsDisplayed()
+    }
+}

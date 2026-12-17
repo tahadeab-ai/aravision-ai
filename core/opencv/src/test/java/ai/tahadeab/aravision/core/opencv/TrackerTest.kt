@@ -25,6 +25,13 @@ class TrackerTest {
         assertTrue(tracker.update(shifted,true,3100))
         assertFalse(tracker.update(shifted,true,3200))
     }
+    @Test fun lowConfidenceResetsLock(){
+        val tracker=Tracker()
+        for(t in 0L..1400L step 100L)assertFalse(tracker.update(q,true,t))
+        assertFalse(tracker.update(null,true,1500))
+        for(t in 1600L..3000L step 100L)assertFalse(tracker.update(q,true,t))
+        assertTrue(tracker.update(q,true,3100))
+    }
     @Test fun movingOrDisabled(){
         val tracker=Tracker()
         for(t in 0L..2000L step 100L)assertFalse(tracker.update(q,false,t))

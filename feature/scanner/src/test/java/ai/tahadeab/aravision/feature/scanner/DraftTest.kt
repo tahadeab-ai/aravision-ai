@@ -1,0 +1,157 @@
+package ai.tahadeab.aravision.feature.scanner
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
+import ai.tahadeab.aravision.core.database.*
+import ai.tahadeab.aravision.core.opencv.*
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.*
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[31])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DraftTest {
+    private val app:Application get()=RuntimeEnvironment.getApplication()
+    private val root get()=File(app.noBackupFilesDir,"drafts")
+    private val scans get()=File(app.filesDir,"scans")
+    private val store get()=DraftStore(root,scans)
+    private fun image(file:File,index:Int) {
+        val bmp=Bitmap.createBitmap(80,60,Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(if(index==0) android.graphics.Color.WHITE else android.graphics.Color.BLUE)
+        file.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG,92,it)) }
+        bmp.recycle()
+    }
+    private class Dao:LibraryDao {
+        var failure:Exception?=null
+        var rows=emptyList<PageEntity>()
+        override fun allPages()=flowOf(rows)
+        override fun recent()=flowOf(emptyList<DocumentEntity>())
+        override fun count()=flowOf(0)
+        override suspend fun cover(id:String):PageEntity?=null
+        override suspend fun pages(id:String)=rows.filter { it.documentId==id }
+        override suspend fun rename(id:String,title:String)=Unit
+        override suspend fun insertDocument(document:DocumentEntity)=Unit
+        override suspend fun insertPage(page:PageEntity)=Unit
+        override suspend fun save(document:DocumentEntity,pages:List<PageEntity>){
+            failure?.let { throw it }
+            rows=pages
+        }
+    }
+    private fun settle(s:Session) {
+        val deadline=System.nanoTime()+20_000_000_000L
+        while(s.busy && System.nanoTime()<deadline){
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertFalse(s.busy)
+    }
+    private fun fixture():Draft {
+        val id=UUID.randomUUID().toString()
+        val shots=List(2){ i ->
+            val file=store.target(id)
+            image(file,i)
+            Shot(file,false,Preset.ORIGINAL,store.digest(file),
+                Edit(Vision.full,Preset.ORIGINAL,0,false,i==0))
+        }
+        return Draft(id,Mode.BATCH,false,shots,1,true)
+    }
+    @Test fun croppedLumaAndSavedRotation(){
+        val buffer=java.nio.ByteBuffer.wrap(ByteArray(96){it.toByte()})
+        buffer.position(3)
+        val (y,w,h)=sampleLuma(buffer,2,1,3,2,16,2)
+        assertEquals(3,w)
+        assertEquals(2,h)
+        assertArrayEquals(byteArrayOf(23,25,27,39,41,43),y)
+        assertEquals(3,buffer.position())
+        val wide=sampleLuma(java.nio.ByteBuffer.allocate(960*480),0,0,960,480,960,1)
+        assertEquals(480,wide.second)
+        assertEquals(240,wide.third)
+        val jpeg=store.target(UUID.randomUUID().toString())
+        image(jpeg,0)
+        android.media.ExifInterface(jpeg.path).apply {
+            setAttribute(android.media.ExifInterface.TAG_ORIENTATION,"6")
+            saveAttributes()
+        }
+        val upright=decode(jpeg,120)
+        assertEquals(60,upright.width)
+        assertEquals(80,upright.height)
+        val pt=Geometry.map(Geometry.Pt(.25,.75),90,upright.width.toDouble(),upright.height.toDouble())
+        assertEquals(15.0,pt.x,0.001)
+        assertEquals(20.0,pt.y,0.001)
+        upright.recycle()
+    }
+    @Test fun journalFailuresPreserveLastCompleteEdit() {
+        val job=fixture()
+        val q=Vision.full
+        q[0]=Geometry.Pt(.12,.08)
+        job.shots.last().edit=Edit(q,Preset.GRAYSCALE,2,true,false)
+        store.write(job)
+        val changed=job.copy(reviewing=false)
+        assertThrows(IOException::class.java){ DraftStore(root,scans){0L}.write(changed) }
+        val tmp=File(root,"current.tmp")
+        check(tmp.mkdir())
+        assertThrows(IOException::class.java){store.write(changed)}
+        val recovered=requireNotNull(store.read())
+        assertEquals(1,recovered.cursor)
+        assertTrue(recovered.reviewing)
+        assertEquals(job.shots.map { it.hash },recovered.shots.map { it.hash })
+        val e=requireNotNull(recovered.shots.last().edit)
+        assertEquals(.12,e.corners[0].x,1e-6)
+        assertEquals(Preset.GRAYSCALE,e.preset)
+        assertEquals(2,e.turns)
+        assertTrue(e.editing)
+        val record=File(root,"current.json")
+        record.writeText(record.readText().replace(job.shots.first().file.name,"../outside.jpg"))
+        assertThrows(IllegalArgumentException::class.java){store.read()}
+    }
+    @Test fun rollbackCancellationRestartAndCommittedReplay() {
+        val dao=Dao()
+        val job=fixture()
+        store.write(job)
+        fun restart():Session {
+            val s=Session(app,SavedStateHandle())
+            s.restore(dao)
+            settle(s)
+            assertTrue(s.restored)
+            return s
+        }
+        for(error in listOf(IOException("commit"),CancellationException("interrupted"))){
+            val s=restart()
+            assertEquals(2L,s.position)
+            assertFalse(requireNotNull(s.review).editing)
+            dao.failure=error
+            s.save(dao,false,"test"){fail()}
+            settle(s)
+            assertTrue(dao.rows.isEmpty())
+            assertTrue(store.pages(job).none { File(it.originalPath).exists() })
+            job.shots.forEach { store.validate(it) }
+        }
+        val s=restart()
+        dao.failure=null
+        val oldRecord=File(root,"current.json").readBytes()
+        var completions=0
+        s.save(dao,false,"test"){completions++}
+        s.save(dao,false,"test"){completions++}
+        settle(s)
+        assertEquals(1,completions)
+        assertEquals(listOf(0,1),dao.rows.map { it.position })
+        assertNull(store.read())
+        File(root,"current.json").writeBytes(oldRecord)
+        assertEquals(0,restart().count)
+        assertNull(store.read())
+        dao.rows.forEachIndexed { i,p ->
+            assertEquals(job.shots[i].hash,store.digest(File(p.originalPath)))
+            assertTrue(File(requireNotNull(p.processedPath)).length()>0)
+        }
+    }
+}

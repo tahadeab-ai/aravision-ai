@@ -12,3 +12,9 @@ Review 20 pages and track 50 captures. Test launcher masks, stock and themed. Ke
 6. In a debug session enable AraVisionCV debug logging. Capture analysis_ns after warmup for 300 frames. Report median, p95 and fraction above 25 ms, total PSS and native allocation trend over 50 captures. Test with a release-like build too. Do not treat JVM tests as camera or leak measurements.
 
 No M3 PDF work, OCR, model downloads or inference.
+
+## Note10 and Tab S8 acceptance
+- Keep the installed copy. Confirm the separate test label, package and version before testing.
+- Deny camera access, import a synthetic image, rotate, save and reopen after restarting.
+- Grant access in Settings, return, test each Scan shortcut and Back. Check torch and single stable capture.
+- Check library bounds, keyboard, 200% text, both languages and both orientations. Record build and outcome per device.

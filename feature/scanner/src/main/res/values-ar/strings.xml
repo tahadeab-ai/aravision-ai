@@ -26,9 +26,16 @@
     <string name="hold">اضغط مطولًا للأصل</string>
     <string name="reset">كامل الصورة</string>
     <string name="next">معاينة</string>
-    <string name="save">اعتماد الصفحة</string>
+    <string name="accept_page">حفظ المستند</string>
+    <string name="next_page">الصفحة التالية</string>
+    <string name="control_on">مفعّل</string>
+    <string name="control_off">متوقف</string>
+    <string name="right_first">اليمنى أولًا</string>
+    <string name="left_first">اليسرى أولًا</string>
     <string name="exit_scan">إغلاق</string>
     <string name="confirm_clear">تجاهل كل الصفحات غير المحفوظة؟</string>
     <string name="cancel_clear">إلغاء</string>
     <string name="undo_crop">تراجع عن القص</string>
+    <string name="camera_error">تعذّر تشغيل الكاميرا أو تحليل الصور. أعد المحاولة أو استورد صورًا.</string>
+    <string name="retry_camera">إعادة المحاولة</string>
 </resources>

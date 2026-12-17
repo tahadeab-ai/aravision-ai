@@ -1,0 +1,64 @@
+name: Protected Android signing
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-signing
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: ./gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+  sign:
+    needs: build
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Require owner key, pin and previous version
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PIN: ${{ vars.ANDROID_CERT_SHA256 }}
+          LAST: ${{ vars.LAST_RELEASE_CODE }}
+          READY: ${{ vars.SIGNING_BACKUP_CONFIRMED }}
+        run: |
+          set -euo pipefail
+          [[ -n "$STORE" && -n "$STORE_PASSWORD" && -n "$KEY_PASSWORD" && -n "$KEY_ALIAS" ]]
+          [[ "$READY" == yes && "$PIN" =~ ^[0-9a-f]{64}$ && "$LAST" =~ ^[1-9][0-9]*$ ]]
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          info=$(aapt dump badging app-release-unsigned.apk | sed -n '1p')
+          [[ "$info" == "package: name='ai.tahadeab.aravision' "* ]]
+          code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$info")
+          (( code > LAST && code > 4 ))
+          umask 077
+          key="$RUNNER_TEMP/production.jks"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$STORE" | base64 -d > "$key"
+          apksigner sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out AraVision.apk app-release-unsigned.apk
+          cert=$(apksigner verify --print-certs AraVision.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [[ "$cert" == "$PIN" ]]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-signed
+          path: AraVision.apk
+          if-no-files-found: error

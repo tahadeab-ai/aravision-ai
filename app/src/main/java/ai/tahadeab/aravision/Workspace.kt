@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +44,13 @@ private val Ink=Color(0xFF082A36)
 private val Mint=Color(0xFF64F1C2)
 private val Teal=Color(0xFF006957)
 private val Sheet=RoundedCornerShape(22.dp)
+private val Gutter=16.dp
+private val Target=48.dp
+private val AraShapes=Shapes(medium=RoundedCornerShape(16.dp),large=Sheet)
+private val AraType=Typography().run {
+    copy(bodyLarge=bodyLarge.copy(lineHeight=25.sp),titleLarge=titleLarge.copy(fontWeight=FontWeight.Bold),
+        labelLarge=labelLarge.copy(lineHeight=22.sp))
+}
 
 @Composable
 fun Workspace(dao:LibraryDao){
@@ -61,7 +69,10 @@ fun Workspace(dao:LibraryDao){
     val config=remember(system,language) { Configuration(system).apply {
         if(language!=0)setLocale(Locale(if(language==1)"ar" else "en"))
     } }
-    val ctx=remember(config,base){base.createConfigurationContext(config)}
+    val ctx=remember(config,base) {
+        // Launcher and Back dispatchers resolve their owners through the Activity context chain.
+        android.view.ContextThemeWrapper(base,0).apply { applyOverrideConfiguration(config) }
+    }
     val rtl=config.layoutDirection==1
     val dark=theme==2 || (theme==0 && isSystemInDarkTheme()) || tab==1
     val colors=if(dark)darkColorScheme(primary=Mint,onPrimary=Ink,background=Color(0xFF08181F),
@@ -72,6 +83,12 @@ fun Workspace(dao:LibraryDao){
             secondaryContainer=Color(0xFFCCF6E7),onSecondaryContainer=Teal,
             onSurfaceVariant=Color(0xFF49606A),outline=Color(0xFF82999E))
     val view=LocalView.current
+    DisposableEffect(base,hide){
+        val window=(base as? android.app.Activity)?.window
+        val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if(hide) window?.addFlags(flag)
+        onDispose { if(hide) window?.clearFlags(flag) }
+    }
     SideEffect {
         (base as? android.app.Activity)?.let {
             WindowCompat.getInsetsController(it.window,view).apply {
@@ -88,27 +105,45 @@ fun Workspace(dao:LibraryDao){
     BackHandler(tab!=0 || opened!=null){back()}
     CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
-        MaterialTheme(colorScheme=colors.copy(
+        MaterialTheme(typography=AraType,shapes=AraShapes,colorScheme=colors.copy(
+            error=if(dark) Color(0xFFFFB4AB) else Color(0xFFA62222),
+            inversePrimary=if(dark) Teal else Mint,
             secondary=colors.primary,tertiary=colors.primary,onSecondary=colors.onPrimary,onTertiary=colors.onPrimary,
             primaryContainer=colors.secondaryContainer,onPrimaryContainer=colors.onSecondaryContainer,
             tertiaryContainer=colors.secondaryContainer,onTertiaryContainer=colors.onSecondaryContainer,
             surfaceTint=colors.primary,surfaceContainer=colors.surface,surfaceContainerHigh=colors.surfaceVariant,
             surfaceContainerHighest=colors.surfaceVariant,surfaceContainerLow=colors.surface,
             surfaceContainerLowest=colors.surface)){
-            Scaffold(bottomBar={
-                if(tab!=1 && selected==null) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
-                    listOf(R.string.home,R.string.scan,R.string.library,R.string.settings).forEachIndexed { i,res ->
-                        NavigationBarItem(tab==i,{if(i==1)scan(0,false) else tab=i},icon={
-                            if(i==1)ScanGlyph() else Icon(when(i){
-                                0->Icons.Default.Home
-                                2->Icons.AutoMirrored.Filled.List
-                                else->Icons.Default.Settings
-                            },null)
-                        },label={Text(stringResource(res),maxLines=1)})
+            val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
+            val showNav=tab!=1 && selected==null
+            val labels=listOf(R.string.home,R.string.scan,R.string.library,R.string.tools)
+            val navigate:(Int)->Unit={ i-> if(i==1) scan(prefs.getInt("mode",0),false) else tab=if(i==3)4 else i }
+            val active=if(tab==4)3 else if(tab==3)-1 else tab
+            Scaffold(topBar={
+                if(showNav) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=Gutter),
+                    verticalAlignment=Alignment.CenterVertically){
+                    Image(painterResource(R.drawable.mark),null,Modifier.size(40.dp).background(Ink,RoundedCornerShape(12.dp)))
+                    Text("AraVision AI",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
+                    TextButton(onClick={tab=3}){
+                        Icon(Icons.Default.Settings,null)
+                        Text(stringResource(R.string.settings))
+                    }
+                }
+            },bottomBar={
+                if(showNav && !wide) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
+                    labels.forEachIndexed { i,res ->
+                        NavigationBarItem(active==i,{navigate(i)},icon={ DestinationGlyph(i) },
+                            label={Text(stringResource(res),maxLines=1)})
                     }
                 }
             }){ padding ->
-                Box(Modifier.fillMaxSize().padding(padding).imePadding()){
+                Row(Modifier.fillMaxSize().padding(padding).imePadding()){
+                    if(showNav && wide) NavigationRail {
+                        labels.forEachIndexed { i,res ->
+                            NavigationRailItem(active==i,{navigate(i)},icon={DestinationGlyph(i)},label={Text(stringResource(res))})
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()){
                     when {
                         dbError && tab!=1 && tab!=3->Text(stringResource(R.string.error_db))
                         selected!=null->Viewer(dao,selected,back)
@@ -119,8 +154,7 @@ fun Workspace(dao:LibraryDao){
                             },back){tab=2}
                         }
                         tab==3->Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                            verticalArrangement=Arrangement.spacedBy(16.dp)){
-                            Heading(stringResource(R.string.settings))
+                            verticalArrangement=Arrangement.spacedBy(Gutter)){
                             Panel {
                                 Options(R.string.appearance,listOf(R.string.system,R.string.light,R.string.dark).map {stringResource(it)},theme){
                                     theme=it;prefs.edit().putInt("theme",it).apply()
@@ -135,9 +169,40 @@ fun Workspace(dao:LibraryDao){
                                 HorizontalDivider()
                                 Toggle(R.string.protect,R.string.protect_desc,hide){hide=it;prefs.edit().putBoolean("hide",it).apply()}
                             }
+                            Panel {
+                                BackupControls(dao,prefs) {
+                                    theme=it.theme; language=it.language; auto=it.auto; hide=it.hide
+                                }
+                            }
+                            Panel {
+                                var defaultMode by remember(prefs.getInt("mode",0)) { mutableIntStateOf(prefs.getInt("mode",0)) }
+                                var quality by remember(prefs.getInt("quality",95)) { mutableIntStateOf(prefs.getInt("quality",95)) }
+                                Options(R.string.default_mode,listOf(R.string.automatic,R.string.book,R.string.receipt,R.string.batch).map { stringResource(it) },defaultMode){
+                                    defaultMode=it;prefs.edit().putInt("mode",it).apply()
+                                }
+                                Options(R.string.quality,listOf("75%","85%","95%"),listOf(75,85,95).indexOf(quality)){
+                                    quality=listOf(75,85,95)[it];prefs.edit().putInt("quality",quality).apply()
+                                }
+                                for((label,dir) in listOf(R.string.storage_usage to ctx.filesDir,R.string.cache_usage to ctx.cacheDir)){
+                                    val bytes by produceState<Long?>(null,dir){
+                                        value=withContext(Dispatchers.IO){dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }}
+                                    }
+                                    Text(stringResource(label)+" · "+(bytes?.let { android.text.format.Formatter.formatFileSize(ctx,it) }?:"…"))
+                                }
+                            }
                             Panel { Updates() }
                         }
+                        tab==4->Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter)){
+                            Heading(stringResource(R.string.tools))
+                            listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,label->
+                                OutlinedButton(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.fillMaxWidth()){
+                                    ToolGlyph(i)
+                                    Text(stringResource(label),Modifier.padding(start=8.dp))
+                                }
+                            }
+                        }
                         else->Shelf(dao,docs,tab==0,hide,prefs,scan,{tab=2},{opened=it})
+                    }
                     }
                 }
             }
@@ -176,7 +241,7 @@ private fun ScanGlyph(){
 @Composable private fun Options(title:Int,labels:List<String>,index:Int,choose:(Int)->Unit){
     Text(stringResource(title),fontWeight=FontWeight.SemiBold)
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        labels.forEachIndexed { i,s->FilterChip(i==index,{choose(i)},{Text(s)}) }
+        labels.forEachIndexed { i,s->FilterChip(i==index,{choose(i)},{Text(s)},modifier=Modifier.heightIn(min=Target)) }
     }
 }
 
@@ -186,38 +251,57 @@ private fun ScanGlyph(){
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
     var alpha by rememberSaveable { mutableStateOf(false) }
-    val shown=if(home)docs.take(6) else docs.filter { it.title.contains(query,true) && (!onlyStars || it.id in stars) }
-        .let { if(alpha) it.sortedBy { d->d.title.lowercase() } else it }
+    val pages by remember(dao){dao.allPages()}.collectAsStateWithLifecycle(emptyList())
+    val groups=remember(pages){pages.groupBy { it.documentId }}
+    val scope=rememberCoroutineScope()
+    val ctx=LocalContext.current
+    var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
+    var bySize by rememberSaveable { mutableStateOf(false) }
+    var folder by rememberSaveable(home){mutableIntStateOf(0)}
+    var trash by remember { mutableStateOf(prefs.getStringSet("trash",emptySet()).orEmpty().toSet()) }
+    var archived by remember { mutableStateOf(prefs.getStringSet("archived",emptySet()).orEmpty().toSet()) }
+    var selection by remember { mutableStateOf(emptySet<String>()) }
+    var selecting by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
+    val sizes by produceState<Map<String,Long>>(emptyMap(),bySize,groups){
+        if(bySize) value=withContext(Dispatchers.IO){
+            groups.mapValues { (_,rows)->rows.sumOf { File(it.originalPath).length()+(it.processedPath?.let { f->File(f).length() }?:0L) } }
+        }
+    }
+    val visible=docs.filter { d->
+        val location=if(d.id in trash)2 else if(d.id in archived)1 else 0
+        location==folder && d.title.contains(query,true)
+    }
+    val shown=if(home)visible.sortedByDescending { it.id in stars }.take(6)
+        else visible.filter { !onlyStars || it.id in stars }.let { list->
+            when {
+                bySize->list.sortedByDescending { sizes[it.id]?:0L }
+                alpha->list.sortedBy { it.title.lowercase() }
+                else->list
+            }
+        }
+    fun finishSelection(){ selection=emptySet(); selecting=false }
+    fun move(destination:Int){
+        trash=if(destination==2)trash+selection else trash-selection
+        if(destination!=2) archived=if(destination==1) archived+selection else archived-selection
+        prefs.edit().putStringSet("trash",trash).putStringSet("archived",archived).apply()
+        finishSelection()
+    }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
-    val columns=if(LocalConfiguration.current.screenWidthDp>=600 && LocalConfiguration.current.fontScale<1.5f) 2 else 1
+    val columns=if((grid || home && LocalConfiguration.current.screenWidthDp>=600) && LocalConfiguration.current.fontScale<1.5f) 2 else 1
     LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(home){
             item(span={GridItemSpan(maxLineSpan)}) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Image(painterResource(R.drawable.mark),null,Modifier.size(42.dp).background(Ink,RoundedCornerShape(13.dp)))
-                    Column { Heading("AraVision AI");Text(stringResource(R.string.local),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            }
-            item(span={GridItemSpan(maxLineSpan)}) {
-                Box(Modifier.fillMaxWidth().clip(Sheet).background(Brush.linearGradient(listOf(Ink,Color(0xFF08595B)))).padding(20.dp)){
-                    if(LocalConfiguration.current.fontScale<=1.4f) Canvas(Modifier.align(Alignment.CenterEnd).size(80.dp,100.dp)){
-                        val w=size.width
-                        val h=size.height
-                        rotate(11f){drawRoundRect(Mint.copy(alpha=.38f),Offset(.13f*w,0f),Size(.83f*w,.91f*h),CornerRadius(16f))}
-                        rotate(-9f){
-                            drawRoundRect(Color.White,Offset(0f,h*.06f),Size(.83f*w,.91f*h),CornerRadius(16f))
-                            repeat(5){i->drawLine(if(i==0)Teal else Color(0xFFBDD3D0),Offset(w*.14f,h*(.24f+.114f*i)),Offset(w*(if(i==0).49f else .69f),h*(.24f+.114f*i)),3.dp.toPx(),StrokeCap.Round)}
-                        }
-                        drawLine(Mint,Offset(-w*.08f,h*.55f),Offset(w,h*.55f),3.dp.toPx(),StrokeCap.Round)
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+                        placeholder={Text(stringResource(R.string.find))},leadingIcon={Icon(Icons.Default.Search,null)})
+                    Button({scan(prefs.getInt("mode",0),false)},Modifier.fillMaxWidth().heightIn(min=56.dp)){
+                        ScanGlyph();Spacer(Modifier.width(8.dp));Text(stringResource(R.string.scan))
                     }
-                    Column(Modifier.padding(end=if(LocalConfiguration.current.fontScale>1.4f) 0.dp else 88.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text(stringResource(R.string.new_scan),color=Color.White,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        Text(stringResource(R.string.start_hint),color=Color(0xFFD0EAE7),style=MaterialTheme.typography.bodyMedium)
-                        Button({scan(0,false)},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){
-                            ScanGlyph();Spacer(Modifier.width(8.dp));Text(stringResource(R.string.scan))
-                        }
-                    }
+                    val context=LocalContext.current
+                    if(remember { File(context.noBackupFilesDir,"drafts/current.json").exists() })
+                        OutlinedButton({scan(0,false)}){Text(stringResource(R.string.resume_draft))}
                 }
             }
             item(span={GridItemSpan(maxLineSpan)}) {
@@ -225,7 +309,7 @@ private fun ScanGlyph(){
                     listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,res ->
                         Surface(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.weight(1f),shape=RoundedCornerShape(16.dp)){
                             Column(Modifier.padding(vertical=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                Icon(listOf(Icons.Default.Add,Icons.AutoMirrored.Filled.List,Icons.Default.Create)[i],null,tint=MaterialTheme.colorScheme.primary)
+                                ToolGlyph(i)
                                 Spacer(Modifier.height(6.dp));Text(stringResource(res),style=MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -237,23 +321,59 @@ private fun ScanGlyph(){
                 TextButton(all){Text(stringResource(R.string.all_items))}
             }}
         } else item(span={GridItemSpan(maxLineSpan)}) {
-            Heading(stringResource(R.string.library))
-            Text(stringResource(R.string.count,docs.size),color=MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,shape=Sheet,
-                leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))})
-                FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
+            val filters=remember { androidx.compose.ui.focus.FocusRequester() }
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.library),Modifier.testTag("library-title"),
+                    style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                Text(stringResource(R.string.count,shown.size),Modifier.testTag("library-count"),
+                    color=MaterialTheme.colorScheme.primary)
+                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().testTag("library-search"),
+                    singleLine=true,shape=Sheet,
+                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction=androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={filters.requestFocus()}),
+                    leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
+                Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.heightIn(min=Target).focusRequester(filters))
+                    FilterChip(alpha,{bySize=false;alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
+                    FilterChip(bySize,{alpha=false;bySize=!bySize},{Text(stringResource(R.string.sort_size))})
+                    FilterChip(grid,{grid=!grid;prefs.edit().putBoolean("grid",grid).apply()},
+                        {Text(stringResource(if(grid)R.string.list_view else R.string.grid_view))})
+                    FilterChip(selecting,{selecting=!selecting;selection=emptySet()},{Text(stringResource(R.string.select_docs))})
+                    for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs))
+                        FilterChip(folder==i,{folder=if(folder==i)0 else i;finishSelection()},{Text(stringResource(label))})
+                }
+                if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
+                    Text(selection.size.toString())
+                    if(folder!=0) TextButton(enabled=!copying,onClick={move(0)}){Text(stringResource(R.string.restore_docs))}
+                    if(folder==0) TextButton(enabled=!copying,onClick={move(1)}){Text(stringResource(R.string.move_docs))}
+                    if(folder!=2) TextButton(enabled=!copying,onClick={move(2)}){Text(stringResource(R.string.trash_docs))}
+                    TextButton(enabled=!copying,onClick={
+                        val targets=docs.filter { it.id in selection }
+                        copying=true
+                        scope.launch {
+                            try {
+                                withContext(NonCancellable+Dispatchers.IO){ copyDocuments(ctx,dao,targets,groups) }
+                                finishSelection()
+                            } catch(_:Exception){Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show()}
+                            finally {copying=false}
+                        }
+                    }){Text(stringResource(R.string.duplicate_docs))}
+                }
             }
         }
         if(shown.isEmpty())item(span={GridItemSpan(maxLineSpan)}) {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}
         items(shown,key={it.id}){ doc ->
-            Surface(onClick={open(doc.id)},shape=RoundedCornerShape(18.dp)){
+            Surface(onClick={
+                if(!selecting || home) open(doc.id)
+                else selection=if(doc.id in selection) selection-doc.id else selection+doc.id
+            },color=if(doc.id in selection)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(18.dp)){
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    val cover by produceState<String?>(null,doc.id,hide){value=if(hide)null else runCatching { dao.cover(doc.id)?.let { it.processedPath?:it.originalPath } }.getOrNull()}
-                    Box(Modifier.size(52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
-                        if(!hide && cover!=null) Picture(cover!!,160) else Icon(Icons.Default.Lock,null)
+                    val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
+                    if(selecting && !home && !grid) Checkbox(doc.id in selection,null)
+                    Box(Modifier.size(if(grid)32.dp else 52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
+                        if(selecting && grid) Checkbox(doc.id in selection,null) else if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
                     }
                     Column(Modifier.weight(1f)){
                         Text(doc.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
@@ -269,4 +389,99 @@ private fun ScanGlyph(){
         if(home)item(span={GridItemSpan(maxLineSpan)}) { Panel {Text(stringResource(R.string.tip_label),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(stringResource(R.string.tip),style=MaterialTheme.typography.bodyMedium) } }
     }
+}
+
+
+private val backupLock=kotlinx.coroutines.sync.Mutex()
+
+@Composable
+private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snapshot)->Unit){
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableIntStateOf(0) }
+    fun runBackup(uri:android.net.Uri?,importing:Boolean){
+        if(uri==null || !backupLock.tryLock()) return
+        busy=true
+        result=0
+        scope.launch(start=CoroutineStart.UNDISPATCHED){
+            try {
+                val root=File(ctx.filesDir,"scans")
+                val resolver=ctx.contentResolver
+                val s=withContext(Dispatchers.IO+NonCancellable){
+                    if(importing) requireNotNull(resolver.openInputStream(uri)).buffered().use {
+                        restoreBackup(dao,prefs,root,it)
+                    } else {
+                        val current=snapshot(dao,prefs)
+                        requireNotNull(resolver.openOutputStream(uri,"wt")).buffered().use {
+                            Archive.write(current,root,it)
+                        }
+                        null
+                    }
+                }
+                if(s!=null) restored(s)
+                result=R.string.backup_success
+            } catch(e:BackupConflict){ result=R.string.backup_conflict }
+            catch(e:Exception){ result=R.string.backup_failed }
+            finally { busy=false; backupLock.unlock() }
+        }
+    }
+    val export=rememberLauncherForActivityResult(CreateDocument("application/octet-stream")){runBackup(it,false)}
+    val restore=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){runBackup(it,true)}
+    Text(stringResource(R.string.backup_privacy))
+    Button(enabled=!busy,onClick={export.launch("AraVision.avb")}){ Text(stringResource(R.string.backup_export)) }
+    OutlinedButton(enabled=!busy,onClick={restore.launch(arrayOf("*/*"))}){ Text(stringResource(R.string.backup_import)) }
+    if(busy) LinearProgressIndicator()
+    if(result!=0) Text(stringResource(result))
+}
+
+
+@Composable private fun DestinationGlyph(i:Int){
+    when(i){
+        0->Icon(Icons.Default.Home,null)
+        1->ScanGlyph()
+        2->Icon(Icons.AutoMirrored.Filled.List,null)
+        else->Icon(Icons.Default.Build,null)
+    }
+}
+
+@Composable private fun ToolGlyph(i:Int){
+    val color=MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(24.dp)){
+        val w=size.width/24
+        fun line(x:Int,y:Int,u:Int,v:Int)=drawLine(color,Offset(x*w,y*w),Offset(u*w,v*w),2*w,StrokeCap.Round)
+        fun frame(x:Int,y:Int,u:Int,v:Int){
+            line(x,y,u,y);line(u,y,u,v);line(u,v,x,v);line(x,v,x,y)
+        }
+        when(i){
+            0->{frame(2,4,22,20);line(3,18,9,11);line(9,11,14,16);line(14,16,18,12);line(18,12,22,16)
+                drawCircle(color,2*w,Offset(16*w,8*w))}
+            1->{frame(2,5,22,19);line(12,5,12,19);line(5,9,9,9);line(15,9,19,9)}
+            else->{frame(7,3,20,17);line(3,7,3,21);line(3,21,16,21)}
+        }
+    }
+}
+
+
+private suspend fun copyDocuments(context:Context,dao:LibraryDao,docs:List<DocumentEntity>,groups:Map<String,List<PageEntity>>){
+    val root=File(context.filesDir,"scans").apply { mkdirs() }
+    val dir=java.nio.file.Files.createTempDirectory(root.toPath(),"copies").toFile()
+    var committed=false
+    try {
+        val pages=mutableListOf<PageEntity>()
+        val copies=docs.map { doc->
+            val uid=UUID.randomUUID().toString()
+            val source=groups.getValue(doc.id)
+            require(source.isNotEmpty())
+            source.forEach { p->
+                val id=UUID.randomUUID().toString()
+                fun copy(path:String,suffix:String)=File(path).copyTo(File(dir,id+suffix)).path
+                pages.add(p.copy(id=id,documentId=uid,originalPath=copy(p.originalPath,"_orig"),
+                    processedPath=p.processedPath?.let { copy(it,".jpg") },embeddingStatus="PENDING"))
+            }
+            doc.copy(id=uid,updatedAt=System.currentTimeMillis())
+        }
+        dao.restore(copies,pages)
+        committed=true
+    } finally { if(!committed) dir.deleteRecursively() }
 }

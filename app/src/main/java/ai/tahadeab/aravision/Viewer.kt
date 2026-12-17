@@ -29,7 +29,12 @@ internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxS
     val image by produceState<Bitmap?>(null,path,limit) {
         value=null
         value=withContext(Dispatchers.IO) {
-            try { decode(File(path),limit) } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
+            try {
+                val start=System.nanoTime()
+                decode(File(path),limit).also {
+                    if(limit<=160 && BuildConfig.DEBUG) android.util.Log.i("AraThumb",((System.nanoTime()-start)/1000000).toString())
+                }
+            } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
         }
         loaded=true
     }
@@ -46,7 +51,7 @@ internal fun Updates() {
     Text("AraVision AI  ${info.versionName} (${info.versionCode})")
     Text(stringResource(if(ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         R.string.debug_channel else R.string.release_channel))
-    Text(stringResource(R.string.offline_updates))
+    DirectUpdates()
 }
 
 @Composable
@@ -85,7 +90,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                     val bitmap=decode(File(path),2560)
                     try {
                         requireNotNull(ctx.contentResolver.openOutputStream(target,"wt")).use {
-                            check(bitmap.compress(Bitmap.CompressFormat.JPEG,95,it))
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG,ctx.getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
                         }
                     } finally { bitmap.recycle() }
                     target

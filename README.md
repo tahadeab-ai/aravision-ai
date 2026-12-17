@@ -28,3 +28,10 @@ AndroidX, CameraX, Room, Hilt and [OpenCV 4.12](https://opencv.org/license/) use
 |---|---|
 | Galaxy Note10 · Android 12 | Pending physical verification / بانتظار الاختبار |
 | Galaxy Tab S8 | Pending tablet verification / بانتظار الاختبار |
+
+### Backup between installations
+Export from Settings to trusted storage. The file is unencrypted. Restore into a separate installation and compare pages before removing anything. Android isolates private files. If the old build cannot export and its signing key is lost, a replacement cannot recover its private library. Keep the old installation and export individual files where available. Drafts are excluded.
+
+Production signing requires protected main and environment production with owner approval, restricted branches and environment-only signing secrets. Keep an independent encrypted offline keystore backup and verify recovery before setting SIGNING_BACKUP_CONFIRMED=yes. Pin ANDROID_CERT_SHA256 and advance LAST_RELEASE_CODE after each approved publication. No publication is automatic.
+
+For direct builds set binaryRepo to an approved public binary-only owner/repo and metadataPin to the Base64 DER RSA public key. Keep the private key offline and separate from the APK key. Run scripts/metadata.py with signed APK, repository, stable or beta, Unix expiry seconds, bilingual notes JSON and RSA PEM path in a private output directory. Attach AraVision.apk, manifest.json and manifest.sig to android-CODE only after approval. Rotate the pin with an APK signed by the existing app key and advertised under the previous metadata key before switching feeds. Use a trusted manual APK if the old metadata key is compromised.
