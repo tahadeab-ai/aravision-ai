@@ -52,7 +52,23 @@ jobs:
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           python3 scripts/verify.py
           python3 scripts/schema_test.py
-      - run: ./gradlew :core:database:testDebugUnitTest :core:opencv:testDebugUnitTest :feature:scanner:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-api31-35-i7-v1
+      - name: Unit tests and debug APK
+        run: |
+          set -eo pipefail
+          tests() {
+            ./gradlew :core:database:testDebugUnitTest :core:opencv:testDebugUnitTest :feature:scanner:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --stacktrace
+          }
+          if ! tests; then
+            grep -Rq 'Failed to fetch maven artifact org.robolectric:android-all-instrumented' app/build/test-results feature/scanner/build/test-results 2>/dev/null || {
+              grep -Rq 'Failed to fetch maven artifact org.robolectric:android-all-instrumented' feature/scanner/build/test-results
+            }
+            export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2"
+            tests
+          fi
       - run: |
           python3 scripts/verify.py app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
