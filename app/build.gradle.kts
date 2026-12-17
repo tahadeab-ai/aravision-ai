@@ -18,8 +18,8 @@ android {
         minSdk = 26
         applicationId = "ai.tahadeab.aravision"
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = if (providers.gradleProperty("ciNext").orNull == "true") 6 else 5
+        versionName = "0.2.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if(emulatorTest) "x86_64" else "arm64-v8a" }
     }

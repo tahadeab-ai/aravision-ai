@@ -85,6 +85,7 @@ jobs:
             app/build/reports/
             core/*/build/reports/tests/
             feature/scanner/build/reports/tests/
+      - run: bash scripts/sign-test.sh
   runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 35

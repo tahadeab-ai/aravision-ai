@@ -31,3 +31,5 @@ AndroidX, CameraX, Room, Hilt and [OpenCV 4.12](https://opencv.org/license/) use
 
 ### Backup between installations
 Export from Settings to trusted storage. The file is unencrypted. Restore into a separate installation and compare pages before removing anything. Android isolates private files. If the old build cannot export and its signing key is lost, a replacement cannot recover its private library. Keep the old installation and export individual files where available. Drafts are excluded.
+
+Production signing requires protected main and environment production with owner approval, restricted branches and environment-only signing secrets. Keep an independent encrypted offline keystore backup and verify recovery before setting SIGNING_BACKUP_CONFIRMED=yes. Pin ANDROID_CERT_SHA256 and advance LAST_RELEASE_CODE after each approved publication. No publication is automatic.
