@@ -155,7 +155,6 @@ fun Workspace(dao:LibraryDao){
                         }
                         tab==3->Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement=Arrangement.spacedBy(Gutter)){
-                            Heading(stringResource(R.string.settings))
                             Panel {
                                 Options(R.string.appearance,listOf(R.string.system,R.string.light,R.string.dark).map {stringResource(it)},theme){
                                     theme=it;prefs.edit().putInt("theme",it).apply()
@@ -184,7 +183,7 @@ fun Workspace(dao:LibraryDao){
                                 Options(R.string.quality,listOf("75%","85%","95%"),listOf(75,85,95).indexOf(quality)){
                                     quality=listOf(75,85,95)[it];prefs.edit().putInt("quality",quality).apply()
                                 }
-                                for((label,dir) in listOf(R.string.storage to ctx.filesDir,R.string.cache_usage to ctx.cacheDir)){
+                                for((label,dir) in listOf(R.string.storage_usage to ctx.filesDir,R.string.cache_usage to ctx.cacheDir)){
                                     val bytes by produceState<Long?>(null,dir){
                                         value=withContext(Dispatchers.IO){dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }}
                                     }
