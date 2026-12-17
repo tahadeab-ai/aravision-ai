@@ -49,4 +49,10 @@
     <string name="debug_channel">Debug · test signature</string>
     <string name="release_channel">Release · installed package</string>
     <string name="offline_updates">In-app updates disabled. Use private GitHub Actions artifacts manually.</string>
+    <string name="backup_privacy">Unencrypted backup includes private scans and settings. Choose trusted storage. Restore adds documents and replaces settings. Keep the old app installed until verified.</string>
+    <string name="backup_export">Create backup</string>
+    <string name="backup_import">Restore backup</string>
+    <string name="backup_success">Completed successfully</string>
+    <string name="backup_conflict">Conflicting documents. Nothing imported.</string>
+    <string name="backup_failed">Operation failed. Check the file and free space.</string>
 </resources>

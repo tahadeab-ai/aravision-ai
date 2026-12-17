@@ -28,3 +28,6 @@ AndroidX, CameraX, Room, Hilt and [OpenCV 4.12](https://opencv.org/license/) use
 |---|---|
 | Galaxy Note10 · Android 12 | Pending physical verification / بانتظار الاختبار |
 | Galaxy Tab S8 | Pending tablet verification / بانتظار الاختبار |
+
+### Backup between installations
+Export from Settings to trusted storage. The file is unencrypted. Restore into a separate installation and compare pages before removing anything. Android isolates private files. If the old build cannot export and its signing key is lost, a replacement cannot recover its private library. Keep the old installation and export individual files where available. Drafts are excluded.

@@ -52,6 +52,11 @@ interface LibraryDao {
             insertPage(page)
         }
     }
+    @Transaction
+    suspend fun restore(documents: List<DocumentEntity>, pages: List<PageEntity>) {
+        documents.forEach { insertDocument(it) }
+        pages.forEach { insertPage(it) }
+    }
     @Insert suspend fun insertDocument(document: DocumentEntity)
     @Insert suspend fun insertPage(page: PageEntity)
     @Query("SELECT COUNT(*) FROM documents") fun count(): Flow<Int>

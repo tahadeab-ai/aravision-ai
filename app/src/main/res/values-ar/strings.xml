@@ -49,4 +49,10 @@
     <string name="debug_channel">تجريبي · توقيع اختبار</string>
     <string name="release_channel">إصدار مثبت</string>
     <string name="offline_updates">التحديث التلقائي معطّل. استخدم ملفات GitHub Actions الخاصة يدويًا.</string>
+    <string name="backup_privacy">تحتوي النسخة غير المشفّرة على مستندات خاصة وإعدادات. اختر مكانًا موثوقًا. تضيف الاستعادة المستندات وتستبدل الإعدادات. احتفظ بالتطبيق القديم حتى التحقق.</string>
+    <string name="backup_export">إنشاء نسخة احتياطية</string>
+    <string name="backup_import">استعادة نسخة</string>
+    <string name="backup_success">اكتملت العملية</string>
+    <string name="backup_conflict">تعارض في المستندات. لم يتم الاستيراد.</string>
+    <string name="backup_failed">فشلت العملية. تحقق من الملف والمساحة المتاحة.</string>
 </resources>

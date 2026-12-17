@@ -139,6 +139,11 @@ fun Workspace(dao:LibraryDao){
                                 HorizontalDivider()
                                 Toggle(R.string.protect,R.string.protect_desc,hide){hide=it;prefs.edit().putBoolean("hide",it).apply()}
                             }
+                            Panel {
+                                BackupControls(dao,prefs) {
+                                    theme=it.theme; language=it.language; auto=it.auto; hide=it.hide
+                                }
+                            }
                             Panel { Updates() }
                         }
                         else->Shelf(dao,docs,tab==0,hide,prefs,scan,{tab=2},{opened=it})
@@ -282,4 +287,48 @@ private fun ScanGlyph(){
         if(home)item(span={GridItemSpan(maxLineSpan)}) { Panel {Text(stringResource(R.string.tip_label),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(stringResource(R.string.tip),style=MaterialTheme.typography.bodyMedium) } }
     }
+}
+
+
+private val backupLock=kotlinx.coroutines.sync.Mutex()
+
+@Composable
+private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snapshot)->Unit){
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableIntStateOf(0) }
+    fun runBackup(uri:android.net.Uri?,importing:Boolean){
+        if(uri==null || !backupLock.tryLock()) return
+        busy=true
+        result=0
+        scope.launch(start=CoroutineStart.UNDISPATCHED){
+            try {
+                val root=File(ctx.filesDir,"scans")
+                val resolver=ctx.contentResolver
+                val s=withContext(Dispatchers.IO+NonCancellable){
+                    if(importing) requireNotNull(resolver.openInputStream(uri)).buffered().use {
+                        restoreBackup(dao,prefs,root,it)
+                    } else {
+                        val current=snapshot(dao,prefs)
+                        requireNotNull(resolver.openOutputStream(uri,"wt")).buffered().use {
+                            Archive.write(current,root,it)
+                        }
+                        null
+                    }
+                }
+                if(s!=null) restored(s)
+                result=R.string.backup_success
+            } catch(e:BackupConflict){ result=R.string.backup_conflict }
+            catch(e:Exception){ result=R.string.backup_failed }
+            finally { busy=false; backupLock.unlock() }
+        }
+    }
+    val export=rememberLauncherForActivityResult(CreateDocument("application/octet-stream")){runBackup(it,false)}
+    val restore=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){runBackup(it,true)}
+    Text(stringResource(R.string.backup_privacy))
+    Button(enabled=!busy,onClick={export.launch("AraVision.avb")}){ Text(stringResource(R.string.backup_export)) }
+    OutlinedButton(enabled=!busy,onClick={restore.launch(arrayOf("*/*"))}){ Text(stringResource(R.string.backup_import)) }
+    if(busy) LinearProgressIndicator()
+    if(result!=0) Text(stringResource(result))
 }
