@@ -114,7 +114,7 @@ class WorkspaceTest {
         documents.value=List(1000){ DocumentEntity("fixture$it","Sample $it",it.toLong()) }
         ui.setContent { Workspace(dao) }
         ui.onNodeWithText("Library").performClick()
-        ui.onNodeWithTag("library-search").performTextInput("Sample 999")
+        ui.onNodeWithTag("library-search").performTextInput("999")
         ui.onNodeWithText("Sample 999").assertExists()
         ui.onNodeWithText("Sample 998").assertDoesNotExist()
         ui.onNodeWithText("Select").performScrollTo().performClick()
