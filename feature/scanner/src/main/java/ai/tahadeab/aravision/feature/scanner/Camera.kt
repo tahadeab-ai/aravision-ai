@@ -8,6 +8,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
@@ -44,44 +46,57 @@ private suspend fun analyze(frame:ImageProxy):Array<Pt>? {
     return Geometry.order(quad.map { Geometry.map(it,frame.imageInfo.rotationDegrees,1.0,1.0) }.toTypedArray())
 }
 
+internal data class CameraViewport(val aspect:Double,val rotation:Int)
+
+internal fun cameraViewport(width:Int,height:Int,rotation:Int):CameraViewport? =
+    if(width>0 && height>0) CameraViewport(width.toDouble()/height,rotation) else null
+
+internal fun overlayOffset(horizontal:Double,vertical:Double,width:Float,height:Float)=
+    Offset(horizontal.toFloat()*width,vertical.toFloat()*height)
+
 @Composable
 internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
     ready:(ImageCapture?,Boolean)->Unit,fail:()->Unit){
     val owner=LocalLifecycleOwner.current
     var view by remember { mutableStateOf<PreviewView?>(null) }
-    var bounds by remember { mutableStateOf(0 to 0) }
+    var viewport by remember { mutableStateOf<CameraViewport?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var corners by remember { mutableStateOf<Array<Pt>?>(null) }
     val enabled by rememberUpdatedState(auto)
     val shutter by rememberUpdatedState(onShot)
-    Box(modifier){
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+      Box(modifier,propagateMinConstraints=true){
         AndroidView(factory={ ctx ->
             PreviewView(ctx).apply {
                 implementationMode=PreviewView.ImplementationMode.COMPATIBLE
                 scaleType=PreviewView.ScaleType.FILL_CENTER
-                addOnLayoutChangeListener { _,l,t,r,b,_,_,_,_->bounds=(r-l) to (b-t) }
+                addOnLayoutChangeListener { target,left,top,right,bottom,_,_,_,_ ->
+                    viewport=target.display?.let { cameraViewport(right-left,bottom-top,it.rotation) }
+                }
                 view=this
             }
         },modifier=Modifier.fillMaxSize())
-        Canvas(Modifier.fillMaxSize()){
+        Canvas(Modifier.matchParentSize()){
             corners?.let { q ->
-                fun offset(p:Pt)=Offset(p.x.toFloat()*size.width,p.y.toFloat()*size.height)
+                fun offset(point:Pt)=overlayOffset(point.x,point.y,size.width,size.height)
                 for(i in q.indices)drawLine(Color(0xFF50FFD2),offset(q[i]),offset(q[(i+1)%4]),3.dp.toPx())
             }
         }
+      }
     }
     LaunchedEffect(torch,camera){ camera?.cameraControl?.enableTorch(torch) }
     val v=view?:return
-    if(bounds.first<=0 || bounds.second<=0)return
-    DisposableEffect(owner,v,bounds){
+    val geometry=viewport?:return
+    DisposableEffect(owner,v,geometry){
         val main=ContextCompat.getMainExecutor(v.context)
         val provider=try { ProcessCameraProvider.getInstance(v.context) }
         catch(_:Exception) { fail(); return@DisposableEffect onDispose {} }
         catch(_:LinkageError) { fail(); return@DisposableEffect onDispose {} }
-        val preview=Preview.Builder().build().apply { setSurfaceProvider(v.surfaceProvider) }
-        val capture=ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+        val preview=Preview.Builder().setTargetRotation(geometry.rotation).build().apply { setSurfaceProvider(v.surfaceProvider) }
+        val capture=ImageCapture.Builder().setTargetRotation(geometry.rotation).setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .setJpegQuality(97).build()
-        val analysis=ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        val analysis=ImageAnalysis.Builder().setTargetRotation(geometry.rotation)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         val tracker=Tracker()
         var active=true
         val observer=androidx.lifecycle.Observer<CameraState> { state ->
