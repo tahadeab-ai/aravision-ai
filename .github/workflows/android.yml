@@ -55,7 +55,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: robolectric-api31-35-i7-v1
+          key: android-i7
       - name: Unit tests and debug APK
         run: |
           set -eo pipefail
@@ -135,7 +135,7 @@ jobs:
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front none
-          script: bash scripts/runtime.sh
+          script: timeout 12m bash scripts/runtime.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

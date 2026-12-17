@@ -35,7 +35,7 @@ def inspect(file, expected, code, version, signed=True):
 if __name__ == "__main__":
     old, digest = inspect(sys.argv[1], production, 3, "0.2.1")
     assert digest == "b94aa8664174c56fa762607e6098a723103bce5d2910c903a0886a8a780ac22a"
-    new, sha = inspect(sys.argv[2], production + ".preview", 5, "0.2.3")
+    new, sha = inspect(sys.argv[2], production + ".preview23", 5, "0.2.3")
     inspect(sys.argv[3], production, 5, "0.2.3", signed=False)
     print("RC1 certificate matches:", old == new)
     print("Upgrade path disabled. Separate test installation only.")

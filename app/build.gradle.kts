@@ -36,7 +36,7 @@ android {
         if(!emulatorTest) excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
     } }
     buildTypes {
-        getByName("debug") { applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview" }
+        getByName("debug") { applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview23" }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true

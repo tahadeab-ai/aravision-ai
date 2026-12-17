@@ -21,14 +21,16 @@ cp "$apk" "$RUNNER_TEMP/prior.apk"
 ./gradlew -PemulatorTest=true -PciNext=true :app:assembleDebug
 adb install -r "$apk"
 phase upgrade
-if adb install -r "$RUNNER_TEMP/prior.apk"; then exit 1; fi
+if timeout 60 adb install --no-streaming -r "$RUNNER_TEMP/prior.apk" > "$RUNNER_TEMP/older" 2>&1; then exit 1; fi
+grep -q INSTALL_FAILED_VERSION_DOWNGRADE "$RUNNER_TEMP/older"
 
 export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
 export PASS=$(openssl rand -hex 20)
 keytool -genkeypair -alias wrong -keystore "$RUNNER_TEMP/wrong.p12" -storepass:env PASS -dname CN=Disposable -keyalg RSA -validity 2
 apksigner sign --ks "$RUNNER_TEMP/wrong.p12" --ks-pass env:PASS --out "$RUNNER_TEMP/wrong.apk" "$apk"
-if adb install -r "$RUNNER_TEMP/wrong.apk" > "$RUNNER_TEMP/rejected" 2>&1; then exit 1; fi
+if timeout 60 adb install --no-streaming -r "$RUNNER_TEMP/wrong.apk" > "$RUNNER_TEMP/rejected" 2>&1; then exit 1; fi
 grep -q 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' "$RUNNER_TEMP/rejected"
 head -c 1024 "$apk" > "$RUNNER_TEMP/corrupt.apk"
-if adb install -r "$RUNNER_TEMP/corrupt.apk"; then exit 1; fi
+if timeout 60 adb install --no-streaming -r "$RUNNER_TEMP/corrupt.apk" > "$RUNNER_TEMP/corrupt" 2>&1; then exit 1; fi
+grep -Eq 'INSTALL_(PARSE|FAILED)|Invalid APK|Failed to parse' "$RUNNER_TEMP/corrupt"
 phase upgrade
