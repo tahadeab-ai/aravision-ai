@@ -83,6 +83,12 @@ fun Workspace(dao:LibraryDao){
             secondaryContainer=Color(0xFFCCF6E7),onSecondaryContainer=Teal,
             onSurfaceVariant=Color(0xFF49606A),outline=Color(0xFF82999E))
     val view=LocalView.current
+    DisposableEffect(base,hide){
+        val window=(base as? android.app.Activity)?.window
+        val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if(hide) window?.addFlags(flag)
+        onDispose { if(hide) window?.clearFlags(flag) }
+    }
     SideEffect {
         (base as? android.app.Activity)?.let {
             WindowCompat.getInsetsController(it.window,view).apply {
@@ -230,10 +236,44 @@ private fun ScanGlyph(){
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
     var alpha by rememberSaveable { mutableStateOf(false) }
-    val shown=if(home)docs.filter { it.title.contains(query,true) }.sortedByDescending { it.id in stars }.take(6) else docs.filter { it.title.contains(query,true) && (!onlyStars || it.id in stars) }
-        .let { if(alpha) it.sortedBy { d->d.title.lowercase() } else it }
+    val pages by remember(dao){dao.allPages()}.collectAsStateWithLifecycle(emptyList())
+    val groups=remember(pages){pages.groupBy { it.documentId }}
+    val scope=rememberCoroutineScope()
+    val ctx=LocalContext.current
+    var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
+    var bySize by rememberSaveable { mutableStateOf(false) }
+    var folder by rememberSaveable(home){mutableIntStateOf(0)}
+    var trash by remember { mutableStateOf(prefs.getStringSet("trash",emptySet()).orEmpty().toSet()) }
+    var archived by remember { mutableStateOf(prefs.getStringSet("archived",emptySet()).orEmpty().toSet()) }
+    var selection by remember { mutableStateOf(emptySet<String>()) }
+    var selecting by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
+    val sizes by produceState<Map<String,Long>>(emptyMap(),bySize,groups){
+        if(bySize) value=withContext(Dispatchers.IO){
+            groups.mapValues { (_,rows)->rows.sumOf { File(it.originalPath).length()+(it.processedPath?.let { f->File(f).length() }?:0L) } }
+        }
+    }
+    val visible=docs.filter { d->
+        val location=if(d.id in trash)2 else if(d.id in archived)1 else 0
+        location==folder && d.title.contains(query,true)
+    }
+    val shown=if(home)visible.sortedByDescending { it.id in stars }.take(6)
+        else visible.filter { !onlyStars || it.id in stars }.let { list->
+            when {
+                bySize->list.sortedByDescending { sizes[it.id]?:0L }
+                alpha->list.sortedBy { it.title.lowercase() }
+                else->list
+            }
+        }
+    fun finishSelection(){ selection=emptySet(); selecting=false }
+    fun move(destination:Int){
+        trash=if(destination==2)trash+selection else trash-selection
+        if(destination!=2) archived=if(destination==1) archived+selection else archived-selection
+        prefs.edit().putStringSet("trash",trash).putStringSet("archived",archived).apply()
+        finishSelection()
+    }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
-    val columns=if(LocalConfiguration.current.screenWidthDp>=600 && LocalConfiguration.current.fontScale<1.5f) 2 else 1
+    val columns=if((grid || home && LocalConfiguration.current.screenWidthDp>=600) && LocalConfiguration.current.fontScale<1.5f) 2 else 1
     LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(home){
@@ -270,7 +310,7 @@ private fun ScanGlyph(){
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.library),Modifier.testTag("library-title"),
                     style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text(stringResource(R.string.count,docs.size),Modifier.testTag("library-count"),
+                Text(stringResource(R.string.count,shown.size),Modifier.testTag("library-count"),
                     color=MaterialTheme.colorScheme.primary)
                 OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().testTag("library-search"),
                     singleLine=true,shape=Sheet,
@@ -281,17 +321,44 @@ private fun ScanGlyph(){
                 Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.heightIn(min=Target).focusRequester(filters))
-                    FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
+                    FilterChip(alpha,{bySize=false;alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
+                    FilterChip(bySize,{alpha=false;bySize=!bySize},{Text(stringResource(R.string.sort_size))})
+                    FilterChip(grid,{grid=!grid;prefs.edit().putBoolean("grid",grid).apply()},
+                        {Text(stringResource(if(grid)R.string.list_view else R.string.grid_view))})
+                    FilterChip(selecting,{selecting=!selecting;selection=emptySet()},{Text(stringResource(R.string.select_docs))})
+                    for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs))
+                        FilterChip(folder==i,{folder=if(folder==i)0 else i;finishSelection()},{Text(stringResource(label))})
+                }
+                if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
+                    Text(selection.size.toString())
+                    if(folder!=0) TextButton(enabled=!copying,onClick={move(0)}){Text(stringResource(R.string.restore_docs))}
+                    if(folder==0) TextButton(enabled=!copying,onClick={move(1)}){Text(stringResource(R.string.move_docs))}
+                    if(folder!=2) TextButton(enabled=!copying,onClick={move(2)}){Text(stringResource(R.string.trash_docs))}
+                    TextButton(enabled=!copying,onClick={
+                        val targets=docs.filter { it.id in selection }
+                        copying=true
+                        scope.launch {
+                            try {
+                                withContext(NonCancellable+Dispatchers.IO){ copyDocuments(ctx,dao,targets,groups) }
+                                finishSelection()
+                            } catch(_:Exception){Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show()}
+                            finally {copying=false}
+                        }
+                    }){Text(stringResource(R.string.duplicate_docs))}
                 }
             }
         }
         if(shown.isEmpty())item(span={GridItemSpan(maxLineSpan)}) {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}
         items(shown,key={it.id}){ doc ->
-            Surface(onClick={open(doc.id)},shape=RoundedCornerShape(18.dp)){
+            Surface(onClick={
+                if(!selecting || home) open(doc.id)
+                else selection=if(doc.id in selection) selection-doc.id else selection+doc.id
+            },color=if(doc.id in selection)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(18.dp)){
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    val cover by produceState<String?>(null,doc.id,hide){value=if(hide)null else runCatching { dao.cover(doc.id)?.let { it.processedPath?:it.originalPath } }.getOrNull()}
-                    Box(Modifier.size(52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
-                        if(!hide && cover!=null) Picture(cover!!,160) else Icon(Icons.Default.Lock,null)
+                    val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
+                    if(selecting && !home) Checkbox(doc.id in selection,null)
+                    Box(Modifier.size(if(grid)32.dp else 52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
+                        if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
                     }
                     Column(Modifier.weight(1f)){
                         Text(doc.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
@@ -378,4 +445,28 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snap
             else->{frame(7,3,20,17);line(3,7,3,21);line(3,21,16,21)}
         }
     }
+}
+
+
+private suspend fun copyDocuments(context:Context,dao:LibraryDao,docs:List<DocumentEntity>,groups:Map<String,List<PageEntity>>){
+    val root=File(context.filesDir,"scans").apply { mkdirs() }
+    val dir=java.nio.file.Files.createTempDirectory(root.toPath(),"copies").toFile()
+    var committed=false
+    try {
+        val pages=mutableListOf<PageEntity>()
+        val copies=docs.map { doc->
+            val uid=UUID.randomUUID().toString()
+            val source=groups.getValue(doc.id)
+            require(source.isNotEmpty())
+            source.forEach { p->
+                val id=UUID.randomUUID().toString()
+                fun copy(path:String,suffix:String)=File(path).copyTo(File(dir,id+suffix)).path
+                pages.add(p.copy(id=id,documentId=uid,originalPath=copy(p.originalPath,"_orig"),
+                    processedPath=p.processedPath?.let { copy(it,".jpg") },embeddingStatus="PENDING"))
+            }
+            doc.copy(id=uid,updatedAt=System.currentTimeMillis())
+        }
+        dao.restore(copies,pages)
+        committed=true
+    } finally { if(!committed) dir.deleteRecursively() }
 }

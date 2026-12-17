@@ -25,6 +25,7 @@ class WorkspaceTest {
     private val saved=java.util.concurrent.CopyOnWriteArrayList<PageEntity>()
     private val documents=kotlinx.coroutines.flow.MutableStateFlow(emptyList<DocumentEntity>())
     private val dao=object:LibraryDao {
+        override fun allPages()=flowOf(emptyList<PageEntity>())
         override fun recent()=documents
         override fun count()=flowOf(0)
         override suspend fun cover(id:String):PageEntity?=null

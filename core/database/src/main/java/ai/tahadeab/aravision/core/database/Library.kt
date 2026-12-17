@@ -59,6 +59,7 @@ interface LibraryDao {
     }
     @Insert suspend fun insertDocument(document: DocumentEntity)
     @Insert suspend fun insertPage(page: PageEntity)
+    @Query("SELECT * FROM pages ORDER BY documentId, position") fun allPages(): Flow<List<PageEntity>>
     @Query("SELECT COUNT(*) FROM documents") fun count(): Flow<Int>
     @Query("SELECT * FROM pages WHERE documentId = :id ORDER BY position")
     suspend fun pages(id: String): List<PageEntity>
