@@ -29,7 +29,12 @@ internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxS
     val image by produceState<Bitmap?>(null,path,limit) {
         value=null
         value=withContext(Dispatchers.IO) {
-            try { decode(File(path),limit) } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
+            try {
+                val start=System.nanoTime()
+                decode(File(path),limit).also {
+                    if(limit<=160 && BuildConfig.DEBUG) android.util.Log.i("AraThumb",((System.nanoTime()-start)/1000000).toString())
+                }
+            } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
         }
         loaded=true
     }

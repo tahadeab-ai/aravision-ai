@@ -82,8 +82,8 @@ public class Benchmark {
                 } finally {m.release();}
             }
             Arrays.sort(samples);
-            System.out.printf("%s IoU %.4f corner %.2f px false captures %d/3 p95 %.3f ms%n",
-                modern?"candidate":"RC1",iou,error,fp,samples[170]/1e6);
+            System.out.printf("%s IoU %.4f corner %.2f px false captures %d/3 p50 %.3f p95 %.3f ms%n",
+                modern?"candidate":"RC1",iou,error,fp,samples[90]/1e6,samples[170]/1e6);
             if(modern&&(fp!=0||iou<.85||error>15))throw new AssertionError();
         }
     }
