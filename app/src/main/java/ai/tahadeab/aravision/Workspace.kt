@@ -44,6 +44,13 @@ private val Ink=Color(0xFF082A36)
 private val Mint=Color(0xFF64F1C2)
 private val Teal=Color(0xFF006957)
 private val Sheet=RoundedCornerShape(22.dp)
+private val Gutter=16.dp
+private val Target=48.dp
+private val AraShapes=Shapes(medium=RoundedCornerShape(16.dp),large=Sheet)
+private val AraType=Typography().run {
+    copy(bodyLarge=bodyLarge.copy(lineHeight=25.sp),titleLarge=titleLarge.copy(fontWeight=FontWeight.Bold),
+        labelLarge=labelLarge.copy(lineHeight=22.sp))
+}
 
 @Composable
 fun Workspace(dao:LibraryDao){
@@ -92,7 +99,9 @@ fun Workspace(dao:LibraryDao){
     BackHandler(tab!=0 || opened!=null){back()}
     CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
-        MaterialTheme(colorScheme=colors.copy(
+        MaterialTheme(typography=AraType,shapes=AraShapes,colorScheme=colors.copy(
+            error=if(dark) Color(0xFFFFB4AB) else Color(0xFFA62222),
+            inversePrimary=if(dark) Teal else Mint,
             secondary=colors.primary,tertiary=colors.primary,onSecondary=colors.onPrimary,onTertiary=colors.onPrimary,
             primaryContainer=colors.secondaryContainer,onPrimaryContainer=colors.onSecondaryContainer,
             tertiaryContainer=colors.secondaryContainer,onTertiaryContainer=colors.onSecondaryContainer,
@@ -123,7 +132,7 @@ fun Workspace(dao:LibraryDao){
                             },back){tab=2}
                         }
                         tab==3->Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                            verticalArrangement=Arrangement.spacedBy(16.dp)){
+                            verticalArrangement=Arrangement.spacedBy(Gutter)){
                             Heading(stringResource(R.string.settings))
                             Panel {
                                 Options(R.string.appearance,listOf(R.string.system,R.string.light,R.string.dark).map {stringResource(it)},theme){
@@ -260,7 +269,7 @@ private fun ScanGlyph(){
                     leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
                 Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.focusRequester(filters))
+                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.heightIn(min=Target).focusRequester(filters))
                     FilterChip(alpha,{alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
                 }
             }
