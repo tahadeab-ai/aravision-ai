@@ -16,6 +16,11 @@ test "$(find runtime-evidence -name '*.png' | wc -l)" -eq 9
 pkg=ai.tahadeab.aravision.emulator
 adb logcat -d -s AraThumb:I -v raw > runtime-evidence/thumbnails-ms.txt
 adb shell am start -S -W -n "$pkg/ai.tahadeab.aravision.MainActivity" > runtime-evidence/cold.txt
+adb shell dumpsys gfxinfo "$pkg" reset >/dev/null
+for i in 1 2 3 4 5; do
+  adb shell input swipe 530 1630 530 440 350
+  adb shell input swipe 530 440 530 1630 350
+done
 adb shell dumpsys gfxinfo "$pkg" > runtime-evidence/frames.txt
 adb shell dumpsys meminfo "$pkg" > runtime-evidence/memory.txt
 bash scripts/upgrade.sh

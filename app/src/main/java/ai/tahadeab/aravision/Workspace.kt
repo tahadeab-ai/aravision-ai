@@ -175,8 +175,8 @@ fun Workspace(dao:LibraryDao){
                                 }
                             }
                             Panel {
-                                var defaultMode by remember { mutableIntStateOf(prefs.getInt("mode",0)) }
-                                var quality by remember { mutableIntStateOf(prefs.getInt("quality",95)) }
+                                var defaultMode by remember(prefs.getInt("mode",0)) { mutableIntStateOf(prefs.getInt("mode",0)) }
+                                var quality by remember(prefs.getInt("quality",95)) { mutableIntStateOf(prefs.getInt("quality",95)) }
                                 Options(R.string.default_mode,listOf(R.string.automatic,R.string.book,R.string.receipt,R.string.batch).map { stringResource(it) },defaultMode){
                                     defaultMode=it;prefs.edit().putInt("mode",it).apply()
                                 }
@@ -371,9 +371,9 @@ private fun ScanGlyph(){
             },color=if(doc.id in selection)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(18.dp)){
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
-                    if(selecting && !home) Checkbox(doc.id in selection,null)
+                    if(selecting && !home && !grid) Checkbox(doc.id in selection,null)
                     Box(Modifier.size(if(grid)32.dp else 52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
-                        if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
+                        if(selecting && grid) Checkbox(doc.id in selection,null) else if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
                     }
                     Column(Modifier.weight(1f)){
                         Text(doc.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)

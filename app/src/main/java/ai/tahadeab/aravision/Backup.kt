@@ -20,7 +20,7 @@ internal data class Snapshot(val docs: List<DocumentEntity>, val pages: List<Pag
 
 internal suspend fun snapshot(dao: LibraryDao,p: SharedPreferences): Snapshot {
     val docs = dao.recent().first()
-    return Snapshot(docs, docs.flatMap { dao.pages(it.id) }, p.getInt("theme",0),
+    return Snapshot(docs, dao.allPages().first(), p.getInt("theme",0),
         p.getInt("language",0),p.getBoolean("auto",false),p.getBoolean("hide",false),
         p.getStringSet("stars",emptySet()).orEmpty().toSet(),p.getInt("mode",0),p.getInt("quality",95),
         p.getBoolean("grid",false),p.getStringSet("trash",emptySet()).orEmpty().toSet(),
@@ -47,6 +47,8 @@ internal object Archive {
         val data=DataOutputStream(DigestOutputStream(output,hash))
         val groups=s.pages.groupBy { it.documentId }
         require(s.docs.size<=5000 && s.pages.size<=10000)
+        val seen=mutableSetOf<String>()
+        var payload=0L
         with(data){
             writeUTF(VERSION)
             writeInt(s.theme); writeInt(s.language); writeBoolean(s.auto); writeBoolean(s.hide)
@@ -57,15 +59,17 @@ internal object Archive {
                 require(f.toPath().startsWith(root.canonicalFile.toPath()))
                 val length=f.length()
                 require(size()+length<=MAX)
+                payload+=length
                 writeLong(length)
                 f.inputStream().use { transfer(it,data,length) }
             }
             for(d in s.docs){
+                require(seen.add(d.id))
                 writeUTF(id(d.id)); writeUTF(d.title); writeLong(d.updatedAt); writeBoolean(d.id in s.stars); writeBoolean(d.id in s.trash); writeBoolean(d.id in s.archived)
                 val pages=groups.getValue(d.id)
                 writeInt(pages.size)
                 pages.forEachIndexed { i,p ->
-                    require(p.position==i)
+                    require(p.position==i && seen.add(p.id))
                     writeUTF(id(p.id))
                     for(value in listOf(p.ocrText,p.ocrConfidence?.toString(),p.aiStructuredJson,
                         p.visualCaption,p.embeddingStatus,p.processedByModel)){
@@ -75,7 +79,7 @@ internal object Archive {
                     blob(p.originalPath)
                     writeBoolean(p.processedPath!=null)
                     p.processedPath?.let { blob(it) }
-                    require(size()<=MAX)
+                    require(size()<=MAX && size()-payload<=8388608)
                 }
             }
             flush()

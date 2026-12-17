@@ -109,6 +109,21 @@ class WorkspaceTest {
         Assert.assertTrue(preview.width in 1..120)
         preview.recycle()
     }
+    @Test @Config(qualifiers="en-rUS-w360dp-h900dp-port")
+    fun searchLargeLibraryAndRestoreTrash(){
+        documents.value=List(1000){ DocumentEntity("fixture$it","Sample $it",it.toLong()) }
+        ui.setContent { Workspace(dao) }
+        ui.onNodeWithText("Library").performClick()
+        ui.onNodeWithTag("library-search").performTextInput("Sample 999")
+        ui.onNodeWithText("Sample 999").assertExists()
+        ui.onNodeWithText("Sample 998").assertDoesNotExist()
+        ui.onNodeWithText("Select").performScrollTo().performClick()
+        ui.onNodeWithText("Sample 999").performClick()
+        ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
+        ui.onNodeWithText("Sample 999").assertDoesNotExist()
+        ui.onNodeWithText("Trash").performScrollTo().performClick()
+        ui.onNodeWithText("Sample 999").assertExists()
+    }
     private fun checkShelf(label:String) {
         ui.setContent {
             val density=LocalDensity.current

@@ -80,7 +80,7 @@ internal fun DirectUpdates(){
         if(msg!=null) Text(stringResource(msg))
         if(r!=null){
             Text(r.name+" · "+android.text.format.Formatter.formatFileSize(ctx,r.size))
-            Text(if(ctx.resources.configuration.layoutDirection==1) r.ar else r.en)
+            Text(if(androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="ar") r.ar else r.en)
             if(state=="DOWNLOADING" || state=="WAITING"){
                 Text("${prefs.getInt("progress",0)}%")
                 TextButton(onClick={ctx.queueUpdate("pause")}){Text(stringResource(R.string.pause_download))}
