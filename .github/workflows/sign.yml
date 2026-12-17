@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           [[ -n "$STORE" && -n "$STORE_PASSWORD" && -n "$KEY_PASSWORD" && -n "$KEY_ALIAS" ]]
           [[ "$READY" == yes && "$PIN" =~ ^[0-9a-f]{64}$ && "$LAST" =~ ^[1-9][0-9]*$ ]]
-          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
           info=$(aapt dump badging app-release-unsigned.apk | sed -n '1p')
           [[ "$info" == "package: name='ai.tahadeab.aravision' "* ]]
           code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$info")
