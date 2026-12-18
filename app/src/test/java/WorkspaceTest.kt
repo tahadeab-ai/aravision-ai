@@ -113,7 +113,7 @@ class WorkspaceTest {
     fun searchLargeLibraryAndRestoreTrash(){
         documents.value=List(1000){ DocumentEntity("fixture$it","Sample $it",it.toLong()) }
         ui.setContent { Workspace(dao) }
-        ui.onNodeWithText("Library").performClick()
+        ui.onNodeWithTag("nav-Library").performClick()
         ui.onNodeWithTag("library-search").performTextInput("999")
         ui.onNodeWithText("Sample 999").assertExists()
         ui.onNodeWithText("Sample 998").assertDoesNotExist()
@@ -130,9 +130,9 @@ class WorkspaceTest {
         restore.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,1.5f)){ Workspace(dao) }
         }
-        fun settingsLeft()=ui.onNodeWithTag("open-settings").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
+        fun settingsLeft()=ui.onNodeWithTag("nav-Settings").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
         val englishLeft=settingsLeft()
-        ui.onNodeWithTag("open-settings").performClick()
+        ui.onNodeWithTag("nav-Settings").performClick()
         ui.onNodeWithText("العربية").performScrollTo().performClick()
         ui.onNodeWithText("اللغة").assertExists()
         Assert.assertTrue(settingsLeft()<englishLeft)
@@ -149,7 +149,8 @@ class WorkspaceTest {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density,2f)){ Workspace(dao) }
         }
-        ui.onNodeWithText(label).performClick()
+        ui.onNodeWithTag("nav-Library").performClick().assertIsSelected()
+        ui.onNodeWithTag("library-title").assertTextEquals(label)
         fun bounds() {
             val boxes=listOf("title","count","search","filters").map {
                 ui.onNodeWithTag("library-"+it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -167,6 +168,22 @@ class WorkspaceTest {
     }
     @Test @Config(qualifiers="en-rUS-w360dp-h900dp-port") fun shelfEnglish()=checkShelf("Library")
     @Test @Config(qualifiers="ar-rSA-ldrtl-w360dp-h900dp-port-night") fun shelfArabic()=checkShelf("المكتبة")
+    @Test @Config(qualifiers="en-rUS-w412dp-h960dp-port")
+    fun homeRecentsAndBack() {
+        ui.setContent { Workspace(dao) }
+        ui.onNodeWithTag("nav-Home").assertIsSelected()
+        ui.onNodeWithText("Your library is empty.").performScrollTo().assertIsDisplayed()
+        documents.value=listOf(DocumentEntity("fixture","Report ٢٠٢٦",123L))
+        ui.onNodeWithText("Report ٢٠٢٦").performScrollTo().assertHasClickAction()
+        ui.onNodeWithText("View all").performClick()
+        ui.onNodeWithTag("nav-Library").assertIsSelected().performClick()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithTag("nav-Home").assertIsSelected()
+        ui.onNodeWithText("More tools").performClick()
+        ui.onNodeWithTag("nav-Tools").assertIsSelected()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithTag("nav-Home").assertIsSelected()
+    }
     private fun checkHome(scale:Float){
         ui.setContent {
             val density=LocalDensity.current
@@ -193,7 +210,11 @@ class WorkspaceTest {
         val close=if(arabic) "إغلاق" else "Close"
         val actions=if(arabic) listOf("كتاب","دفعة","استيراد صور") else listOf("Book","Batch","Import photos")
         for((i,label) in (listOf(scan,scan)+actions).withIndex()){
-            val button=ui.onAllNodesWithText(label)[if(i==1) 1 else 0]
+            val button=when(i){
+                0->ui.onNodeWithText(if(arabic)"مسح مستند" else "Scan document")
+                1->ui.onNodeWithContentDescription(scan)
+                else->ui.onNodeWithText(label)
+            }
             button.performClick()
             ui.onNodeWithText(close).assertExists()
             if(label==actions.last()) {
@@ -217,7 +238,7 @@ class WorkspaceTest {
         app.denyPermissions(permission)
         ui.setContent { Workspace(dao) }
         repeat(20) { index ->
-            ui.onAllNodesWithText("Scan")[0].performClick()
+            ui.onNodeWithContentDescription("Scan").performClick()
             ui.onNodeWithText("Close").assertExists()
             if(index==0) {
                 ui.onNodeWithText("Allow camera").assertExists()

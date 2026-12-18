@@ -127,7 +127,7 @@ private fun Destination(
     val bg by animateColorAsState(if (active) c.primaryContainer else Color.Transparent,
         tween(Ara.select), label = "selection")
     val source = remember { MutableInteractionSource() }
-    Column(Modifier.sizeIn(minWidth = Ara.target, minHeight = Ara.target)
+    Column(Modifier.testTag("nav-${item.name}").sizeIn(minWidth = Ara.target, minHeight = Ara.target)
         .feedback(source, Ara.field).clip(Ara.field).background(bg)
         .selectable(active, source, LocalIndication.current, role = Role.Tab) { onSelect(item) }
         .padding(Ara.xs), horizontalAlignment = Alignment.CenterHorizontally,

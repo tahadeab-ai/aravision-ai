@@ -98,4 +98,13 @@
     <string name="update_cancelled">أُلغي التثبيت. يمكنك إعادة المحاولة.</string>
     <string name="update_success">تم تثبيت التحديث بنجاح.</string>
     <string name="update_confirm">أكّد التحديث في أندرويد. لا تحذف التطبيق الحالي حفاظًا على بياناتك.</string>
+    <string name="home_documents">المستندات</string>
+    <string name="home_quick">أدوات سريعة</string>
+    <string name="home_enhance">تحسين الصور</string>
+    <string name="home_more">المزيد</string>
+    <string name="home_recent">أحدث المستندات</string>
+    <string name="home_hint">امسح صفحة أو استورد صورًا للبدء.</string>
+    <string name="home_retry">إعادة المحاولة</string>
+    <string name="home_metadata">مسح ضوئي · %1$s · %2$s</string>
+    <string name="home_scan">مسح مستند</string>
 </resources>

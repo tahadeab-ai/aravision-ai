@@ -23,6 +23,10 @@ class RuntimeNavigationTest {
     private val instrumentation get()=InstrumentationRegistry.getInstrumentation()
     private val context get()=instrumentation.targetContext
     private fun tap(text:String)=ui.onNodeWithText(text).assertIsDisplayed().assertHasClickAction().performClick()
+    private fun destination(name:String) {
+        ui.onNodeWithTag("nav-$name").assertIsDisplayed().performClick()
+        ui.onNodeWithTag("nav-$name").assertIsSelected()
+    }
     private fun back() { Espresso.pressBack(); ui.waitForIdle() }
     private fun waitText(text:String) {
         ui.waitUntil(20000){ui.onAllNodesWithText(text,substring=true).fetchSemanticsNodes().isNotEmpty()}
@@ -50,27 +54,29 @@ class RuntimeNavigationTest {
         waitText("AraVision AI")
         val buttons=listOf("Import photos","Book","Batch").map {ui.onNodeWithText(it).assertHasClickAction()}
         separate(*buttons.toTypedArray())
+        ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
-        tap("Library")
+        destination("Library")
         library("02-library")
         back()
-        tap("Settings")
+        ui.onNodeWithTag("nav-Home").assertIsSelected()
+        destination("Settings")
         separate(ui.onNodeWithText("Appearance"),ui.onNodeWithText("Language"))
         tap("Dark")
         screen("03-settings")
         tap("العربية")
-        tap("المكتبة")
+        destination("Library")
         library("04-rtl")
-        tap("الإعدادات")
+        destination("Settings")
         tap("English")
         tap("Light")
-        tap("Home")
+        destination("Home")
         for(label in listOf("Book","Batch")){
             tap(label)
             ui.onNodeWithText("Allow camera").assertIsDisplayed()
             back()
         }
-        ui.onAllNodesWithText("Scan")[0].assertIsDisplayed().performClick()
+        tap("Scan document")
         separate(ui.onNodeWithText("Close"),ui.onNodeWithText("Allow camera"),ui.onNodeWithText("Gallery"))
         screen("05-denied")
         tap("Close")
@@ -98,7 +104,7 @@ class RuntimeNavigationTest {
         tap("Preview")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
         tap("Save document")
-        waitText("Search by name")
+        ui.waitUntil(20000){ui.onAllNodesWithTag("library-title").fetchSemanticsNodes().isNotEmpty()}
         ui.activityRule.scenario.recreate()
         waitText("Search by name")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan ",substring=true)).fetchSemanticsNodes().isNotEmpty()}
@@ -116,8 +122,33 @@ class RuntimeNavigationTest {
         ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
         waitText("Page 1")
         back()
-        tap("Home")
-        ui.onAllNodesWithText("Scan")[1].performClick()
+        destination("Home")
+        // The only stored document was created via the disposable picker fixture above.
+        val recent = hasTestTag("recent-document")
+        fun captureHome(name:String, rtl:Boolean) {
+            val left=ui.onNodeWithTag("nav-Home").fetchSemanticsNode().boundsInRoot.left
+            val right=ui.onNodeWithTag("nav-Settings").fetchSemanticsNode().boundsInRoot.left
+            check((left>right)==rtl)
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(recent)
+            ui.onNode(recent).assertIsDisplayed()
+            ui.waitUntil(10000){ui.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty()}
+            screen(name)
+        }
+        captureHome("home-en-light",false)
+        ui.onNode(recent).performClick()
+        waitText("Page 1")
+        back()
+        ui.onNodeWithTag("nav-Home").assertIsSelected()
+        destination("Settings")
+        tap("Dark")
+        tap("العربية")
+        destination("Home")
+        captureHome("home-ar-dark",true)
+        destination("Settings")
+        tap("English")
+        tap("Light")
+        destination("Home")
+        ui.onNodeWithContentDescription("Scan").performClick()
         ui.onNodeWithText("Allow camera").assertExists()
         val scenario=ui.activityRule.scenario
         scenario.moveToState(Lifecycle.State.CREATED)

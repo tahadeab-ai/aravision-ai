@@ -1,6 +1,5 @@
 package ai.tahadeab.aravision
 
-import androidx.compose.ui.graphics.drawscope.rotate
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -87,10 +86,17 @@ fun Workspace(dao:LibraryDao){
             }
         }
     }
-    var dbError by remember { mutableStateOf(false) }
-    val docs by remember(dao){dao.recent().catch { dbError=true; emit(emptyList()) }}.collectAsStateWithLifecycle(emptyList())
+    var retry by remember { mutableIntStateOf(0) }
+    var dbError by remember(dao,retry) { mutableStateOf(false) }
+    val rows by key(dao,retry) {
+        remember { dao.recent().catch { dbError=true; emit(emptyList()) } }
+            .collectAsStateWithLifecycle(initialValue=null as List<DocumentEntity>?)
+    }
+    val docs=rows.orEmpty()
+    val homeScroll=rememberLazyGridState()
+    var search by rememberSaveable { mutableStateOf("") }
     val selected=docs.find { it.id==opened }
-    val scan:(Int,Boolean)->Unit={m,g->previous=tab;mode=m;gallery=g;tab=1}
+    val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
     val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
     BackHandler(tab!=0 || opened!=null){back()}
     CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides config,
@@ -98,36 +104,24 @@ fun Workspace(dao:LibraryDao){
         AraTheme(dark) {
             val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
             val showNav=tab!=1 && selected==null
-            val labels=listOf(R.string.home,R.string.scan,R.string.library,R.string.tools)
-            val navigate:(Int)->Unit={ i-> if(i==1) scan(prefs.getInt("mode",0),false) else tab=if(i==3)4 else i }
-            val active=if(tab==4)3 else if(tab==3)-1 else tab
-            Scaffold(topBar={
-                if(showNav) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=Gutter),
-                    verticalAlignment=Alignment.CenterVertically){
-                    Image(painterResource(R.drawable.mark),null,Modifier.size(40.dp).background(Ara.ink,RoundedCornerShape(12.dp)))
-                    Text(stringResource(R.string.product_name),Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
-                    TextButton(onClick={tab=3},modifier=Modifier.widthIn(max=160.dp).testTag("open-settings")){
-                        Icon(Icons.Default.Settings,null)
-                        Text(stringResource(R.string.settings))
-                    }
-                }
-            },bottomBar={
-                if(showNav && !wide) NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp){
-                    labels.forEachIndexed { i,res ->
-                        NavigationBarItem(active==i,{navigate(i)},icon={ DestinationGlyph(i) },
-                            label={Text(stringResource(res),textAlign=androidx.compose.ui.text.style.TextAlign.Center)})
-                    }
-                }
+            val routes=mapOf(AraDestination.Home to 0, AraDestination.Library to 2,
+                AraDestination.Tools to 4, AraDestination.Settings to 3)
+            val active=routes.entries.firstOrNull { it.value==tab }?.key ?: AraDestination.Home
+            val labels=AraDestination.entries.zip(listOf(R.string.home,R.string.library,R.string.tools,R.string.settings))
+                .associate { (item,res)->item to stringResource(res) }
+            val label:(AraDestination)->String={ labels.getValue(it) }
+            val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
+            val startScan:()->Unit={ scan(prefs.getInt("mode",0),false) }
+            val scanLabel=stringResource(R.string.scan)
+            Scaffold(bottomBar={
+                if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
             }){ padding ->
-                Row(Modifier.fillMaxSize().padding(padding).imePadding()){
-                    if(showNav && wide) NavigationRail {
-                        labels.forEachIndexed { i,res ->
-                            NavigationRailItem(active==i,{navigate(i)},icon={DestinationGlyph(i)},label={Text(stringResource(res))})
-                        }
-                    }
+                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()){
+                    if(showNav && wide) AraNavigationRail(active,label,scanLabel,startScan,navigate)
                     Box(Modifier.weight(1f).fillMaxHeight()){
                     when {
-                        dbError && tab!=1 && tab!=3->Text(stringResource(R.string.error_db))
+                        dbError && tab==2->AraErrorState(stringResource(R.string.error_db),
+                            stringResource(R.string.home_retry)){retry++}
                         selected!=null->Viewer(dao,selected,back)
                         tab==1->Column {
                             ScannerEntry(dao,auto,mode,gallery,{
@@ -188,25 +182,14 @@ fun Workspace(dao:LibraryDao){
                                 }
                             }
                         }
-                        else->Shelf(dao,docs,tab==0,hide,prefs,scan,{tab=2},{opened=it})
+                        tab==0->Dashboard(dao,docs,rows==null,dbError,{retry++},hide,prefs,
+                            homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
+                        else->Shelf(dao,docs,hide,prefs,{opened=it})
                     }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ScanGlyph(){
-    val color=LocalContentColor.current
-    Canvas(Modifier.size(24.dp)){
-        val a=size.width
-        for(i in 0..3) rotate(90f*i){
-            drawLine(color,Offset(a*.12f,a*.4f),Offset(a*.12f,a*.12f),2.dp.toPx(),StrokeCap.Round)
-            drawLine(color,Offset(a*.12f,a*.12f),Offset(a*.4f,a*.12f),2.dp.toPx(),StrokeCap.Round)
-        }
-        drawLine(color,Offset(0f,a/2),Offset(a,a/2),2.dp.toPx())
     }
 }
 
@@ -237,8 +220,8 @@ private fun ScanGlyph(){
     }
 }
 
-@Composable private fun Shelf(dao:LibraryDao,docs:List<DocumentEntity>,home:Boolean,hide:Boolean,
-    prefs:SharedPreferences,scan:(Int,Boolean)->Unit,all:()->Unit,open:(String)->Unit){
+@Composable private fun Shelf(dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
+    prefs:SharedPreferences,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
@@ -249,7 +232,7 @@ private fun ScanGlyph(){
     val ctx=LocalContext.current
     var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
     var bySize by rememberSaveable { mutableStateOf(false) }
-    var folder by rememberSaveable(home){mutableIntStateOf(0)}
+    var folder by rememberSaveable{mutableIntStateOf(0)}
     var trash by remember { mutableStateOf(prefs.getStringSet("trash",emptySet()).orEmpty().toSet()) }
     var archived by remember { mutableStateOf(prefs.getStringSet("archived",emptySet()).orEmpty().toSet()) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
@@ -264,8 +247,7 @@ private fun ScanGlyph(){
         val location=if(d.id in trash)2 else if(d.id in archived)1 else 0
         location==folder && d.title.contains(query,true)
     }
-    val shown=if(home)visible.sortedByDescending { it.id in stars }.take(6)
-        else visible.filter { !onlyStars || it.id in stars }.let { list->
+    val shown=visible.filter { !onlyStars || it.id in stars }.let { list->
             when {
                 bySize->list.sortedByDescending { sizes[it.id]?:0L }
                 alpha->list.sortedBy { it.title.lowercase() }
@@ -280,41 +262,12 @@ private fun ScanGlyph(){
         finishSelection()
     }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
-    val columns=if((grid || home && LocalConfiguration.current.screenWidthDp>=600) && LocalDensity.current.fontScale<1.5f && LocalConfiguration.current.screenWidthDp>=360) 2 else 1
+    val columns=if(grid && LocalDensity.current.fontScale<1.5f && LocalConfiguration.current.screenWidthDp>=360) 2 else 1
     val locale=LocalConfiguration.current.locales[0]
     val dateFormat=remember(locale){ DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
     LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        if(home){
-            item(span={GridItemSpan(maxLineSpan)}) {
-                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
-                        placeholder={Text(stringResource(R.string.find))},leadingIcon={Icon(Icons.Default.Search,null)})
-                    Button({scan(prefs.getInt("mode",0),false)},Modifier.fillMaxWidth().heightIn(min=56.dp)){
-                        ScanGlyph();Spacer(Modifier.width(8.dp));Text(stringResource(R.string.scan))
-                    }
-                    val context=LocalContext.current
-                    if(remember { File(context.noBackupFilesDir,"drafts/current.json").exists() })
-                        OutlinedButton({scan(0,false)}){Text(stringResource(R.string.resume_draft))}
-                }
-            }
-            item(span={GridItemSpan(maxLineSpan)}) {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,res ->
-                        Surface(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.weight(1f),shape=RoundedCornerShape(16.dp)){
-                            Column(Modifier.padding(vertical=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                ToolGlyph(i)
-                                Spacer(Modifier.height(6.dp));Text(stringResource(res),style=MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                }
-            }
-            item(span={GridItemSpan(maxLineSpan)}) {Row(verticalAlignment=Alignment.CenterVertically){
-                Text(stringResource(R.string.recent),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                TextButton(all){Text(stringResource(R.string.all_items))}
-            }}
-        } else item(span={GridItemSpan(maxLineSpan)}) {
+        item(span={GridItemSpan(maxLineSpan)}) {
             val filters=remember { androidx.compose.ui.focus.FocusRequester() }
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.library),Modifier.testTag("library-title"),
@@ -361,12 +314,12 @@ private fun ScanGlyph(){
         if(shown.isEmpty())item(span={GridItemSpan(maxLineSpan)}) {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}
         items(shown,key={it.id}){ doc ->
             Surface(onClick={
-                if(!selecting || home) open(doc.id)
+                if(!selecting) open(doc.id)
                 else selection=if(doc.id in selection) selection-doc.id else selection+doc.id
             },color=if(doc.id in selection)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(18.dp)){
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
-                    if(selecting && !home && !grid) Checkbox(doc.id in selection,null)
+                    if(selecting && !grid) Checkbox(doc.id in selection,null)
                     Box(Modifier.size(if(grid)32.dp else 52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
                         if(selecting && grid) Checkbox(doc.id in selection,null) else if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
                     }
@@ -382,8 +335,6 @@ private fun ScanGlyph(){
                 }
             }
         }
-        if(home)item(span={GridItemSpan(maxLineSpan)}) { Panel {Text(stringResource(R.string.tip_label),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
-            Text(stringResource(R.string.tip),style=MaterialTheme.typography.bodyMedium) } }
     }
 }
 
@@ -431,15 +382,6 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snap
     if(result!=0) Text(stringResource(result))
 }
 
-
-@Composable private fun DestinationGlyph(i:Int){
-    when(i){
-        0->Icon(Icons.Default.Home,null)
-        1->ScanGlyph()
-        2->Icon(Icons.AutoMirrored.Filled.List,null)
-        else->Icon(Icons.Default.Build,null)
-    }
-}
 
 @Composable private fun ToolGlyph(i:Int){
     val color=MaterialTheme.colorScheme.primary

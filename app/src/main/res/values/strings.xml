@@ -98,4 +98,13 @@
     <string name="update_cancelled">Installation cancelled. You can retry.</string>
     <string name="update_success">Update installed successfully.</string>
     <string name="update_confirm">Confirm the update in Android. Keep the current app installed to preserve your data.</string>
+    <string name="home_documents">Documents</string>
+    <string name="home_quick">Quick tools</string>
+    <string name="home_enhance">Enhance</string>
+    <string name="home_more">More tools</string>
+    <string name="home_recent">Recent documents</string>
+    <string name="home_hint">Scan a page or import photos to get started.</string>
+    <string name="home_retry">Try again</string>
+    <string name="home_metadata">Scan · %1$s · %2$s</string>
+    <string name="home_scan">Scan document</string>
 </resources>
