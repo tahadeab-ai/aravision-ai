@@ -1,0 +1,185 @@
+package ai.tahadeab.aravision
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+
+@Composable
+fun AraActionCard(
+    title: String, icon: ImageVector, modifier: Modifier = Modifier, detail: String? = null,
+    selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit
+) {
+    val source = remember { MutableInteractionSource() }
+    val c = MaterialTheme.colorScheme
+    AraGlassSurface(modifier.feedback(source, Ara.card), Ara.card, raised = false, selected = selected) {
+        Column(Modifier.fillMaxWidth().heightIn(min = Ara.target).clip(Ara.card)
+            .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }.alpha(if (enabled) 1f else .5f)
+            .padding(Ara.margin), verticalArrangement = Arrangement.spacedBy(Ara.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(Ara.badge).background(c.surfaceVariant, Ara.field)
+                    .padding(Ara.sm), tint = c.primary)
+                if (selected) {
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.Check, null)
+                }
+            }
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
+        }
+    }
+}
+
+@Composable
+fun AraFolderCard(title: String, metadata: String, icon: ImageVector, modifier: Modifier = Modifier,
+                  onClick: () -> Unit) = AraActionCard(title, icon, modifier, metadata, onClick = onClick)
+
+@Composable
+fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick, modifier, shape = Ara.card) {
+        Column(Modifier.sizeIn(minWidth = Ara.target, minHeight = Ara.target).padding(Ara.gap),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+fun AraDocumentCard(title: String, metadata: String, thumbnail: @Composable () -> Unit,
+                    modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick, modifier.fillMaxWidth(), shape = Ara.card) {
+        Row(Modifier.padding(Ara.gap), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
+            Box(Modifier.size(Ara.target, Ara.scan).clip(Ara.small)
+                .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { thumbnail() }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall.copy(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun AraSearchField(value: String, label: String, enabled: Boolean = true, error: String? = null,
+                   onChange: (String) -> Unit) {
+    AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
+        OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+            label = { Text(label) }, leadingIcon = { Icon(Icons.Default.Search, null) },
+            isError = error != null, supportingText = error?.let { { Text(it) } }, shape = Ara.panel,
+            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent))
+    }
+}
+
+@Composable
+fun AraFilterChip(title: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    FilterChip(selected, onClick, { Text(title) }, Modifier.heightIn(min = Ara.target), enabled = enabled,
+        leadingIcon = if (selected) { { Icon(Icons.Default.Check, null) } } else null)
+}
+
+@Composable
+fun AraSegmentedControl(labels: List<String>, index: Int, onSelect: (Int) -> Unit) {
+    AraGlassSurface(raised = false) {
+        Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(Ara.xs)) {
+            labels.forEachIndexed { i, title ->
+                val active = i == index
+                val c = MaterialTheme.colorScheme
+                Box(Modifier.sizeIn(minWidth = Ara.target, minHeight = Ara.target).clip(Ara.field)
+                    .background(if (active) c.primaryContainer else Color.Transparent)
+                    .selectable(active, role = Role.Tab) { onSelect(i) }.padding(horizontal = Ara.gap),
+                    contentAlignment = Alignment.Center) {
+                    Text(title, style = if (active) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AraSectionHeader(title: String, action: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        action()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AraTopBar(title: String, actions: @Composable RowScope.() -> Unit = {}) {
+    TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, actions = actions)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AraBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismiss, containerColor = Color.Transparent, dragHandle = null) {
+        AraGlassSurface(Modifier.fillMaxWidth(), Ara.sheet) {
+            Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(Ara.inset), content = content)
+        }
+    }
+}
+
+@Composable
+fun AraDialog(title: String, message: String, confirm: String, cancel: String,
+              onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(onDismiss, { AraPrimaryButton(confirm, onClick = onConfirm) },
+        dismissButton = { AraSecondaryButton(cancel, onClick = onDismiss) },
+        title = { Text(title) }, text = { Text(message) }, shape = Ara.sheet)
+}
+
+@Composable
+fun AraEmptyState(title: String, message: String) {
+    Column(Modifier.padding(Ara.margin)) {
+        AraSectionHeader(title)
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun AraErrorState(message: String, retry: String, onRetry: () -> Unit) {
+    Column(Modifier.padding(Ara.margin).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(message, Modifier.semantics { error(message) }, color = MaterialTheme.colorScheme.error)
+        AraSecondaryButton(retry, onClick = onRetry)
+    }
+}
+
+@Composable
+fun AraProgressIndicator(progress: Float?) {
+    if (progress == null) CircularProgressIndicator()
+    else {
+        val value by animateFloatAsState(progress.coerceIn(0f, 1f), tween(Ara.enter), label = "progress")
+        LinearProgressIndicator(progress = { value })
+    }
+}
+
+@Composable
+fun AraLoadingState(label: String) {
+    Row(Modifier.padding(Ara.margin).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
+        AraProgressIndicator(null)
+        Text(label)
+    }
+}

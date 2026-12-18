@@ -40,17 +40,9 @@ import java.util.*
 import java.io.File
 import java.text.DateFormat
 
-private val Ink=Color(0xFF082A36)
-private val Mint=Color(0xFF64F1C2)
-private val Teal=Color(0xFF006957)
-private val Sheet=RoundedCornerShape(22.dp)
-private val Gutter=16.dp
-private val Target=48.dp
-private val AraShapes=Shapes(medium=RoundedCornerShape(16.dp),large=Sheet)
-private val AraType=Typography().run {
-    copy(bodyLarge=bodyLarge.copy(lineHeight=25.sp),titleLarge=titleLarge.copy(fontWeight=FontWeight.Bold),
-        labelMedium=labelMedium.copy(lineHeight=20.sp),labelLarge=labelLarge.copy(lineHeight=22.sp))
-}
+private val Sheet = Ara.panel
+private val Gutter = Ara.margin
+private val Target = Ara.target
 
 @Composable
 fun Workspace(dao:LibraryDao){
@@ -80,13 +72,6 @@ fun Workspace(dao:LibraryDao){
     }
     val rtl=config.layoutDirection==1
     val dark=theme==2 || (theme==0 && isSystemInDarkTheme()) || tab==1
-    val colors=if(dark)darkColorScheme(primary=Mint,onPrimary=Ink,background=Color(0xFF08181F),
-        surface=Color(0xFF11262F),surfaceVariant=Color(0xFF203941),secondaryContainer=Color(0xFF185448),
-        onSecondaryContainer=Mint,onSurfaceVariant=Color(0xFFBAD0D3),outline=Color(0xFF70898E))
-        else lightColorScheme(primary=Teal,onPrimary=Color.White,background=Color(0xFFF3F7F7),
-            surface=Color.White,surfaceVariant=Color(0xFFE5EFEE),onSurface=Ink,onBackground=Ink,
-            secondaryContainer=Color(0xFFCCF6E7),onSecondaryContainer=Teal,
-            onSurfaceVariant=Color(0xFF49606A),outline=Color(0xFF82999E))
     val view=LocalView.current
     DisposableEffect(base,hide){
         val window=(base as? android.app.Activity)?.window
@@ -110,15 +95,7 @@ fun Workspace(dao:LibraryDao){
     BackHandler(tab!=0 || opened!=null){back()}
     CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
-        MaterialTheme(typography=AraType,shapes=AraShapes,colorScheme=colors.copy(
-            error=if(dark) Color(0xFFFFB4AB) else Color(0xFFA62222),
-            inversePrimary=if(dark) Teal else Mint,
-            secondary=colors.primary,tertiary=colors.primary,onSecondary=colors.onPrimary,onTertiary=colors.onPrimary,
-            primaryContainer=colors.secondaryContainer,onPrimaryContainer=colors.onSecondaryContainer,
-            tertiaryContainer=colors.secondaryContainer,onTertiaryContainer=colors.onSecondaryContainer,
-            surfaceTint=colors.primary,surfaceContainer=colors.surface,surfaceContainerHigh=colors.surfaceVariant,
-            surfaceContainerHighest=colors.surfaceVariant,surfaceContainerLow=colors.surface,
-            surfaceContainerLowest=colors.surface)){
+        AraTheme(dark) {
             val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
             val showNav=tab!=1 && selected==null
             val labels=listOf(R.string.home,R.string.scan,R.string.library,R.string.tools)
@@ -127,7 +104,7 @@ fun Workspace(dao:LibraryDao){
             Scaffold(topBar={
                 if(showNav) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=Gutter),
                     verticalAlignment=Alignment.CenterVertically){
-                    Image(painterResource(R.drawable.mark),null,Modifier.size(40.dp).background(Ink,RoundedCornerShape(12.dp)))
+                    Image(painterResource(R.drawable.mark),null,Modifier.size(40.dp).background(Ara.ink,RoundedCornerShape(12.dp)))
                     Text(stringResource(R.string.product_name),Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
                     TextButton(onClick={tab=3},modifier=Modifier.widthIn(max=160.dp).testTag("open-settings")){
                         Icon(Icons.Default.Settings,null)
@@ -135,7 +112,7 @@ fun Workspace(dao:LibraryDao){
                     }
                 }
             },bottomBar={
-                if(showNav && !wide) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
+                if(showNav && !wide) NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp){
                     labels.forEachIndexed { i,res ->
                         NavigationBarItem(active==i,{navigate(i)},icon={ DestinationGlyph(i) },
                             label={Text(stringResource(res),textAlign=androidx.compose.ui.text.style.TextAlign.Center)})
@@ -401,7 +378,7 @@ private fun ScanGlyph(){
                     IconToggleButton(doc.id in stars,{on->
                         stars=if(on)stars+doc.id else stars-doc.id
                         prefs.edit().putStringSet("stars",stars).apply()
-                    }) {Icon(Icons.Default.Star,stringResource(R.string.starred),tint=if(doc.id in stars)Color(0xFFD69400) else MaterialTheme.colorScheme.outline)}
+                    }) {Icon(Icons.Default.Star,stringResource(R.string.starred),tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)}
                 }
             }
         }

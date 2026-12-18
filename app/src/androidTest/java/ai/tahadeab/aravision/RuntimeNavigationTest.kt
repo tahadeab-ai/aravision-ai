@@ -1,5 +1,6 @@
 package ai.tahadeab.aravision
 
+import androidx.activity.compose.setContent
 import android.app.Activity
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
@@ -127,5 +128,14 @@ class RuntimeNavigationTest {
         screen("08-granted")
         back()
         ui.onNodeWithText("AraVision AI").assertIsDisplayed()
+        for (rtl in listOf(false, true)) {
+            scenario.onActivity { it.setContent { AraShowcase(rtl, rtl, false) } }
+            val home = if (rtl) "الرئيسية" else "Home"
+            ui.onNode(hasText(home) and isSelected()).assertIsDisplayed()
+            screen(if (rtl) "design-ar-dark" else "design-en-light")
+            ui.onNodeWithContentDescription(if (rtl) "مسح" else "Scan").performClick()
+            tap(if (rtl) "إغلاق" else "Close")
+            ui.waitForIdle()
+        }
     }
 }
