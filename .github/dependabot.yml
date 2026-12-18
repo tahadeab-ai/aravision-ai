@@ -1,0 +1,46 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/app"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/core/common"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/core/database"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/core/inference"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/core/opencv"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/core/pdf"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/feature/library"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/feature/sandbox"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/feature/scanner"
+    schedule:
+      interval: "weekly"
