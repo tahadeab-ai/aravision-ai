@@ -10,6 +10,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.*
 import androidx.compose.ui.unit.dp
@@ -64,8 +68,8 @@ internal fun Dashboard(
         item(span = full) {
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                 val tile = Modifier.weight(1f).fillMaxHeight()
-                AraActionCard(stringResource(R.string.home_scan), Icons.Default.Add, tile, onClick = startScan)
-                AraActionCard(stringResource(R.string.import_photos), Icons.Default.AccountBox, tile) { scan(0, true) }
+                AraActionCard(stringResource(R.string.home_scan), scanIcon, tile, onClick = startScan)
+                AraActionCard(stringResource(R.string.import_photos), photoIcon, tile) { scan(0, true) }
             }
         }
         if (draft) item(span = full) {
@@ -75,8 +79,8 @@ internal fun Dashboard(
             Column(verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
                 AraSectionHeader(stringResource(R.string.home_quick))
                 val shortcuts = listOf(
-                    Triple(R.string.book, Icons.Default.DateRange, { scan(1, false) }),
-                    Triple(R.string.batch, Icons.Default.List, { scan(3, false) }),
+                    Triple(R.string.book, bookIcon, { scan(1, false) }),
+                    Triple(R.string.batch, batchIcon, { scan(3, false) }),
                     Triple(R.string.home_enhance, Icons.Default.Edit, { scan(0, true) }),
                     Triple(R.string.home_more, Icons.Default.Build, tools)
                 )
@@ -130,4 +134,39 @@ internal fun Dashboard(
             }
         }
     }
+}
+
+// Monochrome 24dp paths use the host card tint in both themes.
+private fun glyph(name: String, draw: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
+    ImageVector.Builder(name, Ara.icon, Ara.icon, 24f, 24f).apply {
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { draw() }
+    }.build()
+
+private val scanIcon = glyph("Scan") {
+    moveTo(3f, 8f); verticalLineTo(4f); horizontalLineTo(8f)
+    moveTo(16f, 4f); horizontalLineTo(21f); verticalLineTo(8f)
+    moveTo(3f, 16f); verticalLineTo(20f); horizontalLineTo(8f)
+    moveTo(16f, 20f); horizontalLineTo(21f); verticalLineTo(16f)
+    moveTo(3f, 12f); horizontalLineTo(21f)
+}
+
+private val photoIcon = glyph("Photo") {
+    moveTo(3f, 4f); horizontalLineTo(21f); verticalLineTo(20f); horizontalLineTo(3f); close()
+    moveTo(3f, 17f); lineTo(8f, 12f); lineTo(11f, 15f); lineTo(16f, 10f); lineTo(21f, 15f)
+    moveTo(8f, 8f); horizontalLineTo(8.4f)
+}
+
+private val bookIcon = glyph("Book") {
+    moveTo(12f, 6f); quadTo(7f, 3f, 2f, 5f); verticalLineTo(19f)
+    quadTo(7f, 17f, 12f, 20f); quadTo(17f, 17f, 22f, 19f)
+    verticalLineTo(5f); quadTo(17f, 3f, 12f, 6f); verticalLineTo(20f)
+}
+
+private val batchIcon = glyph("Batch") {
+    moveTo(7f, 3f); horizontalLineTo(20f); verticalLineTo(17f); horizontalLineTo(7f); close()
+    moveTo(3f, 7f); verticalLineTo(21f); horizontalLineTo(16f)
+    moveTo(10f, 8f); horizontalLineTo(17f)
+    moveTo(10f, 12f); horizontalLineTo(15f)
 }
