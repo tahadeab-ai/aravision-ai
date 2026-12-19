@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import ai.tahadeab.aravision.core.opencv.Geometry.Pt
 
 class TrackerTest {
+    @Test fun bridgeBriefLossThenExpireAndReacquire(){
+        val t=Tracker()
+        t.update(q,false,100)
+        t.update(null,false,200)
+        assertNotNull(t.smooth)
+        t.update(null,false,400)
+        assertNull(t.smooth)
+        t.update(q,false,500)
+        val moved=q.copyOf()
+        moved[0]=Pt(.24,.14)
+        moved[1]=Pt(.83,.12)
+        t.update(moved,false,600)
+        assertEquals(.83,t.smooth!![1].x,1e-6)
+    }
     private val q=arrayOf(Pt(.1,.1),Pt(.8,.1),Pt(.8,.8),Pt(.1,.8))
     @Test fun stableLockOnlyOnce(){
         val tracker=Tracker()

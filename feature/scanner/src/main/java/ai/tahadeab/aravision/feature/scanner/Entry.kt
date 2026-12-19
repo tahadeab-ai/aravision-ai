@@ -131,7 +131,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     var flashOn by remember { mutableStateOf(false) }
     var flash by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
-    var auto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultAuto) }
+
     val taking=s.taking
     DisposableEffect(camera) {
         onDispose { s.taking=false }
@@ -163,7 +163,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         val rail=if(landscape) minOf(288.dp,maxWidth*.46f) else 0.dp
         // Keep the preview bounds stable when pages, feedback or controls change.
         if(resumed && allowed && !unavailable)
-            Live(Modifier.fillMaxSize(),torch,auto && ready && available && !s.replacing,capture,
+            Live(Modifier.fillMaxSize(),torch,
                 { c,has,live -> camera=c; flash=has; streaming=live
                     if(!has){torch=false;flashOn=false}
                 },{allowed=granted();unavailable=true})
@@ -177,7 +177,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                             Toggle(R.string.flash,flashOn,available){flashOn=!flashOn;torch=false}
                             Toggle(R.string.torch,torch,available){torch=!torch;flashOn=false}
                         }
-                        if(allowed) Toggle(R.string.lock_capture,auto,available && !s.replacing){auto=!auto}
+
                         TextButton(onClick=language,enabled=available){Text(stringResource(R.string.switch_language))}
                     }
                 }

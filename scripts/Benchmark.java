@@ -22,6 +22,32 @@ public class Benchmark {
     public static void main(String[] args){
         System.loadLibrary(Core.NATIVE_LIBRARY_NAME);
         Core.setNumThreads(1);
+        // Original generated fixtures, no external imagery.
+        Mat scene=new Mat(320,480,CvType.CV_8UC1);
+        Point[] corners={new Point(98,60),new Point(353,32),new Point(401,245),new Point(120,286)};
+        MatOfPoint page=new MatOfPoint(corners);
+        try {
+            for(int contrast:new int[]{28,140}){
+                scene.setTo(new Scalar(40));
+                Imgproc.fillConvexPoly(scene,page,new Scalar(40+contrast));
+                byte[] row=new byte[480];
+                for(int y=0;y<320;y++){
+                    scene.get(y,0,row);
+                    for(int x=0;x<480;x++)row[x]+=(byte)(x/10+y/16);
+                    scene.put(y,0,row);
+                }
+                Pt[] found=Detector.detect(scene);
+                if(found==null)throw new AssertionError("perspective "+contrast);
+                double worst=0;
+                for(int k=0;k<4;k++)worst=Math.max(worst,Math.hypot(
+                    found[k].x*480-corners[k].x,found[k].y*320-corners[k].y));
+                System.out.printf("perspective contrast %d max error %.2f px%n",contrast,worst);
+                if(worst>10)throw new AssertionError("corner order or accuracy");
+            }
+            scene.setTo(new Scalar(40));
+            box(scene,0,30,330,290,220);
+            if(Detector.detect(scene)!=null)throw new AssertionError("clipped page");
+        } finally { page.release(); scene.release(); }
         for(boolean modern:new boolean[]{false,true}){
             double error=0,iou=0; int fp=0; long[] samples=new long[180];
             for(int i=0;i<9;i++){

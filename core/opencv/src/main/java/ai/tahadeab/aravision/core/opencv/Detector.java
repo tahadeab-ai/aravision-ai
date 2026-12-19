@@ -22,6 +22,11 @@ public final class Detector {
             search.rank(mask,blurred);
             // A dark page can disappear into the background of the bright-page mask.
             if(search.best==null) {
+                Imgproc.Canny(blurred,mask,12,32);
+                Imgproc.morphologyEx(mask,mask,Imgproc.MORPH_CLOSE,kernel);
+                search.rank(mask,blurred);
+            }
+            if(search.best==null) {
                 Imgproc.adaptiveThreshold(blurred,mask,255,Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
                     Imgproc.THRESH_BINARY_INV,41,5);
                 search.rank(mask,blurred);
@@ -42,7 +47,7 @@ public final class Detector {
             Imgproc.findContours(mask,contours,hierarchy,Imgproc.RETR_LIST,Imgproc.CHAIN_APPROX_SIMPLE);
             for(MatOfPoint c:contours) {
                 double area=Imgproc.contourArea(c)/(w*h);
-                if(area<.095) continue;
+                if(area<.075) continue;
                 c.convertTo(curve,CvType.CV_32F);
                 Imgproc.approxPolyDP(curve,approx,Imgproc.arcLength(curve,true)*.02,true);
                 // A fingertip or small notch can introduce extra vertices on an otherwise straight side.
@@ -54,7 +59,7 @@ public final class Detector {
                 for(Point p:approx.toArray()) q[i++]=new Pt(p.x/w,p.y/h);
                 q=Geometry.order(q);
                 double coverage=Geometry.area(q);
-                if(coverage<.10) continue;
+                if(coverage<.08) continue;
                 double fit=Math.min(area/coverage,coverage/area);
                 if(fit<.83) continue;
                 double rank=quality(gray,q,fit,coverage);
@@ -71,9 +76,11 @@ public final class Detector {
         double alignment=0,contrast=0;
         for(int i=0;i<4;i++) {
             Pt a=q[i], b=q[(i+1)%4], c=q[(i+2)%4];
+            if(a.x*w<2 || a.y*h<2 || a.x*w>w-3 || a.y*h>h-3) return 0;
             if(Math.min(Math.min(a.x,a.y),Math.min(1-a.x,1-a.y))<.025) border++;
             double x=(b.x-a.x)*w,y=(b.y-a.y)*h,u=(c.x-b.x)*w,v=(c.y-b.y)*h;
             double len=Math.hypot(x,y);
+            if(len<.06*Math.min(w,h) || x*v-y*u<.30*len*Math.hypot(u,v)) return 0;
             alignment+=1-Math.abs(x*u+y*v)/(len*Math.hypot(u,v));
             int supported=0;
             for(int j=1;j<=20;j++) {

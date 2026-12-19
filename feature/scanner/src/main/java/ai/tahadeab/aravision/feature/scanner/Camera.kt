@@ -55,15 +55,13 @@ internal fun overlayOffset(horizontal:Double,vertical:Double,width:Float,height:
     Offset(horizontal.toFloat()*width,vertical.toFloat()*height)
 
 @Composable
-internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
+internal fun Live(modifier:Modifier,torch:Boolean,
     ready:(ImageCapture?,Boolean,Boolean)->Unit,fail:()->Unit){
     val owner=LocalLifecycleOwner.current
     var view by remember { mutableStateOf<PreviewView?>(null) }
     var viewport by remember { mutableStateOf<CameraViewport?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var corners by remember { mutableStateOf<Array<Pt>?>(null) }
-    val enabled by rememberUpdatedState(auto)
-    val shutter by rememberUpdatedState(onShot)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
       Box(modifier,propagateMinConstraints=true){
         AndroidView(factory={ ctx ->
@@ -108,6 +106,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
         val analysis=ImageAnalysis.Builder().setTargetRotation(geometry.rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         val tracker=Tracker()
+        var nextFrame=0L
         var active=true
         val observer=androidx.lifecycle.Observer<CameraState> { state ->
             if(active && state.error!=null) fail()
@@ -133,21 +132,22 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
                 analysis.setAnalyzer(Dispatchers.Default.asExecutor()){ frame ->
                     try {
                         val start=SystemClock.elapsedRealtimeNanos()
+                        if(start<nextFrame)return@setAnalyzer
+                        nextFrame=start+100_000_000L
                         val q=runBlocking { analyze(frame) }
                         val elapsed=SystemClock.elapsedRealtimeNanos()-start
                         if(android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
                             android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
                         main.execute {
                             if(active && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
-                                val fire=tracker.update(q,enabled,SystemClock.elapsedRealtime())
+                                tracker.update(q,false,start/1_000_000L)
                                 corners=tracker.smooth
-                                if(fire)shutter()
                             }
                         }
                     } catch(e:Exception){
-                        main.execute { if(active){ analysis.clearAnalyzer();fail() } }
+                        main.execute { if(active) corners=null }
                     } catch(_:LinkageError){
-                        main.execute { if(active){ analysis.clearAnalyzer();fail() } }
+                        main.execute { if(active) corners=null }
                     } finally { frame.close() }
                 }
             } catch(e:Exception){ fail() }
