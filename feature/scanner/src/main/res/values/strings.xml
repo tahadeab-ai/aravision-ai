@@ -54,4 +54,8 @@
     <string name="remove_page">Remove the page for the next scan</string>
     <string name="manual_page">Tap the shutter or reposition the page</string>
     <string name="search_page">Looking for a document</string>
+    <string name="turn_left">Rotate left</string>
+    <string name="turn_right">Rotate right</string>
+    <string name="auto_edges">Auto edges</string>
+    <string name="cancel_crop">Cancel crop</string>
 </resources>

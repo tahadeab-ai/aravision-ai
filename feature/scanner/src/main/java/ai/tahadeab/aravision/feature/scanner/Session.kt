@@ -17,7 +17,7 @@ import kotlinx.coroutines.*
 internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
 internal data class Shot(val file:File,val split:Boolean,val preset:Preset,val hash:String,var edit:Edit?=null)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
-    val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true)
+    val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true, val detected:Array<Pt> = corners)
 internal fun Review.unchanged() = !shot.split && turns==0 && preset==Preset.ORIGINAL &&
     Vision.full.withIndex().all { (i,p) -> p.distance(corners[i])<1e-8 }
 
@@ -221,7 +221,6 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         val shot=sources[cursor]
         review=withContext(Dispatchers.Default){
             val bmp=decode(shot.file,1200)
-            shot.edit?.let { return@withContext Review(shot,bmp,it.corners,it.preset,it.turns,it.editing) }
             val ratio=minOf(1.0,480.0/maxOf(bmp.width,bmp.height))
             val small=Bitmap.createScaledBitmap(bmp,(bmp.width*ratio).toInt().coerceAtLeast(1),
                 (bmp.height*ratio).toInt().coerceAtLeast(1),true)
@@ -230,7 +229,11 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             catch(_:LinkageError){ null }
             catch(_:Exception){ null }
             finally { if(small!==bmp)small.recycle() }
-            Review(shot,bmp,corners?:Vision.full)
+            val initial=corners?.takeIf { Geometry.validCrop(it) } ?: Vision.full
+            shot.edit?.let {
+                Review(shot,bmp,it.corners.takeIf { q -> Geometry.validCrop(q) } ?: initial,
+                    it.preset,it.turns,it.editing,initial)
+            } ?: Review(shot,bmp,initial)
         }
         adjust(review)
     }

@@ -127,6 +127,13 @@ class RuntimeNavigationTest {
                 throw AssertionError("Import review missing",error)
             }
             screen("06-import")
+            ui.onNodeWithText("Rotate left").performScrollTo().performClick()
+            ui.waitForIdle()
+            screen("crop-left")
+            ui.onNodeWithText("Rotate right").performScrollTo().performClick()
+            ui.onNodeWithText("Auto edges").performScrollTo().performClick()
+            ui.onNodeWithText("Cancel crop").performScrollTo().performClick()
+            ui.onNodeWithText("Preview").performScrollTo()
         } finally { Intents.release() }
         tap("Preview")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}

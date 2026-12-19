@@ -22,6 +22,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,7 +69,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val review=session.review
-        if(review!=null) Editor(session,review,dao,!openGallery,done)
+        if(review!=null) Editor(session,review,dao,!openGallery,glass,done)
         else if(openGallery) ImportOnly(session,::exit)
         else Capture(session,defaultAuto,initialMode,language,glass,::exit)
     }
@@ -365,12 +367,28 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
 }
 
 @Composable
-private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Boolean,done:()->Unit) {
+private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Boolean,glass:ScannerGlass,done:()->Unit) {
     val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
-    var undo by remember(r.shot.file){ mutableStateOf<Array<Pt>?>(null) }
+    var undo by remember(r.shot.file){ mutableStateOf<Review?>(null) }
+    val baseline=remember(r.shot.file,r.editing){r}
+    var reset by remember { mutableIntStateOf(0) }
+    fun change(next:Review){
+        undo=r
+        reset++
+        s.adjust(next)
+    }
+    fun restore(){
+        reset++
+        undo=null
+        s.adjust(baseline)
+    }
     var before by remember { mutableStateOf(false) }
     var result by remember(r) { mutableStateOf<Bitmap?>(null) }
-    BackHandler(enabled=!s.busy){ s.adjust(if(r.editing)null else r.copy(editing=true)) }
+    BackHandler(enabled=!s.busy){ when {
+        !r.editing -> s.adjust(r.copy(editing=true))
+        r!=baseline -> restore()
+        else -> s.adjust(null)
+    } }
     LaunchedEffect(r){
         if(!r.editing)try {
             result=if(r.unchanged()) r.original else Vision.render(r.original,r.corners,r.preset,r.turns)
@@ -391,19 +409,25 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance))
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(14.dp),contentAlignment=Alignment.Center){
-        if(image==null && s.failed) Text(stringResource(R.string.failure)) else if(image==null) CircularProgressIndicator() else {
+        if(image==null && s.failed) Text(stringResource(R.string.failure)) else if(image==null) CircularProgressIndicator() else if(r.editing) {
+            key(image,r.turns,reset) {
+                Handles(image,r.corners,r.turns,!s.busy,{undo=r},s::checkpoint){
+                    s.adjust(r.copy(corners=it),false)
+                }
+            }
+        } else {
             val ratio=image.width.toFloat()/image.height
             val width=minOf(maxWidth,maxHeight*ratio)
             Box(Modifier.size(width,width/ratio)){
                 Image(image.asImageBitmap(),null,Modifier.fillMaxSize())
-                if(r.editing) Handles(image,r.corners,!s.busy,{undo=it},s::checkpoint){ s.adjust(r.copy(corners=it),false) }
-                else if(r.shot.split && !before) Canvas(Modifier.fillMaxSize()){
+                if(r.shot.split && !before) Canvas(Modifier.fillMaxSize()){
                     if(r.turns%2==0)drawLine(Color(0xFF5AF2BF),Offset(size.width/2,0f),Offset(size.width/2,size.height),1.5.dp.toPx())
                     else drawLine(Color(0xFF5AF2BF),Offset(0f,size.height/2),Offset(size.width,size.height/2),1.5.dp.toPx())
                 }
             }
         }
     }
+    glass {
     SliderRow {
         if(r.editing){
             Button(enabled=!s.busy,onClick={s.adjust(r.copy(editing=false))}){Text(stringResource(R.string.next))}
@@ -414,8 +438,14 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
             TextButton(enabled=!s.busy,onClick={s.replacing=true;s.adjust(null)}){Text(stringResource(R.string.retake))}
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
         if(r.editing){
-            TextButton(enabled=!s.busy && undo!=null,onClick={undo?.let { s.adjust(r.copy(corners=it));undo=null }}){Text(stringResource(R.string.undo_crop))}
-            TextButton(enabled=!s.busy,onClick={undo=r.corners;s.adjust(r.copy(corners=Vision.full))}){Text(stringResource(R.string.reset))}
+            TextButton(enabled=!s.busy && undo!=null,onClick={undo?.let { reset++;s.adjust(it);undo=null }}){Text(stringResource(R.string.undo_crop))}
+            TextButton(enabled=!s.busy,onClick={change(r.copy(corners=Vision.full))}){Text(stringResource(R.string.reset))}
+        }
+        if(r.editing){
+            TextButton(enabled=!s.busy,onClick={change(r.copy(corners=r.detected))}){Text(stringResource(R.string.auto_edges))}
+            TextButton(enabled=!s.busy,onClick={change(r.copy(turns=(r.turns+3)%4))}){Text(stringResource(R.string.turn_left))}
+            TextButton(enabled=!s.busy,onClick={change(r.copy(turns=(r.turns+1)%4))}){Text(stringResource(R.string.turn_right))}
+            TextButton(enabled=!s.busy,onClick={restore()}){Text(stringResource(R.string.cancel_crop))}
         }
         if(!r.editing){
             val names=listOf(R.string.original,R.string.magic,R.string.gray,R.string.bw)
@@ -429,56 +459,109 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         }
     }
 }
+}
 
 @Composable
-private fun Handles(image:Bitmap,points:Array<Pt>,enabled:Boolean,startEdit:(Array<Pt>)->Unit,finish:()->Unit,update:(Array<Pt>)->Unit){
-    var active by remember { mutableIntStateOf(-1) }
+private fun Handles(image:Bitmap,points:Array<Pt>,turns:Int,enabled:Boolean,
+                    startEdit:()->Unit,finish:()->Unit,update:(Array<Pt>)->Unit){
     val bitmap=remember(image){image.asImageBitmap()}
     val current by rememberUpdatedState(points)
+    val start by rememberUpdatedState(startEdit)
     val send by rememberUpdatedState(update)
-    Canvas(Modifier.fillMaxSize().pointerInput(enabled){
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var active by remember { mutableIntStateOf(-1) }
+    val odd=turns%2!=0
+    val iw=if(odd) image.height else image.width
+    val ih=if(odd) image.width else image.height
+    fun extent(w:Float,h:Float,z:Float):Offset {
+        val scale=minOf(w/iw,h/ih)*z
+        return Offset(iw*scale,ih*scale)
+    }
+    fun project(p:Pt,center:Offset,span:Offset):Offset {
+        val u=Geometry.rotate(p,90*turns)
+        return center+Offset((u.x.toFloat()-.5f)*span.x,(u.y.toFloat()-.5f)*span.y)
+    }
+    Canvas(Modifier.fillMaxSize().clipToBounds().testTag("crop-canvas").pointerInput(enabled){
         if(!enabled)return@pointerInput
-        var index=0
-        detectDragGestures(onDragEnd={active=-1;finish()},onDragCancel={active=-1;finish()},onDragStart={start->
-            startEdit(current)
-            index=current.indices.minBy { i ->
-                val p=current[i]
-                (Offset((p.x*size.width).toFloat(),(p.y*size.height).toFloat())-start).getDistance()
-            }
-            active=index
-        }){change,delta->
-            change.consume()
-            val p=current[index]
-            val next=current.copyOf()
-            next[index]=Pt((p.x+delta.x/size.width).coerceIn(0.0,1.0),
-                (p.y+delta.y/size.height).coerceIn(0.0,1.0))
-            if(Geometry.area(next)>.005)send(next)
+        val w=size.width.toFloat()
+        val h=size.height.toFloat()
+        val mid=Offset(w/2,h/2)
+        awaitEachGesture {
+            val down=awaitFirstDown()
+            var next=current
+            fun distance(i:Int)=(project(next[i],mid+pan,extent(w,h,zoom))-down.position).getDistance()
+            active=next.indices.minBy { distance(it) }.takeIf { distance(it)<=26.dp.toPx() } ?: -1
+            var edited=false
+            do {
+                val event=awaitPointerEvent()
+                if(event.changes.size>1) active=-1
+                val delta=event.calculatePan()
+                if(active>=0 && delta!=Offset.Zero){
+                    val span=extent(w,h,zoom)
+                    val u=Geometry.rotate(next[active],90*turns)
+                    val moved=Pt((u.x+delta.x/span.x).coerceIn(0.0,1.0),
+                        (u.y+delta.y/span.y).coerceIn(0.0,1.0))
+                    val candidate=next.copyOf()
+                    candidate[active]=Geometry.rotate(moved,(4-turns)%4*90)
+                    if(Geometry.validCrop(candidate)){
+                        if(!edited)start()
+                        edited=true
+                        next=candidate
+                        send(next)
+                    }
+                } else if(active<0 && event.changes.any { it.pressed && it.previousPressed }){
+                    val z=(zoom*event.calculateZoom()).coerceIn(1f,6f)
+                    val focus=event.calculateCentroid(useCurrent=false)-mid
+                    val offset=focus+(pan-focus)*(z/zoom)+delta
+                    val span=extent(w,h,z)
+                    val x=maxOf(0f,(span.x-w)/2)
+                    val y=maxOf(0f,(span.y-h)/2)
+                    pan=Offset(offset.x.coerceIn(-x,x),offset.y.coerceIn(-y,y))
+                    zoom=z
+                }
+                event.changes.forEach { it.consume() }
+            } while(event.changes.any { it.pressed })
+            active=-1
+            if(edited)finish()
         }
     }){
-        fun pos(i:Int)=Offset((points[i].x*size.width).toFloat(),(points[i].y*size.height).toFloat())
+        val span=extent(size.width,size.height,zoom)
+        val origin=center+pan
+        val raw=if(odd) Offset(span.y,span.x) else span
+        fun androidx.compose.ui.graphics.drawscope.DrawScope.photo(at:Offset,scale:Float){
+            val corner=at-raw*(scale/2)
+            rotate(turns*90f,at){
+                drawImage(bitmap,dstOffset=IntOffset(corner.x.toInt(),corner.y.toInt()),
+                    dstSize=IntSize((raw.x*scale).toInt().coerceAtLeast(1),(raw.y*scale).toInt().coerceAtLeast(1)),
+                    filterQuality=FilterQuality.Medium)
+            }
+        }
+        photo(origin,1f)
+        fun pos(i:Int)=project(points[i],origin,span)
+        val shade=Path().apply {
+            fillType=PathFillType.EvenOdd
+            addRect(androidx.compose.ui.geometry.Rect(Offset.Zero,size))
+            moveTo(pos(0).x,pos(0).y)
+            for(i in 1..3)lineTo(pos(i).x,pos(i).y)
+            close()
+        }
+        drawPath(shade,Color.Black.copy(alpha=.45f))
+        val mint=Color(0xFF5AF2BF)
+        for(i in points.indices)drawLine(mint,pos(i),pos((i+1)%4),2.dp.toPx())
         for(i in points.indices){
-            drawLine(Color(0xFF5AF2BF),pos(i),pos((i+1)%4),1.5.dp.toPx())
-            drawCircle(Color(0xFF113A42),10.dp.toPx(),pos(i))
-            drawCircle(Color(0xFF5AF2BF),6.dp.toPx(),pos(i))
+            drawCircle(Color(0xFF113A42),11.dp.toPx(),pos(i))
+            drawCircle(if(active==i)Color.White else mint,7.dp.toPx(),pos(i))
         }
         if(active in points.indices){
-            val point=pos(active)
             val side=minOf(104.dp.toPx(),size.minDimension*.48f)
-            val left=if(point.x<size.width/2) size.width-side else 0f
-            val center=Offset(left+side/2,side/2)
-            val zoom=2.75f
-            val origin=center-point*zoom
+            val left=if(pos(active).x<center.x)size.width-side else 0f
+            val target=Offset(left+side/2,side/2)
             clipRect(left,0f,left+side,side){
                 drawRect(Color.Black)
-                drawImage(bitmap,dstOffset=IntOffset(origin.x.toInt(),origin.y.toInt()),
-                    dstSize=IntSize((size.width*zoom).toInt().coerceAtLeast(1),(size.height*zoom).toInt().coerceAtLeast(1)))
-                val cross=Offset(10.dp.toPx(),0f)
-                val vertical=Offset(0f,cross.x)
-                drawLine(Color.Red,center-cross,center+cross,2.dp.toPx())
-                drawLine(Color.Red,center-vertical,center+vertical,2.dp.toPx())
+                photo(target+(origin-pos(active))*2.75f,2.75f)
+                drawCircle(Color.White,5.dp.toPx(),target,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
-            drawRect(Color.White,Offset(left,0f),androidx.compose.ui.geometry.Size(side,side),
-                style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
         }
     }
 }

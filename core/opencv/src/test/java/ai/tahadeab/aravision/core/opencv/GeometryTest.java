@@ -5,6 +5,25 @@ import static ai.tahadeab.aravision.core.opencv.Geometry.*;
 
 public class GeometryTest {
     Pt a=new Pt(0,0), b=new Pt(1,0), c=new Pt(1,1), d=new Pt(0,1);
+    @Test public void rejectBadCrops(){
+        assertFalse(validCrop(new Pt[]{a,c,b,d}));
+        assertFalse(validCrop(new Pt[]{a,d,c,b}));
+        assertFalse(validCrop(new Pt[]{a,b,new Pt(.2,.2),d}));
+        for(Pt p:new Pt[]{a,new Pt(.001,0),new Pt(Double.NaN,0),new Pt(1.01,0)})
+            assertFalse(validCrop(new Pt[]{a,p,c,d}));
+        assertFalse(validCrop(new Pt[]{a,new Pt(.05,0),new Pt(.05,.05),new Pt(0,.05)}));
+    }
+    @Test public void perspectiveUsesSourcePixels(){
+        Pt[] q={a,b,new Pt(.9,.8),new Pt(.1,.8)};
+        assertArrayEquals(new int[]{1001,413},outputSize(q,1001,501));
+        assertArrayEquals(new int[]{2560,1920},outputSize(new Pt[]{a,b,c,d},8000,6000));
+        assertArrayEquals(new int[]{481,641},outputSize(new Pt[]{a,b,c,d},481,641));
+    }
+    @Test public void inverseDragAfterRotation(){
+        Pt p=new Pt(.13,.72);
+        for(int t=0;t<4;t++)
+            assertEquals(0,p.distance(rotate(rotate(p,t*90),(4-t)%4*90)),1e-12);
+    }
     @Test public void permutations(){
         Pt[] all={a,b,c,d};
         for(Pt i:all) for(Pt j:all) for(Pt k:all) for(Pt l:all)

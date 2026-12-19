@@ -42,19 +42,18 @@ object Vision {
     }
 
     suspend fun render(source:Bitmap,q:Array<Pt>,preset:Preset,turns:Int,side:Pair<Int,Boolean>?=null) = stage {
-        require(Geometry.area(q)>.001)
+        require(turns in 0..3)
+        val (w,h)=Geometry.outputSize(q,source.width,source.height)
+        require(w>=4 && h>=4)
         val p=q.map { Pt(it.x*(source.width-1),it.y*(source.height-1)) }
-        fun edge(a:Int,b:Int)=p[a].distance(p[b])
-        val w=max(edge(0,1),edge(2,3)).roundToInt()+1
-        val h=max(edge(0,3),edge(1,2)).roundToInt()+1
-        require(w>=4 && h>=4 && w.toLong()*h<=32000000L)
         val from=keep(MatOfPoint2f(*p.map { Point(it.x,it.y) }.toTypedArray()))
         val to=keep(MatOfPoint2f(Point(),Point(w-1.0,0.0),Point(w-1.0,h-1.0),Point(0.0,h-1.0)))
         val transform=keep(Imgproc.getPerspectiveTransform(from,to))
         val raw=mat()
         Utils.bitmapToMat(source,raw)
         val warped=mat()
-        Imgproc.warpPerspective(raw,warped,transform,Size(w.toDouble(),h.toDouble()))
+        Imgproc.warpPerspective(raw,warped,transform,Size(w.toDouble(),h.toDouble()),
+            Imgproc.INTER_CUBIC,Core.BORDER_REPLICATE)
         raw.release()
         val page=if(side==null) warped else {
             val range=Geometry.split(w,side.second)[side.first]
