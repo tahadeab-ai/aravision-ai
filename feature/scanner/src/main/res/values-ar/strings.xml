@@ -48,4 +48,10 @@
     <string name="remove_last">حذف آخر صورة</string>
     <string name="proceed">متابعة</string>
     <string name="pages">عدد الصفحات %1$d</string>
+    <string name="detected_page">تم اكتشاف مستند</string>
+    <string name="hold_still">ثبّت الكاميرا</string>
+    <string name="ready_page">جاهز للالتقاط</string>
+    <string name="remove_page">أبعد الصفحة لمسح الصفحة التالية</string>
+    <string name="manual_page">اضغط زر الالتقاط أو غيّر موضع الصفحة</string>
+    <string name="search_page">جارٍ البحث عن مستند</string>
 </resources>

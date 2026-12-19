@@ -113,10 +113,20 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     var allowed by remember { mutableStateOf(granted()) }
     var resumed by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
+    val gate=s.gate
+    var auto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultAuto) }
+    var phase by remember { mutableStateOf(gate.phase) }
+    var requestId by remember { mutableStateOf<Long?>(null) }
+    fun cancel(){
+        gate.cancel()
+        requestId=null
+        s.taking=false
+        phase=gate.phase
+    }
     LifecycleResumeEffect(Unit){
         allowed=granted()
         resumed=true
-        onPauseOrDispose { resumed=false }
+        onPauseOrDispose { resumed=false;cancel() }
     }
     val request=rememberLauncherForActivityResult(RequestPermission()){allowed=it && granted();unavailable=false}
     var started by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -133,23 +143,59 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     var torch by remember { mutableStateOf(false) }
 
     val taking=s.taking
-    DisposableEffect(camera) {
-        onDispose { s.taking=false }
-    }
-    val capture:()->Unit=shoot@{
-        val c=camera
-        if(c!=null && streaming && !s.taking && !s.busy && !s.confirm){
-            s.taking=true
-            val f=try { s.target() } catch(_:Exception){ s.taking=false;s.failed=true;return@shoot }
-            try {
-                c.flashMode=if(flash && flashOn && !torch) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-                c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
+    fun shoot(manual:Boolean){
+        val c=camera ?: return
+        if(!streaming || !resumed || unavailable || s.taking || s.busy || s.confirm || s.review!=null)return
+        if(!granted()){allowed=false;cancel();return}
+        val id=gate.start(manual) ?: return
+        requestId=id
+        s.taking=true
+        phase=gate.phase
+        fun failShot(){
+            if(requestId!=id)return
+            gate.finish(id,android.os.SystemClock.elapsedRealtime(),false)
+            requestId=null
+            s.taking=false
+            phase=gate.phase
+            auto=false
+            s.failed=true
+        }
+        val f=try { s.target() } catch(_:Exception){ failShot();return }
+        try {
+            c.flashMode=if(flash && flashOn && !torch) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+            c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
                 ContextCompat.getMainExecutor(ctx),object:ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(result:ImageCapture.OutputFileResults){ if(camera===c && resumed){s.taking=false;s.capture(f)} else f.delete() }
-                    override fun onError(exception:ImageCaptureException){ if(camera===c){s.taking=false;unavailable=true};f.delete() }
-                }) } catch(_:Exception) { s.taking=false;unavailable=true;f.delete() }
+                    override fun onImageSaved(result:ImageCapture.OutputFileResults){
+                        if(requestId!=id || camera!==c || !resumed || !granted() || s.busy || !gate.saved(id)){
+                            failShot()
+                            f.delete()
+                            return
+                        }
+                        requestId=null
+                        s.taking=false
+                        phase=gate.phase
+                        s.capture(f,id)
+                    }
+                    override fun onError(exception:ImageCaptureException){ failShot();f.delete() }
+                })
+        } catch(_:Exception){ failShot();f.delete() }
+    }
+    LaunchedEffect(requestId){
+        val id=requestId ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(12_000)
+        if(requestId==id){
+            unavailable=true
+            auto=false
+            cancel()
         }
     }
+    LaunchedEffect(s.busy,s.confirm,s.failed,s.mode){
+        if(!s.taking){
+            if(s.failed)auto=false
+            cancel()
+        }
+    }
+    val capture:()->Unit={shoot(true)}
     val available=!s.busy && !taking && !s.confirm
     val ready=allowed && resumed && !unavailable && streaming && camera!=null
     val pick:()->Unit={
@@ -164,7 +210,17 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         // Keep the preview bounds stable when pages, feedback or controls change.
         if(resumed && allowed && !unavailable)
             Live(Modifier.fillMaxSize(),torch,
-                { c,has,live -> camera=c; flash=has; streaming=live
+                { reading,time ->
+                    if(auto && streaming && !s.busy && !s.taking && !s.confirm && !s.failed && !unavailable && resumed){
+                        val fire=gate.frame(reading,time)
+                        phase=gate.phase
+                        if(fire)shoot(false)
+                    }
+                },
+                { c,has,live ->
+                    if(c!==camera || c==null)cancel()
+                    else if(!live && !s.taking)cancel()
+                    camera=c; flash=has; streaming=live
                     if(!has){torch=false;flashOn=false}
                 },{allowed=granted();unavailable=true})
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.mandatorySystemGestures).padding(8.dp)) {
@@ -173,6 +229,11 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                 glass {
                     SliderRow {
                         TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
+                        if(ready) Toggle(R.string.lock_capture,auto,available){
+                            cancel()
+                            s.failed=false
+                            auto=!auto
+                        }
                         if(flash && ready){
                             Toggle(R.string.flash,flashOn,available){flashOn=!flashOn;torch=false}
                             Toggle(R.string.torch,torch,available){torch=!torch;flashOn=false}
@@ -194,6 +255,19 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                                     ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                         android.net.Uri.parse("package:"+ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                                 }){Text(stringResource(R.string.permissions))}
+                            }
+                        }
+                    } else if(ready && auto && !taking && !s.busy){
+                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp)){
+                            glass {
+                                Text(stringResource(when(phase){
+                                    Phase.DETECTED -> R.string.detected_page
+                                    Phase.STABILIZING -> R.string.hold_still
+                                    Phase.READY -> R.string.ready_page
+                                    Phase.COOLDOWN -> R.string.remove_page
+                                    Phase.RECOVERY -> R.string.manual_page
+                                    else -> R.string.search_page
+                                }),Modifier.padding(10.dp).semantics { liveRegion=LiveRegionMode.Polite })
                             }
                         }
                     } else if(!ready || taking || s.replacing) glass {

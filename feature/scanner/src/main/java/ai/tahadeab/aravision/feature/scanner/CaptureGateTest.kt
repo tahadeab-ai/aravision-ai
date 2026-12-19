@@ -1,0 +1,123 @@
+package ai.tahadeab.aravision.feature.scanner
+
+import ai.tahadeab.aravision.core.opencv.Geometry.Pt
+import org.junit.Assert.*
+import org.junit.Test
+
+class CaptureGateTest {
+    private fun page(x:Double=.1)=arrayOf(Pt(x,.1),Pt(.9,.1),Pt(.9,.9),Pt(x,.9))
+    private val good=Reading(page(),.9,160,12.0,IntArray(256){160})
+    private val gate=CaptureGate()
+
+    private fun ready(start:Long=0){
+        for(i in 0..6){
+            assertFalse(gate.frame(good,start+i*100L))
+            assertEquals(when(i){
+                0 -> Phase.DETECTED
+                6 -> Phase.READY
+                else -> Phase.STABILIZING
+            },gate.phase)
+        }
+        assertTrue(gate.frame(good,start+700))
+    }
+
+    @Test fun oneOwnerThroughProcessingAndRemoval(){
+        ready()
+        val id=requireNotNull(gate.start(false))
+        assertEquals(Phase.CAPTURING,gate.phase)
+        assertNull(gate.start(true))
+        assertFalse(gate.frame(good,800))
+        assertTrue(gate.saved(id))
+        assertFalse(gate.saved(id))
+        gate.cancel()
+        assertEquals(Phase.PROCESSING,gate.phase)
+        assertNull(gate.start(true))
+        gate.finish(id,900,true)
+        gate.cancel()
+        for(i in 10..40)assertFalse(gate.frame(good,i*100L))
+        assertEquals(Phase.COOLDOWN,gate.phase)
+        for(i in 41..47)assertFalse(gate.frame(null,i*100L))
+        assertFalse(gate.frame(good,4800))
+        assertEquals(Phase.COOLDOWN,gate.phase)
+        for(i in 49..57)assertFalse(gate.frame(null,i*100L))
+        assertEquals(Phase.SEARCHING,gate.phase)
+        ready(5800)
+    }
+
+    @Test fun removalCannotShortenCooldown(){
+        val id=requireNotNull(gate.start(true))
+        assertTrue(gate.saved(id))
+        gate.finish(id,0,true)
+        for(i in 0..14)assertFalse(gate.frame(null,i*100L))
+        assertEquals(Phase.COOLDOWN,gate.phase)
+        gate.frame(null,1500)
+        assertEquals(Phase.SEARCHING,gate.phase)
+    }
+
+    @Test fun cancelledCallbacksCannotCompleteNewRequest(){
+        ready()
+        gate.cancel()
+        assertNull(gate.start(false))
+        val old=requireNotNull(gate.start(true))
+        gate.cancel()
+        val current=requireNotNull(gate.start(true))
+        assertFalse(gate.saved(old))
+        gate.finish(old,1000,false)
+        assertTrue(gate.saved(current))
+        gate.finish(current,1100,false)
+        assertEquals(Phase.RECOVERY,gate.phase)
+        assertNotNull(gate.start(true))
+    }
+
+    @Test fun poorQualityNeverFiresAndManualRemainsAvailable(){
+        val crossed=page().apply { val a=this[1];this[1]=this[2];this[2]=a }
+        for(bad in listOf(good.copy(quad=crossed),good.copy(quad=page(.005)),
+            good.copy(quad=page(.85)),good.copy(confidence=.4),good.copy(sharpness=1.0),
+            good.copy(exposure=15),good.copy(exposure=250))){
+            gate.cancel()
+            for(i in 0..50)assertFalse(gate.frame(bad,i*100L))
+            assertEquals(Phase.RECOVERY,gate.phase)
+            assertNull(gate.start(false))
+            assertNotNull(gate.start(true))
+        }
+    }
+
+    @Test fun motionJitterAndSlowDriftTimeOut(){
+        for(kind in 0..2){
+            gate.cancel()
+            for(i in 0..50){
+                val r=when(kind){
+                    0 -> good.copy(quad=page(.1+.05*(i%2)))
+                    1 -> good.copy(patch=IntArray(256){160+30*(i%2)})
+                    else -> good.copy(quad=page(.1+.005*i))
+                }
+                assertFalse(gate.frame(r,i*100L))
+            }
+            assertEquals(Phase.RECOVERY,gate.phase)
+            gate.frame(null,5100)
+            ready(5200)
+        }
+    }
+
+    @Test fun gapDropoutAndDuplicateTimeBreakReadiness(){
+        ready()
+        assertFalse(gate.frame(good,700))
+        assertFalse(gate.frame(good,1200))
+        assertEquals(Phase.DETECTED,gate.phase)
+        gate.frame(null,1300)
+        ready(1400)
+    }
+
+    @Test fun boundaryAndLumaMeasurements(){
+        val pixels=ByteArray(200*200){ i ->
+            if(i%200 in 20..179 && i/200 in 20..179)180.toByte() else 20
+        }
+        val blank=measure(pixels,200,200,page())
+        assertEquals(1.0,blank.confidence,.001)
+        assertEquals(180,blank.exposure)
+        assertEquals(0.0,blank.sharpness,.001)
+        for(i in pixels.indices)if(i%200 in 25..174 && i/200 in 25..174 && i%2==0)pixels[i]=80
+        assertTrue(measure(pixels,200,200,page()).sharpness>5)
+        assertEquals(0.0,measure(ByteArray(40000),200,200,page()).confidence,.001)
+    }
+}

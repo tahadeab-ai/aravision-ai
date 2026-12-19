@@ -48,4 +48,10 @@
     <string name="remove_last">Remove last</string>
     <string name="proceed">Continue</string>
     <string name="pages">Pages · %1$d</string>
+    <string name="detected_page">Document detected</string>
+    <string name="hold_still">Hold still</string>
+    <string name="ready_page">Ready</string>
+    <string name="remove_page">Remove the page for the next scan</string>
+    <string name="manual_page">Tap the shutter or reposition the page</string>
+    <string name="search_page">Looking for a document</string>
 </resources>

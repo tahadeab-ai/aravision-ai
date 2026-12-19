@@ -37,13 +37,14 @@ internal fun sampleLuma(buffer:java.nio.ByteBuffer,left:Int,top:Int,width:Int,he
     return Triple(y,w,h)
 }
 
-private suspend fun analyze(frame:ImageProxy):Array<Pt>? {
+private suspend fun analyze(frame:ImageProxy):Reading? {
     val crop=frame.cropRect
     val plane=frame.planes[0]
     val sample=sampleLuma(plane.buffer,crop.left,crop.top,crop.width(),crop.height(),plane.rowStride,plane.pixelStride)
     val (y,w,h)=sample
     val quad=Vision.detect(y,w,h)?:return null
-    return Geometry.order(quad.map { Geometry.map(it,frame.imageInfo.rotationDegrees,1.0,1.0) }.toTypedArray())
+    val ordered=Geometry.order(quad.map { Geometry.map(it,frame.imageInfo.rotationDegrees,1.0,1.0) }.toTypedArray())
+    return measure(y,w,h,quad).copy(quad=ordered)
 }
 
 internal data class CameraViewport(val aspect:Double,val rotation:Int)
@@ -56,7 +57,8 @@ internal fun overlayOffset(horizontal:Double,vertical:Double,width:Float,height:
 
 @Composable
 internal fun Live(modifier:Modifier,torch:Boolean,
-    ready:(ImageCapture?,Boolean,Boolean)->Unit,fail:()->Unit){
+    observe:(Reading?,Long)->Unit,ready:(ImageCapture?,Boolean,Boolean)->Unit,fail:()->Unit){
+    val latest by rememberUpdatedState(observe)
     val owner=LocalLifecycleOwner.current
     var view by remember { mutableStateOf<PreviewView?>(null) }
     var viewport by remember { mutableStateOf<CameraViewport?>(null) }
@@ -93,6 +95,19 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                 }
             },ContextCompat.getMainExecutor(v.context))
         }
+    }
+    DisposableEffect(v){
+        val manager=v.context.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val listener=object:android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id:Int) {}
+            override fun onDisplayRemoved(id:Int) {}
+            override fun onDisplayChanged(id:Int){
+                val display=v.display ?: return
+                if(id==display.displayId)viewport=cameraViewport(v.width,v.height,display.rotation)
+            }
+        }
+        manager.registerDisplayListener(listener,android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose { manager.unregisterDisplayListener(listener) }
     }
     val geometry=viewport?:return
     DisposableEffect(owner,v,geometry){
@@ -140,8 +155,10 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                             android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
                         main.execute {
                             if(active && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
-                                tracker.update(q,false,start/1_000_000L)
+                                tracker.update(q?.quad,false,start/1_000_000L)
                                 corners=tracker.smooth
+                                if(SystemClock.elapsedRealtimeNanos()-start<350_000_000L)
+                                    latest(q,start/1_000_000L)
                             }
                         }
                     } catch(e:Exception){

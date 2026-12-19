@@ -59,6 +59,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     var count by mutableIntStateOf(0)
     var review by mutableStateOf<Review?>(null)
         private set
+    internal val gate=CaptureGate()
     var taking by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var failed by mutableStateOf(false)
@@ -135,7 +136,14 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         }
         count+=if(book) 2 else 1
     }
-    fun capture(file:File)=task {
+    fun capture(file:File,id:Long)=task {
+        try {
+            processCapture(file)
+        } finally {
+            gate.finish(id,android.os.SystemClock.elapsedRealtime(),sources.any { it.file==file })
+        }
+    }
+    private suspend fun processCapture(file:File){
         try { add(file,replacing) }
         finally { if(sources.none { it.file==file }) file.delete() }
         if(mode!=Mode.BATCH) open()
