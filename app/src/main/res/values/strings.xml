@@ -123,4 +123,12 @@
     <string name="pdf_disabled">PDF tools are unavailable in this version.</string>
     <string name="tools_docs">Document management</string>
     <string name="import_edit">Import and enhance photos</string>
+    <string name="pdf_orientation">Auto|Portrait|Landscape</string>
+    <string name="pdf_scale">Fit|Fill (crop)</string>
+    <string name="pdf_margin">Margin (%1$d pt)</string>
+    <string name="pdf_quality">Quality · longest edge</string>
+    <string name="pdf_reverse">Reverse page order</string>
+    <string name="pdf_error">PDF export failed. Check images, margins and storage, then retry.</string>
+    <string name="pdf_create">Create PDF</string>
+    <string name="pdf_cancel">Cancel</string>
 </resources>

@@ -1,0 +1,67 @@
+package ai.tahadeab.aravision
+
+import ai.tahadeab.aravision.core.pdf.*
+import ai.tahadeab.aravision.feature.scanner.decode
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import java.io.File
+import java.util.concurrent.CancellationException
+
+internal fun checkPdf(cache:File) {
+    val dir=File(cache,"pdf-test-"+java.util.UUID.randomUUID())
+    check(dir.mkdir())
+    try {
+        fun source(name:String,color:Int):File {
+            val image=Bitmap.createBitmap(160,80,Bitmap.Config.ARGB_8888)
+            image.eraseColor(color)
+            return File(dir,name).also { f ->
+                f.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                image.recycle()
+            }
+        }
+        val red=source("red.png",Color.RED)
+        val blue=source("blue.png",Color.BLUE)
+        val pages=listOf(blue,red)
+        val target=File(dir,"result.pdf")
+        fun verify(options:PdfOptions,w:Int,h:Int,vararg colors:Int) {
+            val progress=mutableListOf<Int>()
+            createPdf(target,pages.take(colors.size),options,::decode,progress={progress.add(it)})
+            check(progress==(1..colors.size).toList())
+            PdfRenderer(ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
+                check(pdf.pageCount==colors.size)
+                colors.forEachIndexed { i,color ->
+                    pdf.openPage(i).use { page ->
+                        check(page.width==w && page.height==h)
+                        val bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val pixel=bmp.getPixel(w/2,h/2)
+                        check(if(color==Color.RED) Color.red(pixel)>220 && Color.blue(pixel)<30
+                              else Color.blue(pixel)>220 && Color.red(pixel)<30)
+                        if(options.margin>0) {
+                            check(bmp.getPixel(1,1)==Color.WHITE)
+                            check((bmp.getPixel(w/2,options.margin+5)==Color.WHITE)!=options.fill)
+                        }
+                        bmp.recycle()
+                    }
+                }
+            }
+            check(target.delete())
+        }
+        verify(PdfOptions(Paper.ORIGINAL),160,80,Color.BLUE)
+        verify(PdfOptions(orientation=Orientation.PORTRAIT,margin=18),595,842,Color.BLUE,Color.RED)
+        verify(PdfOptions(Paper.LETTER,Orientation.LANDSCAPE,true,24),792,612,Color.BLUE,Color.RED)
+        var stop=false
+        check(runCatching {
+            createPdf(target,pages,PdfOptions(),::decode,{if(stop) throw CancellationException()},{stop=true})
+        }.exceptionOrNull() is CancellationException)
+        val bad=File(dir,"bad").apply { writeText("invalid") }
+        for(input in listOf(emptyList(),listOf(red,bad))) {
+            check(runCatching { createPdf(target,input,PdfOptions(),::decode) }.isFailure)
+        }
+        check(runCatching { createPdf(target,pages,PdfOptions(margin=300),::decode) }.isFailure)
+        check(dir.listFiles()?.toSet()==setOf(red,blue,bad))
+    } finally { dir.deleteRecursively() }
+}

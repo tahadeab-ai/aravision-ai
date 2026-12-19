@@ -51,6 +51,7 @@ class RuntimeNavigationTest {
         screen(name)
     }
     @Test fun navigateAndCapture(){
+        checkPdf(context.cacheDir)
         waitText("AraVision AI")
         val buttons=listOf("Import photos","Book","Batch").map {ui.onNodeWithText(it).assertHasClickAction()}
         separate(*buttons.toTypedArray())

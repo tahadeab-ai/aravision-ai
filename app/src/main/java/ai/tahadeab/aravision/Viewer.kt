@@ -145,6 +145,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.page,pager.currentPage+1,items.size))
             FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
+            PdfExport(doc.title,items.indices.map { path(it) },!busy)
             TextButton(enabled=!busy,onClick={pending=path(pager.currentPage);picker.launch("AraVision.jpg")}){Text(stringResource(R.string.export_image))}
             TextButton(enabled=!busy,onClick={export(path(pager.currentPage),null)}){Text(stringResource(R.string.share))}
         }

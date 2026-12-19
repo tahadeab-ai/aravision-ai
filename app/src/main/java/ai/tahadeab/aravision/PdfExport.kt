@@ -1,0 +1,124 @@
+package ai.tahadeab.aravision
+
+import ai.tahadeab.aravision.core.pdf.*
+import ai.tahadeab.aravision.feature.scanner.decode
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.*
+import java.io.File
+
+@Composable
+internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(enabled=enabled,onClick={open=true}) { Text("PDF") }
+    if(!open) return
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(title) }
+    var options by remember { mutableStateOf(PdfOptions()) }
+    var reverse by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var count by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf<File?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    val filename = name.trim().replace(Regex("""[\\/\p{Cntrl}]"""),"_").take(80)
+        .replace(Regex("(?i)\\.pdf$"),"")+".pdf"
+    fun runTask(block:suspend CoroutineScope.()->Unit) {
+        failed=false
+        job=scope.launch {
+            try { block() }
+            catch(e:CancellationException){ throw e }
+            catch(_:Exception){ failed=true }
+            catch(_:OutOfMemoryError){ failed=true }
+            finally { job=null }
+        }
+    }
+    val picker=rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
+        val file=ready
+        if(uri!=null && file!=null) runTask {
+            withContext(Dispatchers.IO) {
+                requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { output ->
+                    file.inputStream().use { input -> check(input.copyTo(output)==file.length()) }
+                }
+            }
+            saved=true
+        }
+    }
+    val file=ready
+    AlertDialog(onDismissRequest={if(job==null) open=false},title={Text("PDF")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if(job!=null) {
+                LinearProgressIndicator()
+                Text("$count / ${paths.size}")
+            } else if(file!=null) {
+                Text(filename)
+                if(saved) Text(stringResource(R.string.saved))
+                TextButton(onClick={runTask {
+                    val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".files",file,filename)
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type="application/pdf"
+                        putExtra(Intent.EXTRA_STREAM,uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    },null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }}) { Text(stringResource(R.string.share)) }
+            } else {
+                OutlinedTextField(name,{name=it},singleLine=true,label={Text(stringResource(R.string.rename))})
+                PdfChoice(listOf("A4","Letter",stringResource(R.string.original)),options.paper.ordinal) {
+                    options=options.copy(paper=Paper.values()[it])
+                }
+                PdfChoice(stringResource(R.string.pdf_orientation).split("|"),options.orientation.ordinal) {
+                    options=options.copy(orientation=Orientation.values()[it])
+                }
+                PdfChoice(stringResource(R.string.pdf_scale).split("|"),if(options.fill) 1 else 0) {
+                    options=options.copy(fill=it==1)
+                }
+                Text(stringResource(R.string.pdf_margin,options.margin))
+                Slider(options.margin.toFloat(),{options=options.copy(margin=it.toInt())},valueRange=0f..72f,steps=71)
+                Text(stringResource(R.string.pdf_quality))
+                PdfChoice(Quality.values().map { "${it.edge} px" },options.quality.ordinal) {
+                    options=options.copy(quality=Quality.values()[it])
+                }
+                if(paths.size>1) FilterChip(reverse,{reverse=!reverse},{Text(stringResource(R.string.pdf_reverse))})
+            }
+            if(failed) Text(stringResource(R.string.pdf_error))
+        }
+    },confirmButton={
+        if(job==null) Button(enabled=name.isNotBlank(),onClick={
+            if(file!=null) {
+                try { picker.launch(filename) } catch(_:Exception){ failed=true }
+            } else runTask {
+                count=0
+                val pages=(if(reverse) paths.reversed() else paths).map { File(it) }
+                ready=withContext(Dispatchers.IO) {
+                    val dir=File(ctx.cacheDir,"exports")
+                    check(dir.isDirectory || dir.mkdirs())
+                    dir.listFiles()?.filter { it.name.startsWith("document-") &&
+                        it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                    val target=File(dir,"document-${java.util.UUID.randomUUID()}.pdf")
+                    createPdf(target,pages,options,::decode,{ensureActive()},{count=it})
+                    target
+                }
+            }
+        }) { Text(stringResource(if(file==null) R.string.pdf_create else R.string.save)) }
+    },dismissButton={
+        if(job==null) TextButton(onClick={open=false}) { Text(stringResource(R.string.close)) }
+        else if(file==null) TextButton(onClick={job?.cancel()}) { Text(stringResource(R.string.pdf_cancel)) }
+    })
+}
+
+@Composable
+private fun PdfChoice(labels:List<String>,selected:Int,choose:(Int)->Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        labels.forEachIndexed { i,label -> FilterChip(i==selected,{choose(i)},{Text(label)}) }
+    }
+}

@@ -123,4 +123,12 @@
     <string name="pdf_disabled">أدوات PDF غير متاحة في هذا الإصدار.</string>
     <string name="tools_docs">إدارة المستندات</string>
     <string name="import_edit">استيراد الصور وتحسينها</string>
+    <string name="pdf_orientation">تلقائي|عمودي|أفقي</string>
+    <string name="pdf_scale">احتواء|ملء مع قص</string>
+    <string name="pdf_margin">الهامش (%1$d نقطة)</string>
+    <string name="pdf_quality">الجودة · أطول ضلع</string>
+    <string name="pdf_reverse">عكس ترتيب الصفحات</string>
+    <string name="pdf_error">تعذّر تصدير PDF. تحقق من الصور والهوامش ومساحة التخزين ثم أعد المحاولة.</string>
+    <string name="pdf_create">إنشاء PDF</string>
+    <string name="pdf_cancel">إلغاء</string>
 </resources>
