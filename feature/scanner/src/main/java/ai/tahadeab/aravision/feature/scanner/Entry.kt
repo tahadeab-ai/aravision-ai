@@ -203,8 +203,14 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     val capture:()->Unit={shoot(true)}
     val available=!s.busy && !taking && !s.confirm
     val ready=allowed && resumed && !unavailable && streaming && camera!=null
+    val sidePicker=rememberLauncherForActivityResult(PickVisualMedia()){ uri ->
+        if(uri!=null) s.import(listOf(uri))
+    }
     val pick:()->Unit={
-        try { gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+        try {
+            val request=PickVisualMediaRequest(PickVisualMedia.ImageOnly)
+            if(s.mode.guide!=null) sidePicker.launch(request) else gallery.launch(request)
+        }
         catch(_:android.content.ActivityNotFoundException){s.failed=true}
         catch(_:SecurityException){s.failed=true}
     }
@@ -248,6 +254,15 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                    if(ready) s.mode.guide?.let { ratio ->
+                        Canvas(Modifier.fillMaxSize().padding(16.dp)){
+                            val w=minOf(size.width,size.height*ratio)
+                            val h=w/ratio
+                            drawRect(Color.White,Offset((size.width-w)/2,(size.height-h)/2),
+                                androidx.compose.ui.geometry.Size(w,h),
+                                style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                        }
+                    }
                     if(resumed && (!allowed || unavailable)) glass {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                             horizontalAlignment=Alignment.CenterHorizontally){
@@ -308,7 +323,6 @@ private fun Toggle(label:Int,checked:Boolean,enabled:Boolean,change:()->Unit){
 @Composable
 private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                  pick:()->Unit,capture:()->Unit,modifier:Modifier){
-    val modes=listOf(R.string.auto,R.string.book,R.string.receipt,R.string.batch)
     Box(modifier){
         glass {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState(),reverseScrolling=true).padding(8.dp),
@@ -338,14 +352,17 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                         TextButton(enabled=available,onClick=s::removeLast){Text(stringResource(R.string.remove_last))}
                     }
                 }
+                if(s.mode.guide!=null) Text(stringResource(
+                    if(if(s.replacing) s.position==1L else s.count==0) R.string.card_front else R.string.card_back))
+                if(s.mode==Mode.RECEIPT) Text(stringResource(R.string.long_receipt))
                 SliderRow {
                     Mode.entries.forEach { m ->
-                        FilterChip(s.mode==m,{s.mode=m;s.checkpoint()},{Text(stringResource(modes[m.ordinal]))},
-                            enabled=available && !s.replacing)
+                        FilterChip(s.mode==m,{s.mode=m;s.split=false;s.checkpoint()},{Text(stringResource(m.label))},
+                            enabled=available && !s.replacing && s.count==0)
                     }
                     if(s.mode==Mode.DOCUMENT_BOOK)
                         FilterChip(s.split,{s.split=!s.split;s.checkpoint()},{Text(stringResource(R.string.split))},
-                            enabled=available && !s.replacing)
+                            enabled=available && !s.replacing && s.count==0)
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     TextButton(modifier=Modifier.weight(1f),enabled=available && !s.replacing,onClick=pick,
@@ -464,6 +481,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
     val title=stringResource(R.string.document)+" "+timestamp
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
         Text(stringResource(R.string.page_position,s.position,s.count))
+        if(s.mode.guide!=null) Text(stringResource(if(s.position==1L) R.string.front_side else R.string.back_side)+" · ")
         r.shot.page?.let { Text(stringResource(if(it.right) R.string.book_right else R.string.book_left)+" · ") }
         Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance))
     }

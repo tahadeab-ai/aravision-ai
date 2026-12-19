@@ -65,6 +65,49 @@ class DraftTest {
         }
         return Draft(id,Mode.BATCH,false,shots,1,true)
     }
+    @Test fun specializedDefaultsAndGuides() {
+        assertEquals(Preset.AUTO,Mode.DOCUMENT.preset)
+        assertEquals(Preset.MAGIC_COLOR,Mode.WHITEBOARD.preset)
+        assertEquals(Preset.BW_HIGH_CONTRAST,Mode.RECEIPT.preset)
+        assertEquals(Preset.ORIGINAL,Mode.PHOTO.preset)
+        assertEquals(1.586f,Mode.ID.guide!!,.001f)
+        assertEquals(1.8f,Mode.BUSINESS.guide!!,.001f)
+        assertEquals(Mode.RECEIPT,Mode.restore("RECEIPT_ID"))
+        assertFalse(Mode.RECEIPT.reviewingAfter(3,false))
+        assertTrue(Mode.PHOTO.fullFrame && Mode.RECEIPT.fullFrame)
+        assertFalse(Mode.WHITEBOARD.fullFrame)
+    }
+
+    @Test fun cardSidesRestoreAndKeepIndependentEdits() {
+        val s=Session(app,SavedStateHandle())
+        s.mode=Mode.ID
+        val front=s.target()
+        image(front,0)
+        s.capture(front,1L)
+        settle(s)
+        assertNull(s.review)
+        val restored=Session(app,SavedStateHandle())
+        restored.restore(Dao())
+        settle(restored)
+        assertEquals(Mode.ID,restored.mode)
+        val back=restored.target()
+        image(back,1)
+        restored.capture(back,2L)
+        settle(restored)
+        assertEquals(front,restored.review!!.shot.file)
+        restored.adjust(restored.review!!.copy(turns=1,tune=Tune(contrast=10)))
+        restored.save(Dao(),true,"Card"){}
+        settle(restored)
+        assertEquals(back,restored.review!!.shot.file)
+        assertEquals(Tune(),restored.review!!.tune)
+        assertEquals(0,restored.review!!.turns)
+        val saved=store.read()!!
+        assertEquals(listOf(front,back),saved.shots.map { it.file })
+        assertEquals(1,saved.shots.first().edit!!.turns)
+        assertEquals(2,store.pages(saved).size)
+        restored.discard()
+    }
+
     @Test fun splitOrderAndRotation() {
         for(turns in 0..3) for(rtl in listOf(false,true)) {
             val pages=bookOrder(.37,turns,rtl)

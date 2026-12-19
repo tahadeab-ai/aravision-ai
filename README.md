@@ -4,7 +4,7 @@
 
 ماسح ضوئي يعمل محليًا على Android 8 فأحدث بمعمارية ARM64. اختر الكاميرا أو استورد صورًا، ثم صحّح الزوايا واحفظ الصفحات. يتيح وضع الكتاب تقسيم الصفحتين حسب اتجاه القراءة. تعرض المكتبة الصور الأصلية والمعالجة وتتيح البحث والتسمية والمشاركة. يمكنك إخفاء المصغرات في الإعدادات.
 
-Offline ARM64 scanner for Android 8+. Choose Auto, Document / Book, Receipt / ID or Batch. Drag corners, reset to full frame for ordinary photos, compare by holding the preview, and save after reviewing the last shot. Search, favorite, rename and page through scans. JPEG exports use the system picker or a temporary share grant.
+Offline ARM64 scanner for Android 8+. Choose Document, Book, Receipt, ID card, Business card, Whiteboard, Photo, Auto or Batch. Capture receipt sections in order as separate pages. Review the card front alone or capture the back second. Photos start at full frame in original color. Drag corners, compare by holding the preview, and save after reviewing the last shot. Search, favorite, rename and page through scans. JPEG exports use the system picker or a temporary share grant.
 
 ## Privacy and recovery / الخصوصية والاستعادة
 

@@ -14,7 +14,26 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.*
 
-internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
+// Keep the first four indices stable for existing workspace preferences.
+internal enum class Mode(val label:Int, val preset:Preset=Preset.ORIGINAL,
+                         val guide:Float?=null, val fullFrame:Boolean=false) {
+    AUTO(R.string.auto),
+    DOCUMENT_BOOK(R.string.book),
+    RECEIPT(R.string.receipt,Preset.BW_HIGH_CONTRAST,fullFrame=true),
+    BATCH(R.string.batch),
+    DOCUMENT(R.string.general_document,Preset.AUTO),
+    ID(R.string.identity,guide=85.60f/53.98f,fullFrame=true),
+    BUSINESS(R.string.business,guide=90f/50f,fullFrame=true),
+    WHITEBOARD(R.string.whiteboard,Preset.MAGIC_COLOR),
+    PHOTO(R.string.photo,fullFrame=true);
+
+    fun reviewingAfter(total:Int,replace:Boolean)=replace ||
+        (this!=BATCH && this!=RECEIPT && (guide==null || total>=2))
+
+    companion object {
+        fun restore(name:String)=if(name=="RECEIPT_ID") RECEIPT else valueOf(name)
+    }
+}
 internal data class Shot(val file:File,val split:Boolean,val preset:Preset,val hash:String,var edit:Edit?=null,val page:BookPage?=null)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
     val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true, val detected:Array<Pt> = corners,val tune:Tune=Tune())
@@ -52,10 +71,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     private val sources=mutableStateListOf<Shot>()
     val pending get()=sources.drop(cursor)
     var replacing by mutableStateOf(false)
-    val canRetake get()=(finalShot || sources.getOrNull(cursor)?.page!=null) && mode!=Mode.BATCH
+    val canRetake get()=(mode.guide!=null || mode==Mode.RECEIPT || finalShot || sources.getOrNull(cursor)?.page!=null) && mode!=Mode.BATCH
     private var cursor=0
-    var mode by mutableStateOf(Mode.AUTO)
-    var split by mutableStateOf(false)
+    var mode by mutableStateOf(state.get<String>("mode")?.let { Mode.restore(it) } ?: Mode.AUTO)
+    var split by mutableStateOf(state.get<Boolean>("split") ?: false)
     var count by mutableIntStateOf(0)
     var review by mutableStateOf<Review?>(null)
         private set
@@ -121,11 +140,11 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         val book=mode==Mode.DOCUMENT_BOOK && split && (old==null || old.split)
         val shot=withContext(Dispatchers.IO) {
             java.io.RandomAccessFile(file,"rw").use { it.fd.sync() }
-            Shot(file,book,if(mode==Mode.RECEIPT_ID) Preset.BW_HIGH_CONTRAST else Preset.ORIGINAL,store.digest(file))
+            Shot(file,book,mode.preset,store.digest(file))
         }
         val updated=sources.toMutableList()
         if(replace) updated[cursor]=shot else updated.add(shot)
-        val next=snapshot().copy(shots=updated,reviewing=mode!=Mode.BATCH)
+        val next=snapshot().copy(shots=updated,reviewing=mode.reviewingAfter(updated.size,replace))
         withContext(NonCancellable) {
             withContext(Dispatchers.IO){store.write(next)}
             if(old!=null) {
@@ -145,11 +164,13 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         }
     }
     private suspend fun processCapture(file:File){
-        try { add(file,replacing) }
+        val replace=replacing
+        try { add(file,replace) }
         finally { if(sources.none { it.file==file }) file.delete() }
-        if(mode!=Mode.BATCH) open()
+        if(mode.reviewingAfter(count,replace)) open()
     }
     fun import(uris:List<Uri>)=task {
+        require(mode.guide==null || count+uris.size<=2)
         for(uri in uris){
             var file=target()
             var accepted=false
@@ -190,7 +211,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             catch(_:OutOfMemoryError){ failed=true }
             finally { if(!accepted && sources.none { it.file==file }) file.delete() }
         }
-        if(mode!=Mode.BATCH && sources.isNotEmpty()) open()
+        if(sources.isNotEmpty() && mode.reviewingAfter(count,false)) open()
     }
     fun removeLast(){
         if(busy || taking || replacing || sources.isEmpty()) return
@@ -252,7 +273,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             shot.edit?.let {
                 Review(shot,bmp,it.corners.takeIf { q -> Geometry.validCrop(q) } ?: initial,
                     it.preset,it.turns,it.editing,initial,it.tune)
-            } ?: Review(shot,bmp,initial)
+            } ?: Review(shot,bmp,if(mode.fullFrame) Vision.full else initial,detected=initial)
         }
         adjust(review)
     }

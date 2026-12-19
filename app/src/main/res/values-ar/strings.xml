@@ -90,7 +90,7 @@
     <string name="default_mode">وضع الالتقاط الافتراضي</string>
     <string name="quality">جودة JPEG</string>
     <string name="storage_usage">التخزين</string>
-    <string name="receipt">إيصال أو هوية</string>
+    <string name="receipt">إيصال</string>
     <string name="cache_usage">ذاكرة التخزين المؤقت</string>
     <string name="update_space">حرّر مساحة تخزين ثم أعد التنزيل.</string>
     <string name="update_signer">شهادة التوقيع لا تطابق التطبيق المثبّت.</string>

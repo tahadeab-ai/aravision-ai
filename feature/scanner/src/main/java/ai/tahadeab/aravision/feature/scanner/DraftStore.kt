@@ -106,7 +106,7 @@ internal class DraftStore(root:File, scans:File,
         }
         val cursor=obj.getInt("cursor")
         require(cursor in shots.indices && shots.take(cursor).all { it.edit!=null })
-        return Draft(id,Mode.valueOf(obj.getString("mode")),obj.getBoolean("split"),shots,cursor,obj.getBoolean("review"))
+        return Draft(id,Mode.restore(obj.getString("mode")),obj.getBoolean("split"),shots,cursor,obj.getBoolean("review"))
     }
     fun validate(shot:Shot) {
         require(shot.file.canonicalFile==shot.file && shot.file.isFile && digest(shot.file)==shot.hash)

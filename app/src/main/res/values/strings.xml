@@ -90,7 +90,7 @@
     <string name="default_mode">Default capture</string>
     <string name="quality">JPEG quality</string>
     <string name="storage_usage">Storage</string>
-    <string name="receipt">Receipt or ID</string>
+    <string name="receipt">Receipt</string>
     <string name="cache_usage">Cache</string>
     <string name="update_space">Free up storage and retry the download.</string>
     <string name="update_signer">The signing certificate does not match the installed app.</string>
