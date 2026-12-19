@@ -33,13 +33,13 @@ internal suspend fun inspectPages(groups: Map<String, List<PageEntity>>) = group
 
 internal fun libraryResults(
     docs: List<DocumentEntity>, info: Map<String, LibraryInfo>, query: String,
-    format: String?, order: LibraryOrder
+    format: String?, order: LibraryOrder, tags: Map<String,List<String>> = emptyMap()
 ): List<DocumentEntity> {
     val term = query.trim()
     val matches = docs.filter { doc ->
         val types = info[doc.id]?.formats.orEmpty()
         (format == null || format in types) &&
-            (doc.title.contains(term, true) || types.any { it.contains(term, true) })
+            (doc.title.contains(term, true) || tags[doc.id].orEmpty().any { it.contains(term,true) } || types.any { it.contains(term, true) })
     }
     return when (order) {
         LibraryOrder.DATE -> matches.sortedByDescending { it.updatedAt }

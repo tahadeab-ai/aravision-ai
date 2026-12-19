@@ -42,7 +42,15 @@ import java.text.DateFormat
 private val Gutter = Ara.margin
 
 @Composable
-fun Workspace(dao:LibraryDao){
+fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
+    val contextForRecovery = LocalContext.current
+    LaunchedEffect(dao) {
+        withContext(Dispatchers.IO) {
+            try { recoverCopies(File(contextForRecovery.filesDir,"scans"),dao) }
+            catch(e:CancellationException){ throw e }
+            catch(_:Exception){ /* Keep journal for the next open. */ }
+        }
+    }
     val base=LocalContext.current
     val prefs=remember { base.getSharedPreferences("workspace",Context.MODE_PRIVATE) }
     val settings=remember(prefs) { WorkspaceSettings(prefs) }
@@ -95,6 +103,10 @@ fun Workspace(dao:LibraryDao){
             .collectAsStateWithLifecycle(initialValue=null as List<DocumentEntity>?)
     }
     val docs=rows.orEmpty()
+    val catalog by key(organization,retry) {
+        remember { catalogFlow(organization).catch { dbError=true } }
+            .collectAsStateWithLifecycle(Catalog())
+    }
     val homeScroll=rememberLazyGridState()
     var search by rememberSaveable { mutableStateOf("") }
     val selected=docs.find { it.id==opened }
@@ -134,9 +146,9 @@ fun Workspace(dao:LibraryDao){
                         }
                         tab==3->SettingsScreen(settings) { BackupControls(dao,prefs) }
                         tab==4->ToolsScreen(scan) { tab=2 }
-                        tab==0->Dashboard(dao,docs,rows==null,dbError,{retry++},hide,prefs,
+                        tab==0->Dashboard(catalog,dao,docs,rows==null,dbError,{retry++},hide,prefs,
                             homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
-                        else->Shelf(dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
+                        else->Shelf(organization,catalog,dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
                     }
                     }
                 }
@@ -145,7 +157,7 @@ fun Workspace(dao:LibraryDao){
     }
 }
 
-@Composable private fun Shelf(dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
+@Composable private fun Shelf(organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
     prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
@@ -178,16 +190,32 @@ fun Workspace(dao:LibraryDao){
     val locations=remember(docs,trash,archived) {
         docs.groupBy { when(it.id) { in trash->2; in archived->1; else->0 } }
     }
-    val current=locations[folder].orEmpty()
+    var branch by rememberSaveable { mutableStateOf("") }
+    val prefix = query.trim().removePrefix("^").trim()
+    val indexed by key(organization,query,attempt) {
+        remember {
+            if (organization != null && prefix.isNotEmpty() && query.trim().startsWith("^"))
+                organization.prefixes(globPrefix(prefix),globPrefix(prefix.lowercase()))
+                    .catch { pageError=true; emit(emptyList()) }
+            else kotlinx.coroutines.flow.flowOf<List<String>?>(null)
+        }.collectAsStateWithLifecycle(null)
+    }
+    val current=remember(locations,folder,branch,catalog,query,indexed) {
+        val hits=indexed?.toSet()
+        locations[folder].orEmpty().filter {
+            (folder!=0 || branch.isEmpty() || catalog.location[it.id]==branch) &&
+                (hits==null || it.id in hits)
+        }
+    }
     val types=remember(current,info){ current.flatMap { info[it.id]?.formats.orEmpty() }.toSortedSet() }
-    val shown=remember(current,info,query,format,order,stars,onlyStars) {
+    val shown=remember(current,info,query,format,order,stars,onlyStars,catalog,indexed) {
         libraryResults(if(onlyStars) current.filter { it.id in stars } else current,
-            info,query,format,order)
+            info,if(indexed!=null) "" else query,format,order,catalog.tags)
     }
     fun finishSelection(){ selection=emptySet(); selecting=false }
     fun move(destination:Int){
         trash=if(destination==2)trash+selection else trash-selection
-        if(destination!=2) archived=if(destination==1) archived+selection else archived-selection
+        if(destination!=2 && folder!=2) archived=if(destination==1) archived+selection else archived-selection
         prefs.edit().putStringSet("trash",trash).putStringSet("archived",archived).apply()
         finishSelection()
     }
@@ -195,8 +223,10 @@ fun Workspace(dao:LibraryDao){
     val columns=if(grid && LocalDensity.current.fontScale<1.5f) GridCells.Adaptive(148.dp) else GridCells.Fixed(1)
     val locale=LocalConfiguration.current.locales[0]
     val dateFormat=remember(locale){ DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
-    BackHandler(selecting || folder!=0) {
-        if(selecting) finishSelection() else { folder=0; format=null }
+    BackHandler(selecting || folder!=0 || branch.isNotEmpty()) {
+        if(selecting) finishSelection()
+        else if(folder!=0) { folder=0; format=null }
+        else { branch=catalog.byId[branch]?.parent.orEmpty(); format=null }
     }
     if(confirm) AlertDialog(onDismissRequest={confirm=false},
         title={Text(stringResource(R.string.confirm_trash,selection.size))},
@@ -217,6 +247,7 @@ fun Workspace(dao:LibraryDao){
                     onSearch={filters.requestFocus()}) {
                     query=it; finishSelection()
                 }
+                if(query.isNotEmpty() && organization!=null) Text(stringResource(R.string.org_search),style=MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
                     AraFilterChip(stringResource(R.string.select_docs),selecting,modifier=Modifier.focusRequester(filters)){ selecting=!selecting;selection=emptySet() }
@@ -243,9 +274,13 @@ fun Workspace(dao:LibraryDao){
                         AraFilterChip(stringResource(label),order==mode){order=mode}
                     }
                 }
+                if(folder==0 && organization!=null) {
+                    FolderControls(organization,catalog,branch,selection,copying,
+                        { branch=it; format=null; query=""; finishSelection() }, { finishSelection() })
+                }
                 if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
                     Text(selection.size.toString())
-                    if(folder!=0) TextButton(enabled=!copying,onClick={move(0)}){Text(stringResource(R.string.restore_docs))}
+                    if(folder!=0) TextButton(enabled=!copying,onClick={move(0);branch=""}){Text(stringResource(R.string.restore_docs))}
                     if(folder==0) TextButton(enabled=!copying,onClick={move(1)}){Text(stringResource(R.string.move_docs))}
                     if(folder!=2) TextButton(enabled=!copying,onClick={confirm=true}){Text(stringResource(R.string.trash_docs))}
                     TextButton(enabled=!copying,onClick={
@@ -275,6 +310,7 @@ fun Workspace(dao:LibraryDao){
         } else items(shown,key={it.id}) { doc ->
             val details=info[doc.id]
             val metadata=listOfNotNull(
+                catalog.summary(doc.id),
                 details?.formats?.joinToString("/")?.takeIf { it.isNotEmpty() },
                 details?.bytes?.let { android.text.format.Formatter.formatShortFileSize(ctx,it) },
                 dateFormat.format(Date(doc.updatedAt))
@@ -339,28 +375,4 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences){
     OutlinedButton(enabled=!busy,onClick={restore.launch(arrayOf("*/*"))}){ Text(stringResource(R.string.backup_import)) }
     if(busy) LinearProgressIndicator()
     if(result!=0) Text(stringResource(result))
-}
-
-
-private suspend fun copyDocuments(context:Context,dao:LibraryDao,docs:List<DocumentEntity>,groups:Map<String,List<PageEntity>>){
-    val root=File(context.filesDir,"scans").apply { mkdirs() }
-    val dir=java.nio.file.Files.createTempDirectory(root.toPath(),"copies").toFile()
-    var committed=false
-    try {
-        val pages=mutableListOf<PageEntity>()
-        val copies=docs.map { doc->
-            val uid=UUID.randomUUID().toString()
-            val source=groups.getValue(doc.id)
-            require(source.isNotEmpty())
-            source.forEach { p->
-                val id=UUID.randomUUID().toString()
-                fun copy(path:String,suffix:String)=File(path).copyTo(File(dir,id+suffix)).path
-                pages.add(p.copy(id=id,documentId=uid,originalPath=copy(p.originalPath,"_orig"),
-                    processedPath=p.processedPath?.let { copy(it,".jpg") },embeddingStatus="PENDING"))
-            }
-            doc.copy(id=uid,updatedAt=System.currentTimeMillis())
-        }
-        dao.restore(copies,pages)
-        committed=true
-    } finally { if(!committed) dir.deleteRecursively() }
 }

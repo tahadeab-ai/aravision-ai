@@ -5,7 +5,7 @@ import androidx.room.*
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "documents")
+@Entity(tableName = "documents", indices = [Index("updatedAt"), Index("title")])
 data class DocumentEntity(@PrimaryKey val id: String, val title: String, val updatedAt: Long)
 
 @Entity(
@@ -65,8 +65,10 @@ interface LibraryDao {
     suspend fun pages(id: String): List<PageEntity>
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class], version = 1, exportSchema = true)
+@Database(entities = [DocumentEntity::class, PageEntity::class, Folder::class, Placement::class, Label::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 2, exportSchema = true)
 abstract class LibraryDb : RoomDatabase() {
+    abstract fun organization(): OrganizationDao
     abstract fun library(): LibraryDao
 
     companion object {

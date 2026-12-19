@@ -67,7 +67,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         text={OutlinedTextField(title,{title=it.take(160)},singleLine=true)},
         confirmButton={TextButton(enabled=title.isNotBlank(),onClick={
             scope.launch {
-                try { dao.rename(doc.id,title.trim()); rename=false }
+                try { dao.rename(doc.id,ai.tahadeab.aravision.core.database.libraryName(title)); rename=false }
                 catch(_:Exception){message=R.string.error_db}
             }
         }){Text(stringResource(R.string.save))}},

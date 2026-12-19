@@ -196,4 +196,13 @@
     <string name="edit_add">Add</string>
     <string name="edit_discard">Close and discard editor changes?</string>
     <string name="edit_cancel">Cancel</string>
+    <string name="org_new">New folder</string>
+    <string name="org_rename">Rename folder</string>
+    <string name="org_move">Move to</string>
+    <string name="org_tags">Replace tags</string>
+    <string name="org_all">All documents</string>
+    <string name="org_root">No folder</string>
+    <string name="org_hint">Separate tags with commas. Leave blank to clear.</string>
+    <string name="org_invalid">Invalid name or duplicate folder</string>
+    <string name="org_search">Search titles and tags. Use ^ for a case-sensitive title prefix.</string>
 </resources>

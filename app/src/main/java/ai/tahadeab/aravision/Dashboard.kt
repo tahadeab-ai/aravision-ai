@@ -26,6 +26,7 @@ import java.util.Date
 
 @Composable
 internal fun Dashboard(
+    catalog: Catalog,
     dao: LibraryDao, documents: List<DocumentEntity>, loading: Boolean, failed: Boolean,
     retry: () -> Unit, privateMode: Boolean, prefs: SharedPreferences,
     scroll: LazyGridState, search: String, onSearch: (String) -> Unit,
@@ -41,11 +42,12 @@ internal fun Dashboard(
     val draft by produceState(false, context) {
         value = withContext(Dispatchers.IO) { File(context.noBackupFilesDir, "drafts/current.json").isFile }
     }
-    val recent = remember(documents, search, prefs) {
+    val recent = remember(documents, search, prefs, catalog) {
         val excluded = prefs.getStringSet("trash", emptySet()).orEmpty() +
             prefs.getStringSet("archived", emptySet()).orEmpty()
         // Room already returns newest first. Never promote older starred items.
-        documents.asSequence().filter { it.id !in excluded && it.title.contains(search.trim(), true) }
+        documents.asSequence().filter { it.id !in excluded && (it.title.contains(search.trim(), true) ||
+            catalog.summary(it.id)?.contains(search.trim(),true)==true) }
             .take(6).toList()
     }
     val scale = LocalDensity.current.fontScale
@@ -126,8 +128,8 @@ internal fun Dashboard(
                     else -> null
                 }
                 val timestamp = date.format(Date(doc.updatedAt))
-                AraDocumentCard(doc.title, if (type == null) timestamp else
-                    stringResource(R.string.home_metadata, type, timestamp), modifier = Modifier.testTag("recent-document"), thumbnail = {
+                AraDocumentCard(doc.title, listOfNotNull(catalog.summary(doc.id), if (type == null) timestamp else
+                    stringResource(R.string.home_metadata, type, timestamp)).joinToString(" · "), modifier = Modifier.testTag("recent-document"), thumbnail = {
                     when {
                         privateMode -> Icon(Icons.Default.Lock, null)
                         path != null -> Picture(path, 160)

@@ -99,6 +99,7 @@ jobs:
           name: reports
           path: |
             app/build/reports/
+            core/database/schemas/
             core/*/build/reports/tests/
             feature/scanner/build/reports/tests/
       - run: bash scripts/sign-test.sh

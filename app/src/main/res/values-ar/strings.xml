@@ -196,4 +196,13 @@
     <string name="edit_add">إضافة</string>
     <string name="edit_discard">إغلاق وتجاهل تعديلات المحرر؟</string>
     <string name="edit_cancel">إلغاء</string>
+    <string name="org_new">مجلد جديد</string>
+    <string name="org_rename">تغيير اسم المجلد</string>
+    <string name="org_move">نقل إلى</string>
+    <string name="org_tags">استبدال الوسوم</string>
+    <string name="org_all">كل المستندات</string>
+    <string name="org_root">بدون مجلد</string>
+    <string name="org_hint">افصل الوسوم بفواصل. اترك الحقل فارغًا للمسح.</string>
+    <string name="org_invalid">اسم غير صالح أو مجلد مكرر</string>
+    <string name="org_search">ابحث بالاسم أو الوسم. استخدم ^ لبداية الاسم مع مراعاة حالة الأحرف.</string>
 </resources>
