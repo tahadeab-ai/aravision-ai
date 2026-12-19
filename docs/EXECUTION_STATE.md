@@ -1,15 +1,17 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T17, CI_VERIFIED. Persistent batch scanning supports numbered thumbnails, direct page review, reorder, delete, replacement, selective filters and atomic output. Unedited batch pages retain the full frame.
-- Latest verified product commit: `5548e9db4eba0a4cdc019f8078d6a6c5bcec61f8`.
+- Current and last completed task: T18, CI_VERIFIED. Offline PDF creation from Viewer uses saved scan, import and batch order or reverse order, processed or original images, A4/Letter/original, auto/portrait/landscape, fit or explicit fill, point margins, resolution presets and a custom filename.
+- Latest verified product commit: `d097623a121cbf193bc409160868a94967556cce`.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50523739194) passed build, crop and runtime. 69 unit tests passed, none skipped. Includes 100-page publication, recovery, deletion, replacement, duplicate rejection, filter propagation and staged cleanup. Emulator navigation covers batch import and removal, not every edit.
-- Blockers: none for T17 CI. Production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
-- Next task ID: T18, NOT_STARTED.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50525881666) passed build, crop and runtime. 69 unit tests passed, none skipped. Emulator verified page count, dimensions, orientation, color order, fit/fill, margins, cancellation, invalid images and cleanup. Imported image reached PDF Save/Share in Viewer (pdf-settings.png, pdf-ready.png). External provider completion not tested.
+- Export uses PdfDocument for single images and streams multi-page JPEG objects. PdfRenderer checks every page before atomic publication in private cache. External Save copies validated bytes through SAF, whose providers cannot guarantee atomic replacement. Failed saves can be retried from the ready dialog.
+- Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
+- Next task ID: T19, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
 
+- At T28 verify long PDF batches under memory and disk pressure, interruption, SAF provider failures, sharing, print scale and EXIF orientation on physical devices.
 - At T28 verify prolonged manual/auto batches, removal lockout, thumbnail order, selective filters, retakes, interruption and low-storage recovery on real cameras.
 
 - At T28 check tall receipt detail and section order, card guides and side retakes, whiteboard glare and perspective, and natural photo colors.
@@ -21,7 +23,7 @@
 - Check TalkBack, large text, real tablet rail, gesture and keyboard insets, Arabic filenames, low-RAM glass fallback and camera fluidity in both themes.
 - At T28 verify Home draft recovery, picker cancellation, scan return and document opening across rotation, navigation modes and theme changes.
 - At T28 measure live analysis latency and check overlay alignment, motion recovery, partial pages, dim scenes and manual fallback on physical cameras.
-- At T28 check camera JPEG alignment, rotation, flash and torch output, hardware without flash, interrupted retakes, split spreads and batch recovery in both orientations and reading directions. PDF tools and merge still lack production destinations.
+- At T28 check camera JPEG alignment, rotation, flash and torch output, hardware without flash, interrupted retakes, split spreads and batch recovery in both orientations and reading directions. PDF merging remains outside T18.
 - At T28 check large libraries, long mixed-direction titles, private previews, selection, trash recovery and page sharing on phones and tablets.
 - At T28 check Settings and Tools with TalkBack and large fonts, verify draft continuity across language and theme changes, and repeat Viewer rotation after import.
 - At T28 check large EXIF photos near the pixel limit on low-memory hardware, slider latency, Arabic layout, and paper shadows under real lighting.
