@@ -1,14 +1,14 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T22, CI_VERIFIED. PDF reader > Edit PDF adds freehand ink, visual highlight, rectangle/oval, handwritten visual signature, Arabic/English text, text/image watermarks, page numbers, move/resize/remove, zoom/pan, undo/redo and Save copy.
-- Latest verified product commit: b97f1e0b776e072d4ae91dc68c853fb904b5b494.
+- Current and last completed task: T23, CI_VERIFIED. Room v2 nested folders, move, tag replacement, indexed prefix search, Home and Library metadata, safe copies and startup recovery.
+- Latest verified product commit: 073106302ed6d0b19769cfd02f2c1fdb0bed4dcb.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50535318273) passed crop, build and runtime. Two emulator tests passed. Coverage includes zoom mapping, bounds, undo/redo, source integrity, original and added ink, rotations 0/90/180/270. runtime-evidence/pdf-editor.png captures the editor UI.
-- T22 limits: in-memory edits only. Transparent raster marks added over original PDF content, no digital/legal validation or secure redaction. Signed/encrypted and pending-redaction inputs rejected. 32 MiB input, 500 pages, 40 MP cumulative overlays, 120 marks, three image imports per session. SAF interruptions can leave incomplete copies.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50537486454) passed crop, build, lint and runtime. API 31: OrganizationTest (1) passed migration, rollback, search, copy and recovery. Navigation (2) passed including folder creation, move and reopen. Evidence: runtime-evidence/library-folder.png.
+- T23 limits: see [storage and search](LIBRARY.md). Prefix search uses ^ and B-trees. Ordinary substring search is linear. Legacy AVB does not export tags or folders. Trash retains files.
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
 - T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Imported files use a temporary private cache copy. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes. Check stylus, mixed Arabic/English shaping, watermarks, zoom alignment and saved copies on hardware.
-- Next task ID: T23, NOT_STARTED.
+- Next task ID: T24, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
 
@@ -26,7 +26,7 @@
 - At T28 verify Home draft recovery, picker cancellation, scan return and document opening across rotation, navigation modes and theme changes.
 - At T28 measure live analysis latency and check overlay alignment, motion recovery, partial pages, dim scenes and manual fallback on physical cameras.
 - At T28 check camera JPEG alignment, rotation, flash and torch output, hardware without flash, interrupted retakes, split spreads and batch recovery in both orientations and reading directions. PDF merging remains outside T18.
-- At T28 check large libraries, long mixed-direction titles, private previews, selection, trash recovery and page sharing on phones and tablets.
+- At T28 check nested folder moves, tags, interruption during copies, low storage, large libraries, long mixed-direction titles, private previews, selection, trash recovery and page sharing on phones and tablets.
 - At T28 check Settings and Tools with TalkBack and large fonts, verify draft continuity across language and theme changes, and repeat Viewer rotation after import.
 - At T28 check large EXIF photos near the pixel limit on low-memory hardware, slider latency, Arabic layout, and paper shadows under real lighting.
 - At T28 verify two-page export and reopen with asymmetric edits, physical retakes, off-center bindings and rotated Arabic and English books on low-memory phones.
