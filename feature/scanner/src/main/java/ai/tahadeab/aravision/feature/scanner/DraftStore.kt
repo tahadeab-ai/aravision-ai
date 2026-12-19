@@ -34,6 +34,7 @@ internal class DraftStore(root:File, scans:File,
     fun target(id:String):File {
         val dir=directory(id)
         check(dir.isDirectory || dir.mkdirs())
+        if(free(dir)<1024L*1024) throw IOException("Insufficient capture storage")
         return child(dir,UUID.randomUUID().toString()+".jpg")
     }
     fun digest(file:File):String {
@@ -105,7 +106,7 @@ internal class DraftStore(root:File, scans:File,
                     item.getBoolean("right")) else null)
         }
         val cursor=obj.getInt("cursor")
-        require(cursor in shots.indices && shots.take(cursor).all { it.edit!=null })
+        require(cursor in shots.indices && (obj.getString("mode")=="BATCH" || shots.take(cursor).all { it.edit!=null }))
         return Draft(id,Mode.restore(obj.getString("mode")),obj.getBoolean("split"),shots,cursor,obj.getBoolean("review"))
     }
     fun validate(shot:Shot) {
@@ -120,8 +121,18 @@ internal class DraftStore(root:File, scans:File,
                 child(dir,id+"_proc.jpg").path))
         }
     }
+    fun publish(file:File, write:(java.io.FileOutputStream)->Unit) {
+        val stage=child(file.parentFile!!,file.name+".part")
+        check(!file.exists() && stage.createNewFile())
+        try {
+            stage.outputStream().use { write(it); it.fd.sync() }
+            Files.move(stage.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE)
+        } finally { stage.delete() }
+    }
     fun cleanPending(job:Draft) {
         pages(job).forEach { page ->
+            File(page.originalPath+".part").delete()
+            File(requireNotNull(page.processedPath)+".part").delete()
             File(page.originalPath).delete()
             File(requireNotNull(page.processedPath)).delete()
         }

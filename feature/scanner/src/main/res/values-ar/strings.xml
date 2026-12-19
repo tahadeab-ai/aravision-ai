@@ -89,4 +89,14 @@
     <string name="book_left">الصفحة اليسرى</string>
     <string name="book_right">الصفحة اليمنى</string>
     <string name="reset_page">إعادة ضبط الصفحة</string>
+    <string name="keep_scan">الاحتفاظ بالمسودة</string>
+    <string name="finish_batch">حفظ المستند</string>
+    <string name="add_scan">إضافة صفحات</string>
+    <string name="prev_scan">الصفحة السابقة</string>
+    <string name="copy_filter">تطبيق الفلتر على صفحات</string>
+    <string name="move_earlier">تقديم الصفحة</string>
+    <string name="move_later">تأخير الصفحة</string>
+    <string name="delete_scan">حذف الصفحة</string>
+    <string name="select_scans">تحديد الكل</string>
+    <string name="unselect_scans">إلغاء التحديد</string>
 </resources>

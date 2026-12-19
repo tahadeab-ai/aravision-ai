@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,7 +65,12 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
     if(session.confirm) AlertDialog(onDismissRequest={session.confirm=false;leaving=false},
         title={Text(stringResource(R.string.confirm_clear))},
         confirmButton={TextButton(onClick={session.confirm=false;session.discard();if(leaving)close()}){Text(stringResource(R.string.clear))}},
-        dismissButton={TextButton(onClick={session.confirm=false;leaving=false}){Text(stringResource(R.string.cancel_clear))}})
+        dismissButton={
+            if(leaving) TextButton(onClick={session.confirm=false;leaving=false;close()}){
+                Text(stringResource(R.string.keep_scan))
+            }
+            TextButton(onClick={session.confirm=false;leaving=false}){Text(stringResource(R.string.cancel_clear))}
+        })
     Column(Modifier.fillMaxSize().padding(horizontal=if(openGallery || session.review!=null) 12.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally){
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -333,7 +339,7 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                     LaunchedEffect(shots.size){if(shots.isNotEmpty()) list.scrollToItem(shots.lastIndex)}
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
                         LazyRow(Modifier.fillMaxWidth(),state=list,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            items(shots,key={it.file.name+it.page?.right}){ shot ->
+                            itemsIndexed(shots,key={_,shot->shot.file.name+shot.page?.right}){ index,shot ->
                                 val bitmap by produceState<Bitmap?>(null,shot.file){
                                     value=withContext(Dispatchers.IO){
                                         try { decode(shot.file,120) }
@@ -341,7 +347,12 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                                         catch(_:OutOfMemoryError){null}
                                     }
                                 }
-                                Box(Modifier.size(48.dp).clickable(enabled=available,onClick=s::begin)){
+                                Box(Modifier.size(48.dp).clickable(enabled=available){
+                                    if(s.mode==Mode.BATCH)s.select(index) else s.begin()
+                                }){
+                                    if(s.mode==Mode.BATCH) Text((index+1).toString(),
+                                        Modifier.align(Alignment.BottomEnd).background(Color.Black).padding(horizontal=3.dp)
+                                            .then(Modifier.zIndex(1f)),color=Color.White,style=MaterialTheme.typography.labelSmall)
                                     bitmap?.let { Image(it.asImageBitmap(),stringResource(R.string.review,s.count),Modifier.fillMaxSize()) }
                                 }
                             }
@@ -505,8 +516,9 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         if(r.editing){
             Button(enabled=!s.busy,onClick={s.adjust(r.copy(editing=false))}){Text(stringResource(R.string.next))}
         } else Button(enabled=result!=null && !s.busy,onClick={if(s.review===r && !s.busy)s.save(dao,rtl,title,done)}){
-            Text(stringResource(if(s.finalShot) R.string.accept_page else R.string.next_page))
+            Text(stringResource(if(s.mode==Mode.BATCH) R.string.finish_batch else if(s.finalShot) R.string.accept_page else R.string.next_page))
         }
+        if(s.mode==Mode.BATCH) BatchActions(s,r)
         if(fromCamera && s.canRetake && r.editing)
             TextButton(enabled=!s.busy,onClick={s.replacing=true;s.adjust(null)}){Text(stringResource(R.string.retake))}
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
@@ -529,6 +541,53 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
                 }.padding(14.dp))
         }
     } }
+}
+
+@Composable
+private fun BatchActions(s:Session,r:Review){
+    val index=s.position.toInt()-1
+    var deleting by remember { mutableStateOf(false) }
+    var applying by remember { mutableStateOf(false) }
+    val enabled=!s.busy
+    TextButton(enabled=enabled,onClick={s.adjust(null)}){Text(stringResource(R.string.add_scan))}
+    TextButton(enabled=enabled && index>0,onClick={s.select(index-1)}){Text(stringResource(R.string.prev_scan))}
+    TextButton(enabled=enabled && !s.finalShot,onClick={s.select(index+1)}){Text(stringResource(R.string.next_page))}
+    if(!r.editing && s.count>1) TextButton(enabled=enabled,onClick={applying=true}){
+        Text(stringResource(R.string.copy_filter))
+    }
+    TextButton(enabled=enabled && index>0,onClick={s.movePage(-1)}){Text(stringResource(R.string.move_earlier))}
+    TextButton(enabled=enabled && !s.finalShot,onClick={s.movePage(1)}){Text(stringResource(R.string.move_later))}
+    TextButton(enabled=enabled,onClick={deleting=true}){Text(stringResource(R.string.delete_scan))}
+    if(deleting) AlertDialog(onDismissRequest={deleting=false},
+        title={Text(stringResource(R.string.delete_scan)+" "+(index+1)+"?")},
+        confirmButton={TextButton(onClick={deleting=false;s.deletePage()}){Text(stringResource(R.string.delete_scan))}},
+        dismissButton={TextButton(onClick={deleting=false}){Text(stringResource(R.string.cancel_clear))}})
+    if(applying){
+        val targets=remember { (0 until s.count).toSet()-index }
+        var selected by remember { mutableStateOf(targets) }
+        AlertDialog(onDismissRequest={applying=false},title={Text(stringResource(R.string.copy_filter))},
+            text={
+                Column {
+                    TextButton(onClick={selected=if(selected.isEmpty()) targets else emptySet()}){
+                        Text(stringResource(if(selected.isEmpty()) R.string.select_scans else R.string.unselect_scans))
+                    }
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=280.dp)){
+                        items(targets.toList()){ i ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                selected=if(i in selected) selected-i else selected+i
+                            },verticalAlignment=Alignment.CenterVertically){
+                                Checkbox(i in selected,null,Modifier.padding(12.dp))
+                                Text(stringResource(R.string.page_position,i+1,s.count))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton={TextButton(enabled=selected.isNotEmpty(),onClick={applying=false;s.applyFilter(selected)}){
+                Text(stringResource(R.string.copy_filter)+" ("+selected.size+")")
+            }},
+            dismissButton={TextButton(onClick={applying=false}){Text(stringResource(R.string.cancel_clear))}})
+    }
 }
 
 @Composable

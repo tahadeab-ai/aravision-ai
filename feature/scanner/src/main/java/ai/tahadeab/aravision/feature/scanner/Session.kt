@@ -69,10 +69,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     private val store=DraftStore(File(app.noBackupFilesDir,"drafts"),File(app.filesDir,"scans"))
     private var doc=UUID.randomUUID().toString()
     private val sources=mutableStateListOf<Shot>()
-    val pending get()=sources.drop(cursor)
+    val pending get()=if(mode==Mode.BATCH) sources.toList() else sources.drop(cursor)
     var replacing by mutableStateOf(false)
-    val canRetake get()=(mode.guide!=null || mode==Mode.RECEIPT || finalShot || sources.getOrNull(cursor)?.page!=null) && mode!=Mode.BATCH
-    private var cursor=0
+    val canRetake get()=mode==Mode.BATCH || mode.guide!=null || mode==Mode.RECEIPT || finalShot || sources.getOrNull(cursor)?.page!=null
+    private var cursor by mutableIntStateOf(0)
     var mode by mutableStateOf(state.get<String>("mode")?.let { Mode.restore(it) } ?: Mode.AUTO)
     var split by mutableStateOf(state.get<Boolean>("split") ?: false)
     var count by mutableIntStateOf(0)
@@ -142,6 +142,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             java.io.RandomAccessFile(file,"rw").use { it.fd.sync() }
             Shot(file,book,mode.preset,store.digest(file))
         }
+        if(mode==Mode.BATCH) require(sources.none { it.hash==shot.hash })
         val updated=sources.toMutableList()
         if(replace) updated[cursor]=shot else updated.add(shot)
         val next=snapshot().copy(shots=updated,reviewing=mode.reviewingAfter(updated.size,replace))
@@ -256,6 +257,52 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 editing=true,detected=first.edit!!.corners)
         }
     }
+    fun select(index:Int)=task {
+        require(mode==Mode.BATCH && index in sources.indices && !taking)
+        val before=cursor
+        cursor=index
+        try { open() } catch(error:Throwable){ cursor=before; throw error }
+    }
+
+    // Publish the journal before changing the visible order or releasing a source.
+    private fun updateBatch(shots:List<Shot>,index:Int,removed:Shot?=null)=task {
+        require(mode==Mode.BATCH && !taking && !replacing)
+        val next=snapshot().copy(shots=shots,cursor=index,reviewing=removed==null)
+        withContext(NonCancellable){
+            withContext(Dispatchers.IO){ store.write(next) }
+            sources.clear()
+            sources.addAll(shots)
+            cursor=index
+            count=shots.size
+            if(removed!=null){
+                review=null
+                if(shots.none { it.file==removed.file }) withContext(Dispatchers.IO){removed.file.delete()}
+            }
+        }
+    }
+    fun movePage(delta:Int){
+        val to=cursor+delta
+        if(to !in sources.indices)return
+        val list=sources.toMutableList()
+        list.add(to,list.removeAt(cursor))
+        updateBatch(list,to)
+    }
+    fun deletePage(){
+        if(sources.size==1){removeLast();return}
+        val list=sources.toMutableList()
+        val removed=list.removeAt(cursor)
+        updateBatch(list,minOf(cursor,list.lastIndex),removed)
+    }
+    fun applyFilter(indices:Set<Int>){
+        val current=review ?: return
+        val shots=sources.mapIndexed { i,shot ->
+            if(i==cursor || i !in indices) shot else {
+                val edit=shot.edit ?: Edit(Vision.full,shot.preset,0,true,false)
+                shot.copy(edit=edit.copy(preset=current.preset,tune=current.tune))
+            }
+        }
+        updateBatch(shots,cursor)
+    }
     fun begin()=task { replacing=false; open() }
     private suspend fun open(){
         val shot=sources[cursor]
@@ -273,7 +320,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             shot.edit?.let {
                 Review(shot,bmp,it.corners.takeIf { q -> Geometry.validCrop(q) } ?: initial,
                     it.preset,it.turns,it.editing,initial,it.tune)
-            } ?: Review(shot,bmp,if(mode.fullFrame) Vision.full else initial,detected=initial)
+            } ?: Review(shot,bmp,if(mode.fullFrame || mode==Mode.BATCH) Vision.full else initial,detected=initial)
         }
         adjust(review)
     }
@@ -281,7 +328,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         val r=requireNotNull(review)
         sources[cursor].edit=Edit(r.corners,r.preset,r.turns,r.editing,rtl,r.tune)
         val job=snapshot()
-        if(!finalShot){
+        if(!finalShot && mode!=Mode.BATCH){
             withContext(Dispatchers.IO){store.write(job.copy(cursor=cursor+1))}
             cursor++
             review=null
@@ -301,7 +348,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                     for(shot in job.shots){
                         ensureActive()
                         store.validate(shot)
-                        val edit=requireNotNull(shot.edit)
+                        val edit=shot.edit ?: run {
+                            require(job.mode==Mode.BATCH)
+                            Edit(Vision.full,shot.preset,0,false,rtl)
+                        }
                         val source=decode(shot.file)
                         try {
                             val plan=Review(shot,source,edit.corners,edit.preset,edit.turns,false,tune=edit.tune)
@@ -309,18 +359,16 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                                 val page=pages[index++]
                                 val orig=File(page.originalPath)
                                 val proc=File(requireNotNull(page.processedPath))
-                                check(orig.createNewFile() && proc.createNewFile())
                                 shot.file.inputStream().use { input ->
-                                    orig.outputStream().use { input.copyTo(it);it.fd.sync() }
+                                    store.publish(orig){ input.copyTo(it) }
                                 }
                                 check(store.digest(orig)==shot.hash)
                                 val output=if(plan.copy(preset=Preset.ORIGINAL,tune=Tune()).unchanged())
                                     enhance(source,edit.preset,edit.tune)
                                 else Vision.render(source,edit.corners,
                                     edit.preset,edit.turns,if(shot.split) side to edit.rtl else null,edit.tune)
-                                try { proc.outputStream().use {
+                                try { store.publish(proc){
                                     check(output.compress(Bitmap.CompressFormat.JPEG,getApplication<Application>().getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
-                                    it.fd.sync()
                                 } } finally { if(output!==source)output.recycle() }
                             }
                         } finally { source.recycle() }

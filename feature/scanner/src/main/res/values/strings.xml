@@ -89,4 +89,14 @@
     <string name="book_left">Left page</string>
     <string name="book_right">Right page</string>
     <string name="reset_page">Reset page</string>
+    <string name="keep_scan">Keep draft</string>
+    <string name="finish_batch">Save document</string>
+    <string name="add_scan">Add pages</string>
+    <string name="prev_scan">Previous page</string>
+    <string name="copy_filter">Apply filter to pages</string>
+    <string name="move_earlier">Move earlier</string>
+    <string name="move_later">Move later</string>
+    <string name="delete_scan">Delete page</string>
+    <string name="select_scans">Select all</string>
+    <string name="unselect_scans">Clear selection</string>
 </resources>
