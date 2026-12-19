@@ -34,6 +34,19 @@ class WorkspaceTest {
         override suspend fun insertDocument(document:DocumentEntity)=Unit
         override suspend fun insertPage(page:PageEntity){ saved.add(page) }
     }
+    @Test fun metadataFiltersAndSorts() {
+        val docs=listOf(DocumentEntity("a","Z 2026",2),DocumentEntity("b","Alpha",1),
+            DocumentEntity("c","Report 42",3))
+        val info=mapOf("a" to LibraryInfo(setOf("JPEG","PNG"),15L),
+            "b" to LibraryInfo(setOf("PNG"),32L))
+        fun ids(order:LibraryOrder,term:String="",type:String?=null)=
+            libraryResults(docs,info,term,type,order).map { it.id }
+        Assert.assertEquals(listOf("c","a","b"),ids(LibraryOrder.DATE))
+        Assert.assertEquals(listOf("b","c","a"),ids(LibraryOrder.NAME))
+        Assert.assertEquals(listOf("b","a","c"),ids(LibraryOrder.SIZE))
+        Assert.assertEquals(listOf("a"),ids(LibraryOrder.DATE," jpeg ","PNG"))
+        Assert.assertTrue(ids(LibraryOrder.DATE,"alpha","JPEG").isEmpty())
+    }
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun pickerCancelMixedInputAndReopen()=exerciseReview(false)
@@ -120,6 +133,10 @@ class WorkspaceTest {
         ui.onNodeWithText("Select").performScrollTo().performClick()
         ui.onNodeWithText("Sample 999").performClick()
         ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
+        ui.onNodeWithText("Close").performClick()
+        ui.onNodeWithText("Sample 999").assertExists()
+        ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
+        ui.onNodeWithTag("confirm-trash").performClick()
         ui.onNodeWithText("Sample 999").assertDoesNotExist()
         ui.onNodeWithText("Trash").performScrollTo().performClick()
         ui.onNodeWithText("Sample 999").assertExists()

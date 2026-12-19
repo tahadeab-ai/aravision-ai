@@ -49,7 +49,7 @@ fun AraActionCard(
 
 @Composable
 fun AraFolderCard(title: String, metadata: String, icon: ImageVector, modifier: Modifier = Modifier,
-                  onClick: () -> Unit) = AraActionCard(title, icon, modifier, metadata, onClick = onClick)
+                  selected: Boolean = false, onClick: () -> Unit) = AraActionCard(title, icon, modifier, metadata, selected = selected, onClick = onClick)
 
 @Composable
 fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -64,29 +64,44 @@ fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier,
 
 @Composable
 fun AraDocumentCard(title: String, metadata: String, thumbnail: @Composable () -> Unit,
-                    modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick, modifier.fillMaxWidth(), shape = Ara.card) {
-        Row(Modifier.padding(Ara.gap), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
-            Box(Modifier.size(Ara.target, Ara.scan).clip(Ara.small)
-                .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                    modifier: Modifier = Modifier, grid: Boolean = false, selected: Boolean = false,
+                    action: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick, modifier.fillMaxWidth().semantics { this.selected = selected }, shape = Ara.card,
+        color = if (selected) colors.primaryContainer else colors.surface) {
+        val preview: @Composable () -> Unit = {
+            Box((if (grid) Modifier.fillMaxWidth().height(128.dp) else Modifier.size(Ara.target, Ara.scan))
+                .clip(Ara.small).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { thumbnail() }
+                if (grid && action != null) Surface(Modifier.align(Alignment.TopEnd), shape = CircleShape) { action() }
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall.copy(
-                    textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        }
+        val details: @Composable () -> Unit = {
+            Text(title, style = MaterialTheme.typography.titleSmall.copy(
+                textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(metadata, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        if (grid) Column(Modifier.padding(Ara.gap), verticalArrangement = Arrangement.spacedBy(Ara.xs)) {
+            preview()
+            details()
+        } else Row(Modifier.padding(Ara.gap), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
+            preview()
+            Column(Modifier.weight(1f)) { details() }
+            action?.invoke()
         }
     }
 }
 
 @Composable
 fun AraSearchField(value: String, label: String, enabled: Boolean = true, error: String? = null,
-                   onChange: (String) -> Unit) {
+                   fieldModifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
-        OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+        OutlinedTextField(value, onChange, fieldModifier.fillMaxWidth(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }), enabled = enabled, singleLine = true,
             label = { Text(label) }, leadingIcon = { Icon(Icons.Default.Search, null) },
             isError = error != null, supportingText = error?.let { { Text(it) } }, shape = Ara.panel,
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent))

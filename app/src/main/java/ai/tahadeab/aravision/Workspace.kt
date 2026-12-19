@@ -186,7 +186,7 @@ fun Workspace(dao:LibraryDao){
                         }
                         tab==0->Dashboard(dao,docs,rows==null,dbError,{retry++},hide,prefs,
                             homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
-                        else->Shelf(dao,docs,hide,prefs,{opened=it})
+                        else->Shelf(dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
                     }
                     }
                 }
@@ -223,39 +223,44 @@ fun Workspace(dao:LibraryDao){
 }
 
 @Composable private fun Shelf(dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
-    prefs:SharedPreferences,open:(String)->Unit){
+    prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
-    var alpha by rememberSaveable { mutableStateOf(false) }
-    val pages by remember(dao){dao.allPages()}.collectAsStateWithLifecycle(emptyList())
-    val groups=remember(pages){pages.groupBy { it.documentId }}
+    var order by rememberSaveable { mutableStateOf(LibraryOrder.DATE) }
+    var format by rememberSaveable { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var pageError by remember(attempt) { mutableStateOf(false) }
+    val pages by key(dao,attempt) {
+        remember { dao.allPages().catch { pageError=true; emit(emptyList()) } }
+            .collectAsStateWithLifecycle(initialValue=null as List<PageEntity>?)
+    }
+    val groups=remember(pages){pages.orEmpty().groupBy { it.documentId }}
     val scope=rememberCoroutineScope()
     val ctx=LocalContext.current
     var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
-    var bySize by rememberSaveable { mutableStateOf(false) }
+
     var folder by rememberSaveable{mutableIntStateOf(0)}
     var trash by remember { mutableStateOf(prefs.getStringSet("trash",emptySet()).orEmpty().toSet()) }
     var archived by remember { mutableStateOf(prefs.getStringSet("archived",emptySet()).orEmpty().toSet()) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
     var selecting by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
-    val sizes by produceState<Map<String,Long>>(emptyMap(),bySize,groups){
-        if(bySize) value=withContext(Dispatchers.IO){
-            groups.mapValues { (_,rows)->rows.sumOf { File(it.originalPath).length()+(it.processedPath?.let { f->File(f).length() }?:0L) } }
-        }
+    var confirm by remember { mutableStateOf(false) }
+    val info by produceState<Map<String,LibraryInfo>>(emptyMap(),groups,attempt) {
+        try { value=withContext(Dispatchers.IO) { inspectPages(groups) } }
+        catch(e:CancellationException){ throw e }
+        catch(_:Exception){ pageError=true }
     }
-    val visible=docs.filter { d->
-        val location=if(d.id in trash)2 else if(d.id in archived)1 else 0
-        location==folder && d.title.contains(query,true)
+    val locations=remember(docs,trash,archived) {
+        docs.groupBy { when(it.id) { in trash->2; in archived->1; else->0 } }
     }
-    val shown=visible.filter { !onlyStars || it.id in stars }.let { list->
-            when {
-                bySize->list.sortedByDescending { sizes[it.id]?:0L }
-                alpha->list.sortedBy { it.title.lowercase() }
-                else->list
-            }
-        }
+    val current=locations[folder].orEmpty()
+    val types=remember(current,info){ current.flatMap { info[it.id]?.formats.orEmpty() }.toSortedSet() }
+    val shown=remember(current,info,query,format,order,stars,onlyStars) {
+        libraryResults(if(onlyStars) current.filter { it.id in stars } else current,
+            info,query,format,order)
+    }
     fun finishSelection(){ selection=emptySet(); selecting=false }
     fun move(destination:Int){
         trash=if(destination==2)trash+selection else trash-selection
@@ -264,41 +269,60 @@ fun Workspace(dao:LibraryDao){
         finishSelection()
     }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
-    val columns=if(grid && LocalDensity.current.fontScale<1.5f && LocalConfiguration.current.screenWidthDp>=360) 2 else 1
+    val columns=if(grid && LocalDensity.current.fontScale<1.5f) GridCells.Adaptive(148.dp) else GridCells.Fixed(1)
     val locale=LocalConfiguration.current.locales[0]
     val dateFormat=remember(locale){ DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
-    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
+    BackHandler(selecting || folder!=0) {
+        if(selecting) finishSelection() else { folder=0; format=null }
+    }
+    if(confirm) AlertDialog(onDismissRequest={confirm=false},
+        title={Text(stringResource(R.string.confirm_trash,selection.size))},
+        confirmButton={TextButton(modifier=Modifier.testTag("confirm-trash"),onClick={confirm=false;move(2)}) {
+            Text(stringResource(R.string.trash_docs))
+        }},
+        dismissButton={TextButton(onClick={confirm=false}) { Text(stringResource(R.string.close)) }})
+    LazyVerticalGrid(columns,Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item(span={GridItemSpan(maxLineSpan)}) {
-            val filters=remember { androidx.compose.ui.focus.FocusRequester() }
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(Ara.sm)) {
                 Text(stringResource(R.string.library),Modifier.testTag("library-title"),
                     style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 Text(stringResource(R.string.count,shown.size),Modifier.testTag("library-count"),
                     color=MaterialTheme.colorScheme.primary)
-                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().testTag("library-search"),
-                    singleLine=true,shape=Sheet,
-                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
-                        imeAction=androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={filters.requestFocus()}),
-                    leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text(stringResource(R.string.find))})
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(Modifier.fillMaxWidth().testTag("library-filters"),
-                    horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(onlyStars,{onlyStars=!onlyStars},{Text(stringResource(R.string.starred))},modifier=Modifier.heightIn(min=Target).focusRequester(filters))
-                    FilterChip(alpha,{bySize=false;alpha=!alpha},{Text(stringResource(if(alpha)R.string.sort_az else R.string.sort_new))})
-                    FilterChip(bySize,{alpha=false;bySize=!bySize},{Text(stringResource(R.string.sort_size))})
-                    FilterChip(grid,{grid=!grid;prefs.edit().putBoolean("grid",grid).apply()},
-                        {Text(stringResource(if(grid)R.string.list_view else R.string.grid_view))})
-                    FilterChip(selecting,{selecting=!selecting;selection=emptySet()},{Text(stringResource(R.string.select_docs))})
-                    for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs))
-                        FilterChip(folder==i,{folder=if(folder==i)0 else i;finishSelection()},{Text(stringResource(label))})
+                AraSearchField(query,stringResource(R.string.find),fieldModifier=Modifier.testTag("library-search")) {
+                    query=it; finishSelection()
+                }
+                Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
+                    AraFilterChip(stringResource(R.string.select_docs),selecting){ selecting=!selecting;selection=emptySet() }
+                    AraFilterChip(stringResource(if(grid)R.string.list_view else R.string.grid_view),false){
+                        grid=!grid;prefs.edit().putBoolean("grid",grid).apply()
+                    }
+                    AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
+                    types.forEach { type ->
+                        AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
+                    for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs)) {
+                        AraFolderCard(stringResource(label),stringResource(R.string.count,locations[i].orEmpty().size),
+                            if(i==1) Icons.Default.List else Icons.Default.Delete,Modifier.width(158.dp),
+                            selected=folder==i) {
+                            folder=if(folder==i)0 else i;format=null;finishSelection()
+                        }
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
+                    for((mode,label) in listOf(LibraryOrder.DATE to R.string.sort_new,
+                        LibraryOrder.NAME to R.string.sort_az,LibraryOrder.SIZE to R.string.sort_size)){
+                        AraFilterChip(stringResource(label),order==mode){order=mode}
+                    }
                 }
                 if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
                     Text(selection.size.toString())
                     if(folder!=0) TextButton(enabled=!copying,onClick={move(0)}){Text(stringResource(R.string.restore_docs))}
                     if(folder==0) TextButton(enabled=!copying,onClick={move(1)}){Text(stringResource(R.string.move_docs))}
-                    if(folder!=2) TextButton(enabled=!copying,onClick={move(2)}){Text(stringResource(R.string.trash_docs))}
+                    if(folder!=2) TextButton(enabled=!copying,onClick={confirm=true}){Text(stringResource(R.string.trash_docs))}
                     TextButton(enabled=!copying,onClick={
                         val targets=docs.filter { it.id in selection }
                         copying=true
@@ -313,33 +337,42 @@ fun Workspace(dao:LibraryDao){
                 }
             }
         }
-        if(shown.isEmpty())item(span={GridItemSpan(maxLineSpan)}) {Panel { Text(stringResource(if(docs.isEmpty())R.string.empty else R.string.nothing)) }}
-        items(shown,key={it.id}){ doc ->
-            Surface(onClick={
+        if(failed || pageError || loading || pages==null || shown.isEmpty()) {
+            item(span={GridItemSpan(maxLineSpan)}) {
+                when {
+                    failed || pageError -> AraErrorState(stringResource(R.string.error_db),
+                        stringResource(R.string.home_retry)){ attempt++;retry() }
+                    loading || pages==null -> AraLoadingState(stringResource(R.string.loading))
+                    docs.isEmpty() -> AraEmptyState(stringResource(R.string.empty),stringResource(R.string.home_hint))
+                    else -> Text(stringResource(R.string.nothing))
+                }
+            }
+        } else items(shown,key={it.id}) { doc ->
+            val details=info[doc.id]
+            val metadata=listOfNotNull(
+                details?.formats?.joinToString("/")?.takeIf { it.isNotEmpty() },
+                details?.bytes?.let { android.text.format.Formatter.formatShortFileSize(ctx,it) },
+                dateFormat.format(Date(doc.updatedAt))
+            ).joinToString(" · ")
+            val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
+            AraDocumentCard(doc.title,metadata,grid=grid,selected=doc.id in selection,thumbnail={
+                if(hide) Icon(Icons.Default.Lock,null)
+                else if(cover!=null) Picture(cover,if(grid)384 else 160)
+                else Icon(Icons.Default.List,null)
+            },action={
+                if(selecting) Checkbox(doc.id in selection,null)
+                else IconToggleButton(doc.id in stars,{on->
+                    stars=if(on)stars+doc.id else stars-doc.id
+                    prefs.edit().putStringSet("stars",stars).apply()
+                }) {Icon(Icons.Default.Star,stringResource(R.string.starred),
+                    tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
+            }) {
                 if(!selecting) open(doc.id)
                 else selection=if(doc.id in selection) selection-doc.id else selection+doc.id
-            },color=if(doc.id in selection)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(18.dp)){
-                Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
-                    if(selecting && !grid) Checkbox(doc.id in selection,null)
-                    Box(Modifier.size(if(grid)32.dp else 52.dp,64.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
-                        if(selecting && grid) Checkbox(doc.id in selection,null) else if(!hide && cover!=null) Picture(cover,160) else Icon(Icons.Default.Lock,null)
-                    }
-                    Column(Modifier.weight(1f)){
-                        Text(doc.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold,
-                            style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Content))
-                        Text(dateFormat.format(Date(doc.updatedAt)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconToggleButton(doc.id in stars,{on->
-                        stars=if(on)stars+doc.id else stars-doc.id
-                        prefs.edit().putStringSet("stars",stars).apply()
-                    }) {Icon(Icons.Default.Star,stringResource(R.string.starred),tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)}
-                }
             }
         }
     }
 }
-
 
 private val backupLock=kotlinx.coroutines.sync.Mutex()
 

@@ -107,4 +107,5 @@
     <string name="home_retry">Try again</string>
     <string name="home_metadata">Scan · %1$s · %2$s</string>
     <string name="home_scan">Scan document</string>
+    <string name="confirm_trash">Move selected documents to Trash (%1$d)?</string>
 </resources>

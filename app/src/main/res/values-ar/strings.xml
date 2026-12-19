@@ -107,4 +107,5 @@
     <string name="home_retry">إعادة المحاولة</string>
     <string name="home_metadata">مسح ضوئي · %1$s · %2$s</string>
     <string name="home_scan">مسح مستند</string>
+    <string name="confirm_trash">نقل المستندات المحددة إلى المهملات (%1$d)؟</string>
 </resources>
