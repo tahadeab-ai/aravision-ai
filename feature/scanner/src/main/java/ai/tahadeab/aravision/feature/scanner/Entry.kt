@@ -158,6 +158,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF090D16))) {
         val landscape=maxWidth>maxHeight
+        val dockHeight=maxHeight*.46f
         val rail=if(landscape) minOf(288.dp,maxWidth*.46f) else 0.dp
         // Keep the preview bounds stable when pages, feedback or controls change.
         if(resumed && allowed && !unavailable)
@@ -202,7 +203,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                         }),Modifier.padding(12.dp).semantics { liveRegion=LiveRegionMode.Polite })
                     }
                 }
-                if(!landscape) Dock(s,glass,available,ready,pick,capture,Modifier.fillMaxWidth().heightIn(max=maxHeight*.46f))
+                if(!landscape) Dock(s,glass,available,ready,pick,capture,Modifier.fillMaxWidth().heightIn(max=dockHeight))
             }
             if(landscape) Dock(s,glass,available,ready,pick,capture,
                 Modifier.align(Alignment.CenterEnd).width(rail-8.dp))

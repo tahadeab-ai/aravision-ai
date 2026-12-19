@@ -96,7 +96,6 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 cursor=job.cursor
                 count=sources.size+sources.count { it.split }
                 if(job.reviewing) open()
-                else withContext(Dispatchers.Default){decode(sources.last().file,120)}
             }
         }
         restored=true
@@ -116,7 +115,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         }
     }
     private suspend fun add(file:File,replace:Boolean=false){
-        withContext(Dispatchers.Default){ decode(file,120) }
+        withContext(Dispatchers.Default){ decode(file,120).recycle() }
         val book=mode==Mode.DOCUMENT_BOOK && split
         val shot=withContext(Dispatchers.IO) {
             java.io.RandomAccessFile(file,"rw").use { it.fd.sync() }
