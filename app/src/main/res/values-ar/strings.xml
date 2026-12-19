@@ -175,4 +175,25 @@
     <string name="cv_done">حُفظت النسخة</string>
     <string name="cv_same">لم ينخفض الحجم. حُذفت النسخة المؤقتة وبقي الأصل دون تغيير.</string>
     <string name="cv_presets">حجم صغير|متوازن|جودة عالية</string>
+    <string name="annotate">تحرير PDF</string>
+    <string name="edit_tools">تحريك|تنقل|قلم|تظليل|مستطيل|بيضاوي|توقيع|نص|علامة مائية|علامة بصورة|ترقيم الصفحات</string>
+    <string name="edit_file_error">تعذر التنفيذ. تحقق من نوع الملف وحجمه والصلاحيات.</string>
+    <string name="edit_insufficient_memory">الذاكرة غير كافية</string>
+    <string name="edit_copy_saved">حُفظت النسخة</string>
+    <string name="edit_close">إغلاق</string>
+    <string name="edit_no_file_picker">منتقي الملفات غير متاح</string>
+    <string name="edit_save_copy">حفظ نسخة</string>
+    <string name="edit_undo">تراجع</string>
+    <string name="edit_redo">إعادة</string>
+    <string name="edit_editing_limit_reached">بلغت حد العناصر</string>
+    <string name="edit_safety">التوقيع مرئي فقط دون تحقق رقمي أو قانوني. العلامات لا تحذف البيانات المغطاة.</string>
+    <string name="edit_cannot_render_page">تعذر عرض الصفحة</string>
+    <string name="edit_remove">حذف</string>
+    <string name="edit_smaller">تصغير</string>
+    <string name="edit_larger">تكبير</string>
+    <string name="edit_prev">السابق</string>
+    <string name="edit_next">التالي</string>
+    <string name="edit_add">إضافة</string>
+    <string name="edit_discard">إغلاق وتجاهل تعديلات المحرر؟</string>
+    <string name="edit_cancel">إلغاء</string>
 </resources>

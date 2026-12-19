@@ -8,7 +8,7 @@ import java.io.File
 
 internal fun checkMarkup(ctx:Context,source:File,rotated:File,output:File){
     check(pointAt(Offset(75f,250f),Offset(-25f,50f),400f,400f)==Offset(.25f,.5f))
-    val pen=Mark(0,Tool.Pen,listOf(Offset(.1f,.25f),Offset(.4f,.25f)))
+    val pen=Mark(0,MarkupTool.Pen,listOf(Offset(.1f,.25f),Offset(.4f,.25f)))
     val moved=pen.transform(Offset(.8f,.1f),2f)
     check(kotlin.math.abs(moved.bounds.width()-.6f)<.001f && moved.bounds.right<=1.001f)
     val history=MarkHistory()
@@ -24,7 +24,7 @@ internal fun checkMarkup(ctx:Context,source:File,rotated:File,output:File){
     check(history.marks.isEmpty())
     organize(ctx,listOf(source),listOf(0,90,180,270).map {SheetRef(0,0,it)},rotated){}
     val original=rotated.readBytes()
-    val text=Mark(-1,Tool.Text,listOf(Offset(.2f,.55f),Offset(.8f,.69f)),"مراجعة PDF")
+    val text=Mark(-1,MarkupTool.Text,listOf(Offset(.2f,.55f),Offset(.8f,.69f)),"مراجعة PDF")
     annotatePdf(ctx,rotated,output){ i,aspect -> overlay(listOf(pen.copy(page=i),text),i,aspect) }
     check(original.contentEquals(rotated.readBytes()))
     check(runCatching { annotatePdf(ctx,rotated,rotated){_,_->null} }.isFailure)

@@ -26,14 +26,11 @@ import kotlinx.coroutines.*
 @Composable internal fun PdfEditor(pdf:ReadingSession,file:File,start:Int,exit:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
-    fun tr(en:String,ar:String)=if(rtl) ar else en
-    val labels=tr("Move|Pan|Pen|Highlight|Rectangle|Oval|Signature|Text|Watermark|Image watermark|Page numbers",
-        "تحريك|تنقل|قلم|تظليل|مستطيل|بيضاوي|توقيع|نص|علامة مائية|علامة بصورة|ترقيم الصفحات").split('|')
+    val labels=ctx.getString(R.string.edit_tools).split('|')
     val history=remember { MarkHistory() }
     val marks=history.marks
     var page by remember { mutableIntStateOf(start) }
-    var tool by remember { mutableStateOf(Tool.Pen) }
+    var tool by remember { mutableStateOf(MarkupTool.Pen) }
     var selected by remember { mutableIntStateOf(-1) }
     var zoom by remember(page){ mutableFloatStateOf(1f) }
     var pan by remember(page){ mutableStateOf(Offset.Zero) }
@@ -49,7 +46,7 @@ import kotlinx.coroutines.*
         if(maxed) return
         history.apply(marks+mark)
         selected=marks.size
-        tool=Tool.Move
+        tool=MarkupTool.Move
     }
     fun replace(mark:Mark?){
         if(selected !in marks.indices) return
@@ -64,8 +61,8 @@ import kotlinx.coroutines.*
         scope.launch {
             try { action() }
             catch(e:CancellationException){ throw e }
-            catch(_:Exception){ message=tr("Unavailable. Check file type, size and permissions.","تعذر التنفيذ. تحقق من نوع الملف وحجمه والصلاحيات.") }
-            catch(_:OutOfMemoryError){ message=tr("Insufficient memory","الذاكرة غير كافية") }
+            catch(_:Exception){ message=ctx.getString(R.string.edit_file_error) }
+            catch(_:OutOfMemoryError){ message=ctx.getString(R.string.edit_insufficient_memory) }
             finally { busy=false }
         }
     }
@@ -91,7 +88,7 @@ import kotlinx.coroutines.*
                 } finally { tmp.delete() }
             }
             images++
-            insert(Mark(page,Tool.Image,listOf(Offset(.2f,.3f),Offset(.8f,.7f)),image=bitmap))
+            insert(Mark(page,MarkupTool.Image,listOf(Offset(.2f,.3f),Offset(.8f,.7f)),image=bitmap))
         }
     }
     val save=rememberLauncherForActivityResult(CreateDocument("application/pdf")){ uri ->
@@ -107,7 +104,7 @@ import kotlinx.coroutines.*
                     }
                 } finally { tmp.delete() }
             }
-            message=tr("Copy saved","حُفظت النسخة")
+            message=ctx.getString(R.string.edit_copy_saved)
         }
     }
     Dialog(::close,properties=DialogProperties(usePlatformDefaultWidth=false)){
@@ -115,25 +112,24 @@ import kotlinx.coroutines.*
             Column(Modifier.safeDrawingPadding().padding(8.dp)){
                 AraGlassSurface {
                     Row(Modifier.horizontalScroll(rememberScrollState())){
-                        TextButton(::close,enabled=!busy){ Text(tr("Close","إغلاق")) }
-                        Button({runCatching { save.launch("edited.pdf") }.onFailure { message=tr("No file picker","منتقي الملفات غير متاح") }},
-                            enabled=!busy && marks.isNotEmpty()){Text(tr("Save copy","حفظ نسخة"))}
-                        TextButton({history.undo();selected=-1},enabled=!busy){Text(tr("Undo","تراجع"))}
-                        TextButton({history.redo();selected=-1},enabled=!busy){Text(tr("Redo","إعادة"))}
+                        TextButton(::close,enabled=!busy){ Text(ctx.getString(R.string.edit_close)) }
+                        Button({runCatching { save.launch("edited.pdf") }.onFailure { message=ctx.getString(R.string.edit_no_file_picker) }},
+                            enabled=!busy && marks.isNotEmpty()){Text(ctx.getString(R.string.edit_save_copy))}
+                        TextButton({history.undo();selected=-1},enabled=!busy){Text(ctx.getString(R.string.edit_undo))}
+                        TextButton({history.redo();selected=-1},enabled=!busy){Text(ctx.getString(R.string.edit_redo))}
                     }
                 }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotEmpty()) Text(message)
-                Text(if(maxed) tr("Editing limit reached","بلغت حد العناصر") else
-                    tr("Visual signatures only. No digital or legal validation. Marks do not redact data.",
-                    "التوقيع مرئي فقط دون تحقق رقمي أو قانوني. العلامات لا تحذف البيانات المغطاة."),
+                Text(if(maxed) ctx.getString(R.string.edit_editing_limit_reached) else
+                    ctx.getString(R.string.edit_safety),
                     style=MaterialTheme.typography.labelSmall)
                 val bitmap by produceState<Bitmap?>(null,page){
                     value=null
                     try { value=withContext(Dispatchers.IO){ pdf.image(page,1600) } }
                     catch(e:CancellationException){ throw e }
-                    catch(_:Exception){message=tr("Cannot render page","تعذر عرض الصفحة")}
-                    catch(_:OutOfMemoryError){message=tr("Insufficient memory","الذاكرة غير كافية")}
+                    catch(_:Exception){message=ctx.getString(R.string.edit_cannot_render_page)}
+                    catch(_:OutOfMemoryError){message=ctx.getString(R.string.edit_insufficient_memory)}
                 }
                 val bmp=bitmap
                 Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)){
@@ -151,12 +147,12 @@ import kotlinx.coroutines.*
                             detectDragGestures(onDragStart={ pos ->
                                 first=at(pos)
                                 path=mutableListOf(first)
-                                if(tool==Tool.Move) selected=marks.indexOfLast {
+                                if(tool==MarkupTool.Move) selected=marks.indexOfLast {
                                     it.visible(page) && RectF(it.bounds).apply { inset(-18.dp.toPx()/w,-18.dp.toPx()/h) }.contains(first.x,first.y)
                                 }
                             },onDragCancel={draft=null},onDragEnd={
                                 draft?.let { mark ->
-                                    if(tool==Tool.Move) replace(mark)
+                                    if(tool==MarkupTool.Move) replace(mark)
                                     else if(mark.bounds.width()+mark.bounds.height()>.002f){
                                         history.apply(marks+mark)
                                         selected=marks.size
@@ -166,14 +162,14 @@ import kotlinx.coroutines.*
                             }){ change,amount ->
                                 change.consume()
                                 val p=at(change.position)
-                                if(tool==Tool.Pan){
+                                if(tool==MarkupTool.Pan){
                                     pan=Offset((pan.x+amount.x).coerceIn(-kotlin.math.abs(dx),kotlin.math.abs(dx)),
                                         (pan.y+amount.y).coerceIn(-kotlin.math.abs(dy),kotlin.math.abs(dy)))
-                                } else if(tool==Tool.Move){
+                                } else if(tool==MarkupTool.Move){
                                     draft=marks.getOrNull(selected)?.transform(p-first)
                                 } else if(!maxed && first.x in 0f..1f && first.y in 0f..1f && path.size<2048){
                                     val end=Offset(p.x.coerceIn(0f,1f),p.y.coerceIn(0f,1f))
-                                    if(tool==Tool.Box || tool==Tool.Oval) path=mutableListOf(first)
+                                    if(tool==MarkupTool.Box || tool==MarkupTool.Oval) path=mutableListOf(first)
                                     path.add(end)
                                     draft=Mark(page,tool,path.toList())
                                 }
@@ -189,10 +185,10 @@ import kotlinx.coroutines.*
                             c.clipRect(0f,0f,w,h)
                             c.drawBitmap(bmp,null,RectF(0f,0f,w,h),null)
                             marks.forEachIndexed { i,m ->
-                                if(m.visible(page) && !(tool==Tool.Move && selected==i && draft!=null)) m.paint(c,w,h,page)
+                                if(m.visible(page) && !(tool==MarkupTool.Move && selected==i && draft!=null)) m.paint(c,w,h,page)
                             }
                             draft?.paint(c,w,h,page)
-                            val active=if(tool==Tool.Move) draft ?: marks.getOrNull(selected) else null
+                            val active=if(tool==MarkupTool.Move) draft ?: marks.getOrNull(selected) else null
                             active?.bounds?.let { b ->
                                 c.drawRect(b.left*w,b.top*h,b.right*w,b.bottom*h,android.graphics.Paint().apply {
                                     style=android.graphics.Paint.Style.STROKE
@@ -206,45 +202,45 @@ import kotlinx.coroutines.*
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     if(selected in marks.indices){
-                        TextButton({replace(null)},enabled=!busy){Text(tr("Remove","حذف"))}
+                        TextButton({replace(null)},enabled=!busy){Text(ctx.getString(R.string.edit_remove))}
                         for(k in listOf(.8f,1.25f)) TextButton({replace(marks[selected].transform(factor=k))},enabled=!busy){
-                            Text(if(k<1) tr("Smaller","تصغير") else tr("Larger","تكبير"))
+                            Text(if(k<1) ctx.getString(R.string.edit_smaller) else ctx.getString(R.string.edit_larger))
                         }
                     }
-                    TextButton({page--;selected=-1},enabled=!busy && page>0){Text(tr("Prev","السابق"))}
+                    TextButton({page--;selected=-1},enabled=!busy && page>0){Text(ctx.getString(R.string.edit_prev))}
                     Text("${page+1} / ${pdf.count}")
-                    TextButton({page++;selected=-1},enabled=!busy && page+1<pdf.count){Text(tr("Next","التالي"))}
+                    TextButton({page++;selected=-1},enabled=!busy && page+1<pdf.count){Text(ctx.getString(R.string.edit_next))}
                     TextButton({zoom-=.5f;pan=Offset.Zero},enabled=zoom>1){Text("−")}
                     Text("${(zoom*100).toInt()}%")
                     TextButton({zoom+=.5f},enabled=zoom<4){Text("+")}
                 }
                 AraGlassSurface {
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        Tool.values().forEach { item ->
+                        MarkupTool.values().forEach { item ->
                             FilterChip(tool==item,{
                                 message=""
                                 when(item){
-                                    Tool.Image -> runCatching { image.launch(arrayOf("image/*")) }.onFailure { message=tr("No file picker","منتقي الملفات غير متاح") }
-                                    Tool.Numbers -> insert(Mark(-1,item,listOf(Offset(.42f,.93f),Offset(.58f,.98f))))
+                                    MarkupTool.Image -> runCatching { image.launch(arrayOf("image/*")) }.onFailure { message=ctx.getString(R.string.edit_no_file_picker) }
+                                    MarkupTool.Numbers -> insert(Mark(-1,item,listOf(Offset(.42f,.93f),Offset(.58f,.98f))))
                                     else -> {tool=item;input="";selected=-1}
                                 }
-                            },{Text(labels[item.ordinal])},enabled=!busy && (!maxed || item==Tool.Move || item==Tool.Pan)
-                                && (item!=Tool.Image || images<3) && (item!=Tool.Numbers || marks.none {it.page==-1}))
+                            },{Text(labels[item.ordinal])},enabled=!busy && (!maxed || item==MarkupTool.Move || item==MarkupTool.Pan)
+                                && (item!=MarkupTool.Image || images<3) && (item!=MarkupTool.Numbers || marks.none {it.page==-1}))
                         }
                     }
                 }
             }
         }
-        if(tool==Tool.Text || tool==Tool.Watermark) AlertDialog({tool=Tool.Move},
+        if(tool==MarkupTool.Text || tool==MarkupTool.Watermark) AlertDialog({tool=MarkupTool.Move},
             title={Text(labels[tool.ordinal])},
             text={OutlinedTextField(input,{input=it.replace("\n"," ").take(120)},singleLine=true)},
             confirmButton={TextButton({
-                val water=tool==Tool.Watermark
+                val water=tool==MarkupTool.Watermark
                 insert(Mark(page,tool,if(water) listOf(Offset(.08f,.4f),Offset(.92f,.6f))
                     else listOf(Offset(.2f,.45f),Offset(.8f,.51f)),input))
-            },enabled=input.isNotBlank()){Text(tr("Add","إضافة"))}})
-        if(discard) AlertDialog({discard=false},title={Text(tr("Close and discard editor changes?","إغلاق وتجاهل تعديلات المحرر؟"))},
-            confirmButton={TextButton(exit){Text(tr("Close","إغلاق"))}},
-            dismissButton={TextButton({discard=false}){Text(tr("Cancel","إلغاء"))}})
+            },enabled=input.isNotBlank()){Text(ctx.getString(R.string.edit_add))}})
+        if(discard) AlertDialog({discard=false},title={Text(ctx.getString(R.string.edit_discard))},
+            confirmButton={TextButton(exit){Text(ctx.getString(R.string.edit_close))}},
+            dismissButton={TextButton({discard=false}){Text(ctx.getString(R.string.edit_cancel))}})
     }
 }

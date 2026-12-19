@@ -19,7 +19,7 @@ for attempt in 1 2; do
     adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true
     adb exec-out screencap -p > "runtime-evidence/attempt-$attempt.png"
 done
-grep -q 'OK (1 test)' "$RUNNER_TEMP/runtime.log" || status=1
+grep -q 'OK (2 tests)' "$RUNNER_TEMP/runtime.log" || status=1
 if [ "$status" -ne 0 ]; then
     adb exec-out screencap -p > runtime-evidence/emulator-failure.png
     adb shell run-as ai.tahadeab.aravision.emulator sh -c "'find no_backup/drafts -type f | wc -l'" > runtime-evidence/draft-count.txt || true
@@ -27,6 +27,7 @@ fi
 adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. runtime-evidence/ || true
 grep -E 'FAILED|AssertionError|Caused by:|Exception:|RuntimeNavigationTest.kt:|tests completed|All tests passed|OK \(' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
 if [ "$status" -ne 0 ]; then exit "$status"; fi
+test -s runtime-evidence/pdf-editor.png
 test "$(find runtime-evidence -name '0*.png' | wc -l)" -eq 9
 pkg=ai.tahadeab.aravision.emulator
 adb logcat -d -s AraThumb:I -v raw > runtime-evidence/thumbnails-ms.txt

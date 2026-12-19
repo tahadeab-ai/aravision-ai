@@ -175,4 +175,25 @@
     <string name="cv_done">Copy saved</string>
     <string name="cv_same">No size reduction. The candidate was discarded and the original is unchanged.</string>
     <string name="cv_presets">Small file size|Balanced|High quality</string>
+    <string name="annotate">Edit PDF</string>
+    <string name="edit_tools">Move|Pan|Pen|Highlight|Rectangle|Oval|Signature|Text|Watermark|Image watermark|Page numbers</string>
+    <string name="edit_file_error">Unavailable. Check file type, size and permissions.</string>
+    <string name="edit_insufficient_memory">Insufficient memory</string>
+    <string name="edit_copy_saved">Copy saved</string>
+    <string name="edit_close">Close</string>
+    <string name="edit_no_file_picker">No file picker</string>
+    <string name="edit_save_copy">Save copy</string>
+    <string name="edit_undo">Undo</string>
+    <string name="edit_redo">Redo</string>
+    <string name="edit_editing_limit_reached">Editing limit reached</string>
+    <string name="edit_safety">Visual signatures only. No digital or legal validation. Marks do not redact data.</string>
+    <string name="edit_cannot_render_page">Cannot render page</string>
+    <string name="edit_remove">Remove</string>
+    <string name="edit_smaller">Smaller</string>
+    <string name="edit_larger">Larger</string>
+    <string name="edit_prev">Prev</string>
+    <string name="edit_next">Next</string>
+    <string name="edit_add">Add</string>
+    <string name="edit_discard">Close and discard editor changes?</string>
+    <string name="edit_cancel">Cancel</string>
 </resources>

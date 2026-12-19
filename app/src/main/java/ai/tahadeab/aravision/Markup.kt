@@ -7,13 +7,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.*
 import kotlin.math.*
 
-internal enum class Tool { Move, Pan, Pen, Highlight, Box, Oval, Signature, Text, Watermark, Image, Numbers }
+internal enum class MarkupTool { Move, Pan, Pen, Highlight, Box, Oval, Signature, Text, Watermark, Image, Numbers }
 
 // Points are fractions of the visible, rotated crop box, independent of zoom.
 internal fun pointAt(touch:Offset, origin:Offset, width:Float, height:Float)=
     Offset((touch.x-origin.x)/width,(touch.y-origin.y)/height)
 
-internal data class Mark(val page:Int,val tool:Tool,val points:List<Offset>,
+internal data class Mark(val page:Int,val tool:MarkupTool,val points:List<Offset>,
                          val text:String="",val image:Bitmap?=null) {
     val bounds=RectF(points.minOf {it.x},points.minOf {it.y},points.maxOf {it.x},points.maxOf {it.y})
     fun visible(i:Int)=page==i || page==-1
@@ -46,26 +46,26 @@ internal class MarkHistory {
 internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
     val b=RectF(bounds.left*w,bounds.top*h,bounds.right*w,bounds.bottom*h)
     val ink=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        color=if(tool==Tool.Signature) Color.BLACK else Color.rgb(25,70,190)
+        color=if(tool==MarkupTool.Signature) Color.BLACK else Color.rgb(25,70,190)
         style=Paint.Style.STROKE
         strokeWidth=w*.004f
         strokeCap=Paint.Cap.ROUND
         strokeJoin=Paint.Join.ROUND
     }
     when(tool){
-        Tool.Box -> c.drawRect(b,ink)
-        Tool.Oval -> c.drawOval(b,ink)
-        Tool.Image -> image?.let {
+        MarkupTool.Box -> c.drawRect(b,ink)
+        MarkupTool.Oval -> c.drawOval(b,ink)
+        MarkupTool.Image -> image?.let {
             ink.alpha=95
             val scale=min(b.width()/it.width,b.height()/it.height)
             b.inset((b.width()-scale*it.width)/2,(b.height()-scale*it.height)/2)
             c.drawBitmap(it,null,b,ink)
         }
-        Tool.Text,Tool.Watermark,Tool.Numbers -> {
-            val label=if(tool==Tool.Numbers) (index+1).toString() else text
+        MarkupTool.Text,MarkupTool.Watermark,MarkupTool.Numbers -> {
+            val label=if(tool==MarkupTool.Numbers) (index+1).toString() else text
             val brush=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize=100f
-                color=if(tool==Tool.Watermark) 0x62555555 else Color.BLACK
+                color=if(tool==MarkupTool.Watermark) 0x62555555 else Color.BLACK
                 typeface=Typeface.DEFAULT
             }
             val width=ceil(brush.measureText(label)).toInt().coerceAtLeast(1)+4
@@ -78,7 +78,7 @@ internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
             c.restore()
         }
         else -> {
-            if(tool==Tool.Highlight){ ink.color=0x70ffda00; ink.strokeWidth=w*.035f }
+            if(tool==MarkupTool.Highlight){ ink.color=0x70ffda00; ink.strokeWidth=w*.035f }
             val path=Path()
             points.forEachIndexed { i,p ->
                 if(i==0) path.moveTo(p.x*w,p.y*h) else path.lineTo(p.x*w,p.y*h)
@@ -91,7 +91,7 @@ internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
 internal fun overlay(marks:List<Mark>,index:Int,aspect:Float):Bitmap? {
     val visible=marks.filter { it.visible(index) }
     if(visible.isEmpty()) return null
-    val edge=if(visible.all {it.tool==Tool.Numbers}) 768 else 1800
+    val edge=if(visible.all {it.tool==MarkupTool.Numbers}) 768 else 1800
     val w=(edge*min(1f,aspect)).roundToInt().coerceAtLeast(1)
     val h=(edge*min(1f,1/aspect)).roundToInt().coerceAtLeast(1)
     val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
