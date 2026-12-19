@@ -168,7 +168,7 @@ private fun Licenses() {
     val resources = LocalContext.current.resources
     val notices by produceState("", resources) {
         value = withContext(Dispatchers.IO) {
-            listOf(R.raw.inter_ofl, R.raw.ibmplexsansarabic_ofl).joinToString("\n\n") {
+            listOf(R.raw.apache_2, R.raw.inter_ofl, R.raw.ibmplexsansarabic_ofl).joinToString("\n\n") {
                 resources.openRawResource(it).bufferedReader().use { reader -> reader.readText() }
             }
         }
@@ -176,7 +176,12 @@ private fun Licenses() {
     AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.oss_licenses)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("AndroidX · Kotlin · Dagger · OpenCV", style = MaterialTheme.typography.titleMedium)
+                Detail("Apache License 2.0")
+                Spacer(Modifier.height(Ara.gap))
                 Text("Inter · IBM Plex Sans Arabic", style = MaterialTheme.typography.titleMedium)
+                Detail("SIL Open Font License 1.1")
+                HorizontalDivider(Modifier.padding(vertical = Ara.gap))
                 Text(notices, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -189,8 +194,10 @@ private data class Tool(val name: Int, val icon: ImageVector, val action: () -> 
 private fun ToolGroup(title: Int, vararg tools: Tool) {
     AraSectionHeader(stringResource(title))
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = ((maxWidth.value + 12) / (110 * LocalDensity.current.fontScale.coerceAtLeast(1f)))
+        val capacity = ((maxWidth.value + 12) / (110 * LocalDensity.current.fontScale.coerceAtLeast(1f)))
             .toInt().coerceIn(1, 4)
+        val rows = (tools.size + capacity - 1) / capacity
+        val columns = (tools.size + rows - 1) / rows
         Column(verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
             tools.toList().chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
@@ -209,7 +216,7 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
         ToolGroup(R.string.tools_scan,
             Tool(R.string.home_scan, scanIcon) { scan(0, false) },
             Tool(R.string.book, bookIcon) { scan(1, false) },
-            Tool(R.string.receipt, Icons.Default.Person) { scan(2, false) },
+            Tool(R.string.receipt, receiptIcon) { scan(2, false) },
             Tool(R.string.batch, batchIcon) { scan(3, false) })
         ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
         AraSectionHeader(stringResource(R.string.tools_pdf))

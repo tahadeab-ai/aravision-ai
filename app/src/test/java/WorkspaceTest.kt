@@ -69,6 +69,7 @@ class WorkspaceTest {
         ui.onNodeWithTag("nav-Library").assertIsSelected()
         ui.onNodeWithTag("nav-Settings").performClick()
         ui.onNodeWithText("Open-source licenses").performScrollTo().performClick()
+        ui.onNodeWithText("Apache License 2.0").assertExists()
         ui.onNodeWithText("Inter · IBM Plex Sans Arabic").assertExists()
         ui.onNodeWithText("Close").performClick()
         ui.onNodeWithTag("nav-Settings").assertIsSelected()

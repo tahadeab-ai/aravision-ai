@@ -170,3 +170,10 @@ internal val batchIcon = glyph("Batch") {
     moveTo(10f, 8f); horizontalLineTo(17f)
     moveTo(10f, 12f); horizontalLineTo(15f)
 }
+
+internal val receiptIcon = glyph("Receipt") {
+    moveTo(5f, 3f); horizontalLineTo(19f); verticalLineTo(21f)
+    lineTo(15.5f, 18f); lineTo(12f, 21f); lineTo(8.5f, 18f); lineTo(5f, 21f); close()
+    moveTo(9f, 8f); horizontalLineTo(15f)
+    moveTo(9f, 12f); horizontalLineTo(13f)
+}
