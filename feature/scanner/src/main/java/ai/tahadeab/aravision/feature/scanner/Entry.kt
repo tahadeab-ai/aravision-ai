@@ -125,7 +125,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     var resumed by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
     val gate=s.gate
-    var auto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultAuto) }
+    val auto=s.automatic ?: defaultAuto
     var phase by remember { mutableStateOf(gate.phase) }
     var requestId by remember { mutableStateOf<Long?>(null) }
     fun cancel(){
@@ -168,10 +168,10 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
             requestId=null
             s.taking=false
             phase=gate.phase
-            auto=false
+            s.setAuto(false)
             s.failed=true
         }
-        val f=try { s.target() } catch(_:Exception){ failShot();return }
+        val f=try { s.captureStage() } catch(_:Exception){ failShot();return }
         try {
             c.flashMode=if(flash && flashOn && !torch) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
             c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
@@ -196,13 +196,13 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         kotlinx.coroutines.delay(12_000)
         if(requestId==id){
             unavailable=true
-            auto=false
+            s.setAuto(false)
             cancel()
         }
     }
     LaunchedEffect(s.busy,s.confirm,s.failed,s.mode){
         if(!s.taking){
-            if(s.failed)auto=false
+            if(s.failed)s.setAuto(false)
             cancel()
         }
     }
@@ -249,7 +249,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                         if(ready) Toggle(R.string.lock_capture,auto,available){
                             cancel()
                             s.failed=false
-                            auto=!auto
+                            s.setAuto(!auto)
                         }
                         if(flash && ready){
                             Toggle(R.string.flash,flashOn,available){flashOn=!flashOn;torch=false}

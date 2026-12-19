@@ -98,7 +98,7 @@ class DraftTest {
         settle(s)
         s.replacing=true
         s.adjust(null)
-        val duplicate=s.target()
+        val duplicate=s.captureStage()
         job.shots.last().file.copyTo(duplicate)
         s.capture(duplicate,1)
         settle(s)
@@ -113,6 +113,23 @@ class DraftTest {
         assertFalse(s.failed)
         assertEquals(listOf(file,job.shots.last().file),requireNotNull(store.read()).shots.map { it.file })
         assertFalse(job.shots.first().file.exists())
+    }
+    @Test fun cleanupOnlyExpiresUnfinishedCameraFiles(){
+        val job=fixture()
+        store.write(job)
+        val staged=store.captureStage(job.id)
+        image(staged,0)
+        val recent=store.captureStage(job.id)
+        image(recent,1)
+        val now=System.currentTimeMillis()
+        check(staged.setLastModified(now-90_000_000L))
+        store.cleanStages(now)
+        assertFalse(staged.exists())
+        assertTrue(recent.exists())
+        val completed=store.completeCapture(job.id,recent)
+        assertTrue(completed.isFile)
+        assertFalse(recent.exists())
+        requireNotNull(store.read()).shots.forEach(store::validate)
     }
     @Test fun largeBatchJournalAndOrderedPublication(){
         val job=fixture()

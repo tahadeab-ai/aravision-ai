@@ -37,6 +37,29 @@ internal class DraftStore(root:File, scans:File,
         if(free(dir)<1024L*1024) throw IOException("Insufficient capture storage")
         return child(dir,UUID.randomUUID().toString()+".jpg")
     }
+    fun captureStage(id:String):File {
+        val dest=target(id)
+        return child(dest.parentFile!!,dest.name+".part")
+    }
+    fun completeCapture(id:String,stage:File):File {
+        require(stage==child(directory(id),stage.name) && stage.name.endsWith(".jpg.part"))
+        val file=input(id,stage.name.removeSuffix(".part"))
+        check(!file.exists())
+        Files.move(stage.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE)
+        return file
+    }
+    // Only unfinished CameraX outputs are eligible. Never infer abandonment from draft age.
+    fun cleanStages(now:Long=System.currentTimeMillis()){
+        root.listFiles()?.forEach { dir ->
+            if(!dir.isDirectory || dir.canonicalFile!=dir ||
+                runCatching { uuid(dir.name) }.isFailure) return@forEach
+            for(file in dir.listFiles().orEmpty()){
+                if(file.isFile && file.canonicalFile==file && file.name.endsWith(".jpg.part") &&
+                    runCatching { uuid(file.name.removeSuffix(".jpg.part")) }.isSuccess &&
+                    file.lastModified() in 1L..(now-86_400_000L)) file.delete()
+            }
+        }
+    }
     fun digest(file:File):String {
         val md=MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->

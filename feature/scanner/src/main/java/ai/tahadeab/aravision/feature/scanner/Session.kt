@@ -67,6 +67,14 @@ fun decode(f:File, limit:Int=0):Bitmap {
 
 internal class Session(app:Application,private val state:androidx.lifecycle.SavedStateHandle):AndroidViewModel(app) {
     private val store=DraftStore(File(app.noBackupFilesDir,"drafts"),File(app.filesDir,"scans"))
+    init { viewModelScope.launch(Dispatchers.IO){ runCatching { store.cleanStages() } } }
+    var automatic by mutableStateOf(state.get<Boolean>("automatic"))
+        private set
+    fun setAuto(enabled:Boolean){
+        automatic=enabled
+        state["automatic"]=enabled
+    }
+    fun captureStage()=store.captureStage(doc)
     private var doc=UUID.randomUUID().toString()
     private val sources=mutableStateListOf<Shot>()
     val pending get()=if(mode==Mode.BATCH) sources.toList() else sources.drop(cursor)
@@ -159,9 +167,12 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     }
     fun capture(file:File,id:Long)=task {
         try {
-            processCapture(file)
+            if(file.name.endsWith(".part")){
+                val completed=try { store.completeCapture(doc,file) } finally { file.delete() }
+                processCapture(completed)
+            } else processCapture(file)
         } finally {
-            gate.finish(id,android.os.SystemClock.elapsedRealtime(),sources.any { it.file==file })
+            gate.finish(id,android.os.SystemClock.elapsedRealtime(),sources.any { it.file.name==file.name.removeSuffix(".part") })
         }
     }
     private suspend fun processCapture(file:File){
@@ -400,6 +411,8 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         failed=false
         split=false
         state.remove<String>("mode")
+        automatic=null
+        state.remove<Boolean>("automatic")
     }
     fun discard(){
         if(busy)return
