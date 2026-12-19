@@ -55,6 +55,11 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
         }
     }
     val file=ready
+    var reading by remember { mutableStateOf(false) }
+    if(reading && file!=null) {
+        PdfReader(file,filename,file.path) { reading=false }
+        return
+    }
     AlertDialog(onDismissRequest={if(job==null) open=false},title={Text("PDF")},text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if(job!=null) {
@@ -62,6 +67,7 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
                 Text("$count / ${paths.size}")
             } else if(file!=null) {
                 Text(filename)
+                TextButton(onClick={reading=true}) { Text(stringResource(R.string.read_pdf)) }
                 if(saved) Text(stringResource(R.string.saved))
                 TextButton(onClick={runTask {
                     val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".files",file,filename)

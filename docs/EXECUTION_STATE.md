@@ -7,7 +7,8 @@
 - CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50525881666) passed build, crop and runtime. 69 unit tests passed, none skipped. Emulator verified page count, dimensions, orientation, color order, fit/fill, margins, cancellation, invalid images and cleanup. Imported image reached PDF Save/Share in Viewer (pdf-settings.png, pdf-ready.png). External provider completion not tested.
 - Export uses PdfDocument for single images and streams multi-page JPEG objects. PdfRenderer checks every page before atomic publication in private cache. External Save copies validated bytes through SAF, whose providers cannot guarantee atomic replacement. Failed saves can be retried from the ready dialog.
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
-- Next task ID: T19, NOT_STARTED.
+- T19 in progress. Verify lazy PDF display, navigation, resource cleanup and emulator screenshots in Android M2.
+- Next task ID: T20, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
 

@@ -131,4 +131,12 @@
     <string name="pdf_error">PDF export failed. Check images, margins and storage, then retry.</string>
     <string name="pdf_create">Create PDF</string>
     <string name="pdf_cancel">Cancel</string>
+    <string name="read_pdf">Open PDF</string>
+    <string name="read_width">Fit width</string>
+    <string name="read_page">Fit page</string>
+    <string name="read_jump">Go to page</string>
+    <string name="read_pages">Pages</string>
+    <string name="read_locked">Password required or access restricted</string>
+    <string name="read_bad">Damaged or unsupported PDF</string>
+    <string name="read_info">Document details</string>
 </resources>

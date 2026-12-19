@@ -220,6 +220,7 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
             Tool(R.string.batch, batchIcon) { scan(3, false) })
         ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
         AraSectionHeader(stringResource(R.string.tools_pdf))
+        OpenPdf()
         Detail(stringResource(R.string.pdf_instructions))
         ToolGroup(R.string.tools_docs, Tool(R.string.open_library, Icons.Default.List, library))
     }

@@ -29,6 +29,16 @@ internal fun checkPdf(cache:File) {
             val progress=mutableListOf<Int>()
             createPdf(target,pages.take(colors.size),options,::decode,progress={progress.add(it)})
             check(progress==(1..colors.size).toList())
+            val reader=ReadingSession(target)
+            reader.use {
+                check(it.count==colors.size)
+                check(it.image(0,160)===it.image(0,160))
+                check(runCatching { it.image(it.count,160) }.isFailure)
+                check(pageIndex("0",it.count)==null && pageIndex("1",it.count)==0)
+                check(pageIndex((it.count+1).toString(),it.count)==null)
+            }
+            check(runCatching { reader.image(0,160) }.isFailure)
+            check(runCatching { ReadingSession(red).use {} }.isFailure)
             PdfRenderer(ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
                 check(pdf.pageCount==colors.size)
                 colors.forEachIndexed { i,color ->

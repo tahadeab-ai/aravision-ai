@@ -197,6 +197,14 @@ class RuntimeNavigationTest {
             ui.onAllNodes(hasText("Save") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
         }
         screen("pdf-ready",dialog=true)
+        tap("Open PDF")
+        ui.waitUntil(15000) { ui.onAllNodesWithTag("pdf-page-0").fetchSemanticsNodes().isNotEmpty() }
+        screen("pdf-viewer",dialog=true)
+        tap("Pages")
+        ui.waitUntil(10000) { ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+        screen("pdf-thumbnails",dialog=true)
+        ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
+        waitText("Open PDF")
         ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         try {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)

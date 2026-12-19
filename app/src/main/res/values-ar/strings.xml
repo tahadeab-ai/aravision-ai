@@ -131,4 +131,12 @@
     <string name="pdf_error">تعذّر تصدير PDF. تحقق من الصور والهوامش ومساحة التخزين ثم أعد المحاولة.</string>
     <string name="pdf_create">إنشاء PDF</string>
     <string name="pdf_cancel">إلغاء</string>
+    <string name="read_pdf">فتح PDF</string>
+    <string name="read_width">ملاءمة العرض</string>
+    <string name="read_page">ملاءمة الصفحة</string>
+    <string name="read_jump">انتقال إلى صفحة</string>
+    <string name="read_pages">الصفحات</string>
+    <string name="read_locked">يتطلب كلمة مرور أو الوصول مقيّد</string>
+    <string name="read_bad">ملف PDF تالف أو غير مدعوم</string>
+    <string name="read_info">تفاصيل المستند</string>
 </resources>
