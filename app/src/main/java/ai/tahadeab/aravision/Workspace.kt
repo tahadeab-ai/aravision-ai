@@ -289,12 +289,14 @@ fun Workspace(dao:LibraryDao){
                     style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 Text(stringResource(R.string.count,shown.size),Modifier.testTag("library-count"),
                     color=MaterialTheme.colorScheme.primary)
-                AraSearchField(query,stringResource(R.string.find),fieldModifier=Modifier.testTag("library-search")) {
+                val filters=remember { androidx.compose.ui.focus.FocusRequester() }
+                AraSearchField(query,stringResource(R.string.find),fieldModifier=Modifier.testTag("library-search"),
+                    onSearch={filters.requestFocus()}) {
                     query=it; finishSelection()
                 }
                 Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
-                    AraFilterChip(stringResource(R.string.select_docs),selecting){ selecting=!selecting;selection=emptySet() }
+                    AraFilterChip(stringResource(R.string.select_docs),selecting,modifier=Modifier.focusRequester(filters)){ selecting=!selecting;selection=emptySet() }
                     AraFilterChip(stringResource(if(grid)R.string.list_view else R.string.grid_view),false){
                         grid=!grid;prefs.edit().putBoolean("grid",grid).apply()
                     }

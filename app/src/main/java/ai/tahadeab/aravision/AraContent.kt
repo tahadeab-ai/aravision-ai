@@ -96,12 +96,13 @@ fun AraDocumentCard(title: String, metadata: String, thumbnail: @Composable () -
 
 @Composable
 fun AraSearchField(value: String, label: String, enabled: Boolean = true, error: String? = null,
-                   fieldModifier: Modifier = Modifier, onChange: (String) -> Unit) {
+                   fieldModifier: Modifier = Modifier, onSearch: (() -> Unit)? = null,
+                   onChange: (String) -> Unit) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
         OutlinedTextField(value, onChange, fieldModifier.fillMaxWidth(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }), enabled = enabled, singleLine = true,
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() ?: focus.clearFocus() }), enabled = enabled, singleLine = true,
             label = { Text(label) }, leadingIcon = { Icon(Icons.Default.Search, null) },
             isError = error != null, supportingText = error?.let { { Text(it) } }, shape = Ara.panel,
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent))
@@ -109,8 +110,9 @@ fun AraSearchField(value: String, label: String, enabled: Boolean = true, error:
 }
 
 @Composable
-fun AraFilterChip(title: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    FilterChip(selected, onClick, { Text(title) }, Modifier.heightIn(min = Ara.target), enabled = enabled,
+fun AraFilterChip(title: String, selected: Boolean, enabled: Boolean = true,
+                  modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilterChip(selected, onClick, { Text(title) }, modifier.heightIn(min = Ara.target), enabled = enabled,
         leadingIcon = if (selected) { { Icon(Icons.Default.Check, null) } } else null)
 }
 
