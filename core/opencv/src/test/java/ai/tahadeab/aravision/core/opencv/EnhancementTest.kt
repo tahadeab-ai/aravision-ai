@@ -29,6 +29,14 @@ class EnhancementTest {
         assertEquals(gray(0),bw[810])
         assertEquals(gray(255),bw[405])
     }
+    @Test fun documentKeepsColouredArtworkUniformAtPaperBoundary(){
+        val teal=0xff1c5e68.toInt()
+        val src=IntArray(80*40){if(it%80<40)teal else gray(255)}
+        val doc=process(src,80,0,40,Preset.MAGIC_COLOR,Tune(),5)
+        assertEquals(doc[20],doc[39])
+        assertTrue((doc[39] and 255)<120)
+        assertEquals(gray(255),doc[40])
+    }
     @Test fun noiseAndDetail(){
         val src=IntArray(81){gray(if(it==40)150 else 130)}
         fun center(t:Tune)=process(src,9,0,9,Preset.ORIGINAL,t,2)[40] and 255

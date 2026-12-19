@@ -48,7 +48,14 @@ internal fun process(pixels:IntArray,width:Int,first:Int,rows:Int,p:Preset,t:Tun
         val detail=gray-mean(x,y,1)
         val smooth=if(abs(detail)<36) t.noise else 0
         val lift=(245-bg).coerceAtLeast(0)*gray/max(60,bg)
-        val adjusted=gray+(t.sharp-smooth)*detail/100+lift*(if(document)100 else t.shadows)/100+
+        // Estimate paper illumination on neutral areas without bleaching coloured artwork.
+        val red=c shr 16 and 255
+        val green=c shr 8 and 255
+        val blue=c and 255
+        val chroma=maxOf(red,green,blue)-minOf(red,green,blue)
+        val paper=if(document) (90-2*chroma).coerceAtLeast(0) else 0
+        val strength=paper+(100-paper)*t.shadows/100
+        val adjusted=gray+(t.sharp-smooth)*detail/100+lift*strength/100+
             (if(auto) (255-gray)*gray/650 else 0)
         val level=tone(adjusted)
         val mono=when(p){
