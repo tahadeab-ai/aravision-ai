@@ -36,9 +36,10 @@ class RuntimeNavigationTest {
         for(i in bounds.indices) for(j in 0 until i)
             check(!bounds[i].overlaps(bounds[j])) { "Overlapping controls $i and $j" }
     }
-    private fun screen(name:String) {
+    private fun screen(name:String, dialog:Boolean=false) {
         ui.waitForIdle()
-        val bitmap=ui.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
+        val bitmap=if(dialog) requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+            else ui.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
         val dir=File(context.getExternalFilesDir(null),"screens").apply { mkdirs() }
         File(dir,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
         val colors=mutableSetOf<Int>()
@@ -190,12 +191,12 @@ class RuntimeNavigationTest {
         screen("07-reopen")
         ui.onNodeWithText("PDF").performScrollTo().performClick()
         waitText("Create PDF")
-        screen("pdf-settings")
+        screen("pdf-settings",dialog=true)
         tap("Create PDF")
         ui.waitUntil(15000) {
             ui.onAllNodes(hasText("Save") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
         }
-        screen("pdf-ready")
+        screen("pdf-ready",dialog=true)
         ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         try {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
