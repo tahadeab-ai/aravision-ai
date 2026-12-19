@@ -188,10 +188,10 @@ private fun Licenses() {
         confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.close)) } })
 }
 
-private data class Tool(val name: Int, val icon: ImageVector, val action: () -> Unit)
+internal data class Tool(val name: Int, val icon: ImageVector, val action: () -> Unit)
 
 @Composable
-private fun ToolGroup(title: Int, vararg tools: Tool) {
+internal fun ToolGroup(title: Int, vararg tools: Tool) {
     AraSectionHeader(stringResource(title))
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val capacity = ((maxWidth.value + 12) / (110 * LocalDensity.current.fontScale.coerceAtLeast(1f)))
@@ -225,6 +225,7 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
         Button({ editor(true) }) { Text(stringResource(R.string.merge_docs)) }
         Button({ editor(false) }) { Text(stringResource(R.string.organize_docs)) }
         Detail(stringResource(R.string.pdf_instructions))
+        ConversionTools()
         ToolGroup(R.string.tools_docs, Tool(R.string.open_library, Icons.Default.List, library))
     }
 }

@@ -156,4 +156,23 @@
     <string name="duplicate_pdf">تكرار</string>
     <string name="earlier_pdf">تحريك لأعلى</string>
     <string name="later_pdf">تحريك لأسفل</string>
+    <string name="cv_title">التحويل والضغط</string>
+    <string name="cv_pdf">صور إلى PDF</string>
+    <string name="cv_page">صفحة PDF إلى JPEG أو PNG</string>
+    <string name="cv_image">تحويل صورة أو تغيير أبعادها</string>
+    <string name="cv_opt">ضغط PDF</string>
+    <string name="cv_lossless">يحافظ الضغط البنيوي على النص والرسومات المتجهة دون إعادة ضغط الصور بفقدان الجودة. لا يدعم الملفات الموقعة أو المشفرة.</string>
+    <string name="cv_quality">دقة الإخراج · ضغط JPEG يفقد بعض التفاصيل. يحفظ PNG البكسلات بعد التحجيم.</string>
+    <string name="cv_edge">الضلع الأطول بحد أقصى (١–٣٢٠٠ بكسل)</string>
+    <string name="cv_number">رقم الصفحة</string>
+    <string name="cv_many">حتى ٢٠ صورة · المجموع ٣٢ ميبيبايت · A4</string>
+    <string name="cv_one">اختر ملفًا واحدًا حتى ٣٢ ميبيبايت</string>
+    <string name="cv_pick">اختيار ومعالجة</string>
+    <string name="cv_sizes">الإدخال %1$d بايت · الإخراج %2$d بايت</string>
+    <string name="cv_save">حفظ نسخة جديدة</string>
+    <string name="cv_cancelled">أُلغيت العملية. تحقق من عدم وجود ملف ناقص في الوجهة.</string>
+    <string name="cv_fail">تعذرت العملية. تحقق من الملف والصفحة والحجم والتخزين. قد يكون الحفظ غير مكتمل.</string>
+    <string name="cv_done">حُفظت النسخة</string>
+    <string name="cv_same">لم ينخفض الحجم. حُذفت النسخة المؤقتة وبقي الأصل دون تغيير.</string>
+    <string name="cv_presets">حجم صغير|متوازن|جودة عالية</string>
 </resources>

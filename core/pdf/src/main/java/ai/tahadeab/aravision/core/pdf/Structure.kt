@@ -22,7 +22,7 @@ fun ranges(input:String, count:Int):List<IntRange> {
     }
 }
 
-private fun openPdf(context:Context,file:File):PDDocument {
+internal fun openPdf(context:Context,file:File):PDDocument {
     PDFBoxResourceLoader.init(context.applicationContext)
     val doc=PDDocument.load(file)
     try {

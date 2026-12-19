@@ -123,7 +123,7 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
 }
 
 @Composable
-private fun PdfChoice(labels:List<String>,selected:Int,choose:(Int)->Unit) {
+internal fun PdfChoice(labels:List<String>,selected:Int,choose:(Int)->Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         labels.forEachIndexed { i,label -> FilterChip(i==selected,{choose(i)},{Text(label)}) }
     }

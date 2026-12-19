@@ -156,4 +156,23 @@
     <string name="duplicate_pdf">Duplicate</string>
     <string name="earlier_pdf">Move up</string>
     <string name="later_pdf">Move down</string>
+    <string name="cv_title">Convert and compress</string>
+    <string name="cv_pdf">Images to PDF</string>
+    <string name="cv_page">PDF page to JPEG or PNG</string>
+    <string name="cv_image">Convert or resize image</string>
+    <string name="cv_opt">Compress PDF</string>
+    <string name="cv_lossless">Structural optimization preserves text and vectors without lossy image recompression. Signed and encrypted PDFs are unsupported.</string>
+    <string name="cv_quality">Resolution preset · JPEG uses lossy compression. PNG retains pixels after resizing.</string>
+    <string name="cv_edge">Maximum long edge (1–3200 px)</string>
+    <string name="cv_number">Page number</string>
+    <string name="cv_many">Up to 20 images · 32 MiB total · A4</string>
+    <string name="cv_one">Select one file up to 32 MiB</string>
+    <string name="cv_pick">Choose and process</string>
+    <string name="cv_sizes">Input %1$d bytes · Output %2$d bytes</string>
+    <string name="cv_save">Save a new copy</string>
+    <string name="cv_cancelled">Cancelled. Check for an incomplete destination file.</string>
+    <string name="cv_fail">Could not finish. Check the file, page, size and storage. A save may be incomplete.</string>
+    <string name="cv_done">Copy saved</string>
+    <string name="cv_same">No size reduction. The candidate was discarded and the original is unchanged.</string>
+    <string name="cv_presets">Small file size|Balanced|High quality</string>
 </resources>

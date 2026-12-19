@@ -82,6 +82,33 @@ internal fun checkPdf(cache:File) {
         val originals=listOf(target,other)
         val bytes=originals.map { it.readBytes() }
         val output=File(dir,"merged.pdf")
+        check(rasterSize(50000,50000,3200).let { it.first*it.second<=6000000 })
+        check(rasterSize(1,100000,3200)==(1 to 3200))
+        for(png in listOf(true,false)) {
+            convertImage(target,output,2,png,Quality.STANDARD,120)
+            val image=android.graphics.BitmapFactory.decodeFile(output.path)
+            check(image.width==120 && image.height==60 && Color.red(image.getPixel(60,30))>220)
+            image.recycle()
+            val resized=File(dir,"small")
+            convertImage(output,resized,null,!png,Quality.SMALL,60)
+            val small=android.graphics.BitmapFactory.decodeFile(resized.path)
+            check(small.width==60 && small.height==30)
+            small.recycle()
+            check(output.delete() && resized.delete())
+        }
+        var calls=0
+        check(runCatching {
+            convertImage(red,output,null,false,Quality.HIGH,100){ if(++calls==3) throw CancellationException() }
+        }.exceptionOrNull() is CancellationException && !output.exists())
+        check(runCatching { convertImage(target,output,3,true,Quality.HIGH,100) }.isFailure && !output.exists())
+        check(runCatching { transferBytes(byteArrayOf(1,2).inputStream(),java.io.ByteArrayOutputStream(),1){} }.isFailure)
+        val padded=File(dir,"padded.pdf")
+        padded.writeBytes(bytes.first()+ByteArray(1024){32})
+        val size=optimizePdf(context,padded,output){_,_->}
+        check(size==output.length() && size<padded.length() && inspectPdf(context,output)==2)
+        check(output.delete() && padded.delete())
+        check(runCatching { optimizePdf(context,target,output){_,_->throw CancellationException()} }
+            .exceptionOrNull() is CancellationException && !output.exists())
         val refs=listOf(SheetRef(1,0),SheetRef(0,0,90),SheetRef(0,1))
         val extracted=ranges("2,1,2",3).flatMap { refs.slice(it) }
         organize(context,originals,extracted,output)
