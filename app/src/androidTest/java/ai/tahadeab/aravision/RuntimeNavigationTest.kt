@@ -62,12 +62,13 @@ class RuntimeNavigationTest {
         waitText("Add PDF")
         val vector=File(context.cacheDir,"exports/pages.pdf")
         vector.parentFile!!.mkdirs()
-        android.graphics.pdf.PdfDocument().use { doc ->
+        val doc=android.graphics.pdf.PdfDocument()
+        try {
             val page=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(180,240,1).create())
             page.canvas.drawText("AraVision",18f,72f,android.graphics.Paint().apply {textSize=22f})
             doc.finishPage(page)
             vector.outputStream().use { doc.writeTo(it) }
-        }
+        } finally { doc.close() }
         val pdfUri=FileProvider.getUriForFile(context,context.packageName+".files",vector)
         Intents.init()
         try {
