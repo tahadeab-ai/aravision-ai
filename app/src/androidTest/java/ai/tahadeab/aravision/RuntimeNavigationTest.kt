@@ -58,7 +58,8 @@ class RuntimeNavigationTest {
         rotated.delete()
         output.delete()
         try {
-            android.graphics.pdf.PdfDocument().use { doc ->
+            val doc=android.graphics.pdf.PdfDocument()
+            try {
                 val page=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(300,420,1).create())
                 val brush=android.graphics.Paint().apply { textSize=22f }
                 page.canvas.drawText("AraVision",26f,54f,brush)
@@ -68,7 +69,7 @@ class RuntimeNavigationTest {
                 for(y in 120..340 step 20) page.canvas.drawLine(26f,y.toFloat(),270f,y.toFloat(),brush)
                 doc.finishPage(page)
                 source.outputStream().use { doc.writeTo(it) }
-            }
+            } finally { doc.close() }
             checkMarkup(context,source,rotated,output)
             ReadingSession(source).use { session ->
                 ui.activityRule.scenario.onActivity { it.setContent { AraTheme(false){PdfEditor(session,source,0){}} } }
