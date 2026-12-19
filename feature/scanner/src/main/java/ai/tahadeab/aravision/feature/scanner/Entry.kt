@@ -427,8 +427,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
             }
         }
     }
-    glass {
-    SliderRow {
+    glass { SliderRow {
         if(r.editing){
             Button(enabled=!s.busy,onClick={s.adjust(r.copy(editing=false))}){Text(stringResource(R.string.next))}
         } else Button(enabled=result!=null && !s.busy,onClick={if(s.review===r && !s.busy)s.save(dao,rtl,title,done)}){
@@ -457,8 +456,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
                     detectTapGestures(onPress={before=true;try {tryAwaitRelease()} finally {before=false}})
                 }.padding(14.dp))
         }
-    }
-}
+    } }
 }
 
 @Composable
@@ -474,8 +472,9 @@ private fun Handles(image:Bitmap,points:Array<Pt>,turns:Int,enabled:Boolean,
     val odd=turns%2!=0
     val iw=if(odd) image.height else image.width
     val ih=if(odd) image.width else image.height
+    val margin=with(LocalDensity.current){14.dp.toPx()}
     fun extent(w:Float,h:Float,z:Float):Offset {
-        val scale=minOf(w/iw,h/ih)*z
+        val scale=minOf((w-2*margin).coerceAtLeast(1f)/iw,(h-2*margin).coerceAtLeast(1f)/ih)*z
         return Offset(iw*scale,ih*scale)
     }
     fun project(p:Pt,center:Offset,span:Offset):Offset {
@@ -515,8 +514,8 @@ private fun Handles(image:Bitmap,points:Array<Pt>,turns:Int,enabled:Boolean,
                     val focus=event.calculateCentroid(useCurrent=false)-mid
                     val offset=focus+(pan-focus)*(z/zoom)+delta
                     val span=extent(w,h,z)
-                    val x=maxOf(0f,(span.x-w)/2)
-                    val y=maxOf(0f,(span.y-h)/2)
+                    val x=maxOf(0f,(span.x-w)/2+margin)
+                    val y=maxOf(0f,(span.y-h)/2+margin)
                     pan=Offset(offset.x.coerceIn(-x,x),offset.y.coerceIn(-y,y))
                     zoom=z
                 }
@@ -541,7 +540,7 @@ private fun Handles(image:Bitmap,points:Array<Pt>,turns:Int,enabled:Boolean,
         fun pos(i:Int)=project(points[i],origin,span)
         val shade=Path().apply {
             fillType=PathFillType.EvenOdd
-            addRect(androidx.compose.ui.geometry.Rect(Offset.Zero,size))
+            addRect(androidx.compose.ui.geometry.Rect(origin-span/2f,origin+span/2f))
             moveTo(pos(0).x,pos(0).y)
             for(i in 1..3)lineTo(pos(i).x,pos(i).y)
             close()

@@ -133,7 +133,15 @@ class RuntimeNavigationTest {
             ui.onNodeWithText("Rotate right").performScrollTo().performClick()
             ui.onNodeWithText("Auto edges").performScrollTo().performClick()
             ui.onNodeWithText("Cancel crop").performScrollTo().performClick()
+            ui.onNodeWithText("Full frame").performScrollTo().performClick()
             ui.onNodeWithText("Preview").performScrollTo()
+            val inset=14f*context.resources.displayMetrics.density
+            ui.onNodeWithTag("crop-canvas").performTouchInput {
+                val start=androidx.compose.ui.geometry.Offset(inset,center.y-(width-2*inset)*.375f)
+                swipe(start,start+androidx.compose.ui.geometry.Offset(width*.16f,width*.1f),400)
+            }
+            ui.waitForIdle()
+            screen("crop-adjusted")
         } finally { Intents.release() }
         tap("Preview")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
