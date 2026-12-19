@@ -11,6 +11,9 @@ adb install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-
 adb shell pm clear "$pkg"
 timeout 90 adb shell am instrument -w -e class ai.tahadeab.aravision.OrganizationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/organization.txt
 grep -q 'OK (1 test)' runtime-evidence/organization.txt
+adb shell pm clear "$pkg"
+timeout 90 adb shell am instrument -w -e class ai.tahadeab.aravision.InteropTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/interop.txt
+grep -q 'OK (1 test)' runtime-evidence/interop.txt
 status=0
 for attempt in 1 2; do
     adb shell pm clear "$pkg"

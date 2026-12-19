@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private val copyLock = Mutex()
+internal val copyLock = Mutex()
 private val batchName = Regex("batch-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 internal fun checkedSource(root: File, path: String): File = File(path).canonicalFile.also {

@@ -26,7 +26,7 @@ import java.util.Date
 
 @Composable
 internal fun Dashboard(
-    catalog: Catalog,
+    importFiles: () -> Unit, catalog: Catalog,
     dao: LibraryDao, documents: List<DocumentEntity>, loading: Boolean, failed: Boolean,
     retry: () -> Unit, privateMode: Boolean, prefs: SharedPreferences,
     scroll: LazyGridState, search: String, onSearch: (String) -> Unit,
@@ -87,7 +87,9 @@ internal fun Dashboard(
                     Triple(R.string.home_enhance, Icons.Default.Edit, { scan(0, true) }),
                     Triple(R.string.home_more, Icons.Default.Build, tools),
                     Triple(R.string.merge_docs, batchIcon, { editor(true) }),
-                    Triple(R.string.organize_docs, bookIcon, { editor(false) })
+                    Triple(R.string.organize_docs, bookIcon, { editor(false) }),
+                    Triple(R.string.import_files, photoIcon, importFiles),
+                    Triple(R.string.open_library, Icons.Default.List, library)
                 )
                 val count = if (config.screenWidthDp / scale < 380) 2 else 4
                 shortcuts.chunked(count).forEach { group ->

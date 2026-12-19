@@ -1,5 +1,8 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.feature.scanner.readMedia
+import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
@@ -68,22 +71,9 @@ private data class InputPdf(val uri:Uri,val name:String,val file:File,val reader
                 try {
                     val input=withContext(Dispatchers.IO){
                         require(uri.scheme=="content")
-                        val name=resolver.query(uri,arrayOf("_display_name"),null,null,null)?.use {
-                            if(it.moveToFirst()) it.getString(0) else null
-                        } ?: "PDF"
-                        requireNotNull(resolver.openInputStream(uri)).use { src ->
-                            file.outputStream().use { dst ->
-                                val buffer=ByteArray(65536)
-                                while(true){
-                                    ensureActive()
-                                    val n=src.read(buffer)
-                                    if(n<0) break
-                                    bytes+=n
-                                    require(bytes<=64L*1024*1024)
-                                    dst.write(buffer,0,n)
-                                }
-                            }
-                        }
+                        val name="PDF "+(inputs.size+1)
+                        require(readMedia(resolver,uri,file,64L*1024*1024-bytes)==PDF_TYPE)
+                        bytes+=file.length()
                         val count=inspectPdf(context,file)
                         val session=ReadingSession(file).also {reader=it}
                         require(count==session.count)
@@ -110,17 +100,7 @@ private data class InputPdf(val uri:Uri,val name:String,val file:File,val reader
                     organize(context,files,batch,file){ ensureActive(); progress=it }
                     ReadingSession(file).use { check(it.count==batch.size) }
                     ensureActive()
-                    requireNotNull(resolver.openOutputStream(uri,"wt")).use { dst ->
-                        file.inputStream().use { src ->
-                            val buffer=ByteArray(65536)
-                            while(true){
-                                ensureActive()
-                                val n=src.read(buffer)
-                                if(n<0) break
-                                dst.write(buffer,0,n)
-                            }
-                        }
-                    }
+                    saveDocument(context,uri,file)
                 } finally { file.delete() }
             }
             pending=pending.drop(1)

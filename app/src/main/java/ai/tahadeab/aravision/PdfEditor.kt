@@ -1,5 +1,8 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.feature.scanner.readMedia
+import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
+
 import ai.tahadeab.aravision.core.pdf.annotatePdf
 import ai.tahadeab.aravision.feature.scanner.decode
 import android.graphics.Bitmap
@@ -71,19 +74,7 @@ import kotlinx.coroutines.*
             val bitmap=withContext(Dispatchers.IO){
                 val tmp=File.createTempFile("stamp",null,ctx.cacheDir)
                 try {
-                    requireNotNull(ctx.contentResolver.openInputStream(uri)).use { src ->
-                        tmp.outputStream().use { out ->
-                            val buffer=ByteArray(16384)
-                            var total=0
-                            while(true){
-                                val n=src.read(buffer)
-                                if(n<0) break
-                                total+=n
-                                require(total<=8388608)
-                                out.write(buffer,0,n)
-                            }
-                        }
-                    }
+                    require(readMedia(ctx.contentResolver,uri,tmp,8388608L)!=PDF_TYPE)
                     decode(tmp,768)
                 } finally { tmp.delete() }
             }
@@ -99,9 +90,7 @@ import kotlinx.coroutines.*
                     val job=currentCoroutineContext()
                     annotatePdf(ctx,file,tmp){ i,aspect -> job.ensureActive(); overlay(marks,i,aspect) }
                     job.ensureActive()
-                    requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { out ->
-                        tmp.inputStream().use { check(it.copyTo(out)==tmp.length()) }
-                    }
+                    saveDocument(ctx,uri,tmp)
                 } finally { tmp.delete() }
             }
             message=ctx.getString(R.string.edit_copy_saved)

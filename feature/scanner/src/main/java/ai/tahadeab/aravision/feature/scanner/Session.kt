@@ -182,6 +182,8 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         if(mode.reviewingAfter(count,replace)) open()
     }
     fun import(uris:List<Uri>)=task {
+        require(uris.size<=50)
+        var remaining=128L*1024*1024
         require(mode.guide==null || count+uris.size<=2)
         for(uri in uris){
             var file=target()
@@ -190,21 +192,9 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 withContext(Dispatchers.IO) {
                     require(uri.scheme=="content")
                     val resolver=getApplication<Application>().contentResolver
-                    requireNotNull(resolver.openInputStream(uri)).use { input ->
-                        file.outputStream().use { output ->
-                            val buffer=ByteArray(65536)
-                            while(true){
-                                ensureActive()
-                                val n=input.read(buffer)
-                                if(n<0) break
-                                output.write(buffer,0,n)
-                            }
-                        }
-                    }
-                    val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                    BitmapFactory.decodeFile(file.path,opts)
-                    require(opts.outWidth>0 && opts.outHeight>0)
-                    val mime=requireNotNull(opts.outMimeType)
+                    val mime=readMedia(resolver,uri,file,remaining)
+                    require(mime != PDF_TYPE)
+                    remaining-=file.length()
                     val ext=when(mime){
                         "image/jpeg" -> "jpg"
                         "image/png" -> "png"

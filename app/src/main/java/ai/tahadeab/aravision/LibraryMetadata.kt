@@ -23,6 +23,8 @@ internal suspend fun inspectPages(groups: Map<String, List<PageEntity>>) = group
             val file = File(path)
             if (file.isFile) bytes += file.length() else complete = false
         }
+        if (page.position==0 && page.processedPath!=null &&
+            runCatching { isPdfOriginal(File(page.originalPath)) }.getOrDefault(false)) formats.add("PDF")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(page.processedPath ?: page.originalPath, bounds)
         bounds.outMimeType?.takeIf { it.startsWith("image/") }

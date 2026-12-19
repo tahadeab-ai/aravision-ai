@@ -205,4 +205,11 @@
     <string name="org_hint">افصل الوسوم بفواصل. اترك الحقل فارغًا للمسح.</string>
     <string name="org_invalid">اسم غير صالح أو مجلد مكرر</string>
     <string name="org_search">ابحث بالاسم أو الوسم. استخدم ^ لبداية الاسم مع مراعاة حالة الأحرف.</string>
+    <string name="import_files">استيراد ملفات</string>
+    <string name="imported_pdf">ملف PDF مستورد</string>
+    <string name="imported_image">صورة مستوردة</string>
+    <string name="confirm_import">استيراد %1$d من الملفات إلى المكتبة؟</string>
+    <string name="import_failed">تعذر الاستيراد. تحقق من الإذن والتنسيق والمساحة. الحد 20 ملفًا و32 ميبيبايت للملف و64 ميبيبايت و100 صفحة إجمالًا.</string>
+    <string name="share_pdfs">مشاركة بصيغة PDF</string>
+    <string name="original_pdf">فتح PDF الأصلي</string>
 </resources>

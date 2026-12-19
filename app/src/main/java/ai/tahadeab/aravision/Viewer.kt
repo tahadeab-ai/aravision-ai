@@ -1,6 +1,5 @@
 package ai.tahadeab.aravision
 
-import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -17,7 +16,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.feature.scanner.decode
 import kotlinx.coroutines.*
@@ -83,24 +81,23 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         scope.launch {
             try {
                 val share=withContext(Dispatchers.IO) {
-                    val target=uri ?: File(ctx.cacheDir,"exports").let { dir ->
-                        dir.mkdirs()
-                        dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
-                        FileProvider.getUriForFile(ctx,ctx.packageName+".files",File.createTempFile("scan",".jpg",dir))
-                    }
-                    val bitmap=decode(File(path),2560)
+                    val source=checkedSource(File(ctx.filesDir,"scans"),path)
+                    val file=File.createTempFile("scan",".jpg",exportDir(ctx))
                     try {
-                        requireNotNull(ctx.contentResolver.openOutputStream(target,"wt")).use {
-                            check(bitmap.compress(Bitmap.CompressFormat.JPEG,ctx.getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
-                        }
-                    } finally { bitmap.recycle() }
-                    target
+                        val bitmap=decode(source,2560)
+                        try {
+                            file.outputStream().use {
+                                check(bitmap.compress(Bitmap.CompressFormat.JPEG,ctx.getSharedPreferences("workspace",0)
+                                    .getInt("quality",95).coerceIn(75,95),it))
+                                it.fd.sync()
+                            }
+                        } finally { bitmap.recycle() }
+                        if(uri!=null) saveDocument(ctx,uri,file)
+                        file
+                    } catch(e:Throwable){ file.delete(); throw e }
+                    finally { if(uri!=null) file.delete() }
                 }
-                if(uri==null) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                    type="image/jpeg"
-                    putExtra(Intent.EXTRA_STREAM,share)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                },null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if(uri==null) ctx.sendExports(listOf(share),"image/jpeg")
                 else message=R.string.saved
             } catch(e:CancellationException){throw e}
             catch(_:Exception){message=R.string.unavailable}
@@ -124,8 +121,16 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         val items=pages
         if(items==null) { LinearProgressIndicator(); return@Column }
         if(items.isEmpty()){Text(stringResource(R.string.unavailable));return@Column}
+        val pdf by produceState<File?>(null,items) {
+            value=withContext(Dispatchers.IO) {
+                runCatching { checkedSource(File(ctx.filesDir,"scans"),items.first().originalPath)
+                    .takeIf { isPdfOriginal(it) } }.getOrNull()
+            }
+        }
+        var readOriginal by rememberSaveable(doc.id){ mutableStateOf(false) }
+        if(readOriginal) pdf?.let { PdfReader(it,"document.pdf",doc.id){readOriginal=false} }
         val pager=rememberPagerState { items.size }
-        fun path(i:Int)=items[i].let { if(original) it.originalPath else it.processedPath?:it.originalPath }
+        fun path(i:Int)=items[i].let { if(original && pdf==null) it.originalPath else it.processedPath?:it.originalPath }
         HorizontalPager(pager,Modifier.weight(1f)) { i ->
             var zoom by remember(i,original){mutableFloatStateOf(1f)}
             var pan by remember(i,original){mutableStateOf(Offset.Zero)}
@@ -144,9 +149,10 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         if(message!=0) Text(stringResource(message))
         Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.page,pager.currentPage+1,items.size))
-            FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
+            if(pdf!=null) TextButton({readOriginal=true}){ Text(stringResource(R.string.original_pdf)) }
+            else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
             PdfExport(doc.title,items.indices.map { path(it) },!busy)
-            TextButton(enabled=!busy,onClick={pending=path(pager.currentPage);picker.launch("AraVision.jpg")}){Text(stringResource(R.string.export_image))}
+            TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
             TextButton(enabled=!busy,onClick={export(path(pager.currentPage),null)}){Text(stringResource(R.string.share))}
         }
     }

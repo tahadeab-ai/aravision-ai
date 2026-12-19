@@ -1,6 +1,8 @@
 package ai.tahadeab.aravision
 
-import android.content.Intent
+import ai.tahadeab.aravision.feature.scanner.readMedia
+import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
+
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -20,7 +22,6 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import java.io.File
 
@@ -71,32 +72,21 @@ internal class ReadingSession(file:File):java.io.Closeable {
                 val u=android.net.Uri.parse(source)
                 val resolver=ctx.contentResolver
                 val result=withContext(Dispatchers.IO){
-                    val title=resolver.query(u,arrayOf("_display_name"),null,null,null)?.use {
-                        if(it.moveToFirst()) it.getString(0) else null
-                    }
-                    val dir=File(ctx.cacheDir,"exports").apply { mkdirs() }
-                    val target=File.createTempFile("reader-", ".pdf",dir)
+                    val target=File.createTempFile("reader-", ".pdf",ctx.cacheDir)
                     try {
-                        requireNotNull(resolver.openInputStream(u)).use { input ->
-                            target.outputStream().use { out ->
-                                val buffer=ByteArray(65536)
-                                while(true){
-                                    ensureActive()
-                                    val n=input.read(buffer)
-                                    if(n<0) break
-                                    out.write(buffer,0,n)
-                                }
-                            }
-                        }
+                        require(readMedia(resolver,u,target)==PDF_TYPE)
+                        ReadingSession(target).use { require(it.count<=500) }
+                        target
                     } catch(e:Exception){target.delete(); throw e}
-                    target to title
                 }
-                name=result.second ?: name
-                copy=result.first
+                copy=result
             } catch(e:CancellationException){throw e}
             catch(_:Exception){failed=true;uri=null}
         }
-        copy?.let { PdfReader(it,name,source){uri=null} } ?: Dialog({uri=null}){
+        copy?.let {
+            DisposableEffect(it) { onDispose { it.delete() } }
+            PdfReader(it,name,source){uri=null}
+        } ?: Dialog({uri=null}){
             CircularProgressIndicator()
         }
     }
@@ -125,9 +115,8 @@ internal class ReadingSession(file:File):java.io.Closeable {
         if(dest!=null) scope.launch {
             try {
                 withContext(Dispatchers.IO){
-                    requireNotNull(ctx.contentResolver.openOutputStream(dest,"wt")).use { out ->
-                        file.inputStream().use { check(it.copyTo(out)==file.length()) }
-                    }
+                    require(dest.toString()!=id)
+                    saveDocument(ctx,dest,file)
                 }
                 status=R.string.saved
             } catch(_:Exception){status=R.string.unavailable}
@@ -143,12 +132,23 @@ internal class ReadingSession(file:File):java.io.Closeable {
                         TextButton({try {save.launch(name)}catch(_:Exception){status=R.string.unavailable}}){Text(stringResource(R.string.save))}
                         TextButton({
                             try {
-                                val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".files",file,name)
-                                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                                    type="application/pdf"
-                                    putExtra(Intent.EXTRA_STREAM,uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                },null))
+                                scope.launch {
+                                    try {
+                                        val copy=withContext(Dispatchers.IO) {
+                                            val output=File.createTempFile("shared-", ".pdf",exportDir(ctx))
+                                            try {
+                                                file.inputStream().use { src ->
+                                                    output.outputStream().use { dst ->
+                                                        check(transferBytes(src,dst,268435456L){ensureActive()}==file.length())
+                                                    }
+                                                }
+                                                output
+                                            } catch(e:Throwable){ output.delete(); throw e }
+                                        }
+                                        ctx.sendExports(listOf(copy),PDF_TYPE)
+                                    } catch(e:CancellationException){ throw e }
+                                    catch(_:Exception){status=R.string.unavailable}
+                                }
                             } catch(_:Exception){status=R.string.unavailable}
                         }){Text(stringResource(R.string.share))}
                     }

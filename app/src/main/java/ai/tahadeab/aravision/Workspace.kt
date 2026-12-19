@@ -28,7 +28,6 @@ import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ai.tahadeab.aravision.core.database.*
@@ -42,7 +41,7 @@ import java.text.DateFormat
 private val Gutter = Ara.margin
 
 @Composable
-fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
+internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, incoming:Incoming? = null){
     val contextForRecovery = LocalContext.current
     LaunchedEffect(dao) {
         withContext(Dispatchers.IO) {
@@ -116,6 +115,7 @@ fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
     CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
         AraTheme(dark) {
+            val importFiles=rememberImport(dao,incoming) { opened=null; tab=2 }
             val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
             val showNav=tab!=1 && selected==null
             val routes=mapOf(AraDestination.Home to 0, AraDestination.Library to 2,
@@ -145,10 +145,10 @@ fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
                             }){tab=2}
                         }
                         tab==3->SettingsScreen(settings) { BackupControls(dao,prefs) }
-                        tab==4->ToolsScreen(scan) { tab=2 }
-                        tab==0->Dashboard(catalog,dao,docs,rows==null,dbError,{retry++},hide,prefs,
+                        tab==4->ToolsScreen(scan,importFiles) { tab=2 }
+                        tab==0->Dashboard(importFiles,catalog,dao,docs,rows==null,dbError,{retry++},hide,prefs,
                             homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
-                        else->Shelf(organization,catalog,dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
+                        else->Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
                     }
                     }
                 }
@@ -157,7 +157,7 @@ fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
     }
 }
 
-@Composable private fun Shelf(organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
+@Composable private fun Shelf(importFiles:()->Unit,organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
     prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
@@ -255,6 +255,7 @@ fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
                         grid=!grid;prefs.edit().putBoolean("grid",grid).apply()
                     }
                     AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
+                    AraFilterChip(stringResource(R.string.import_files),false,onClick=importFiles)
                     types.forEach { type ->
                         AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
                     }
@@ -280,6 +281,17 @@ fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null){
                 }
                 if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
                     Text(selection.size.toString())
+                    if(folder!=2) TextButton(enabled=!copying && selection.size<=20,onClick={
+                        val targets=docs.filter { it.id in selection }
+                        copying=true
+                        scope.launch {
+                            try { shareDocuments(ctx,targets,groups); finishSelection() }
+                            catch(e:CancellationException){ throw e }
+                            catch(_:Exception){ Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
+                            catch(_:OutOfMemoryError){ Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
+                            finally { copying=false }
+                        }
+                    }) { Text(stringResource(R.string.share_pdfs)) }
                     if(folder!=0) TextButton(enabled=!copying,onClick={move(0);branch=""}){Text(stringResource(R.string.restore_docs))}
                     if(folder==0) TextButton(enabled=!copying,onClick={move(1)}){Text(stringResource(R.string.move_docs))}
                     if(folder!=2) TextButton(enabled=!copying,onClick={confirm=true}){Text(stringResource(R.string.trash_docs))}

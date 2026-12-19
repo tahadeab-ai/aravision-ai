@@ -205,4 +205,11 @@
     <string name="org_hint">Separate tags with commas. Leave blank to clear.</string>
     <string name="org_invalid">Invalid name or duplicate folder</string>
     <string name="org_search">Search titles and tags. Use ^ for a case-sensitive title prefix.</string>
+    <string name="import_files">Import files</string>
+    <string name="imported_pdf">Imported PDF</string>
+    <string name="imported_image">Imported image</string>
+    <string name="confirm_import">Import %1$d files into your library?</string>
+    <string name="import_failed">Cannot import these files. Check access, format and available space. Select up to 20 files, 32 MiB each, 64 MiB and 100 pages total.</string>
+    <string name="share_pdfs">Share as PDFs</string>
+    <string name="original_pdf">Open original PDF</string>
 </resources>

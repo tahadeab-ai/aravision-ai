@@ -1,5 +1,8 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.feature.scanner.readMedia
+import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
+
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
 import android.net.Uri
@@ -38,6 +41,7 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
         active()
         val n=input.read(buffer)
         if(n<0) break
+        require(n>0)
         total+=n
         require(total<=limit)
         out.write(buffer,0,n)
@@ -84,10 +88,7 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
         val file=ready
         if(uri!=null && file!=null) runTask {
             require(uri !in sources)
-            val count=requireNotNull(resolver.openOutputStream(uri,"wt")).use { out ->
-                file.inputStream().use { transferBytes(it,out,file.length()){ensureActive()} }
-            }
-            check(count==file.length())
+            saveDocument(context,uri,file)
             status=R.string.cv_done
         }
     }
@@ -103,9 +104,9 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
                 val files=uris.mapIndexed { i,uri ->
                     progress="${i+1} / ${uris.size}"
                     File(dir,i.toString()).also { f ->
-                        total+=requireNotNull(resolver.openInputStream(uri)).use { input ->
-                            f.outputStream().use { transferBytes(input,it,33554432L-total){ensureActive()} }
-                        }
+                        val type=readMedia(resolver,uri,f,33554432L-total)
+                        require((type==PDF_TYPE)==(mode==Mode.OPT || mode==Mode.PAGE))
+                        total+=f.length()
                     }
                 }
                 val first=files.first()

@@ -2,7 +2,6 @@ package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.*
@@ -12,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import java.io.File
 
@@ -47,9 +45,7 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
         val file=ready
         if(uri!=null && file!=null) runTask {
             withContext(Dispatchers.IO) {
-                requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { output ->
-                    file.inputStream().use { input -> check(input.copyTo(output)==file.length()) }
-                }
+                saveDocument(ctx,uri,file)
             }
             saved=true
         }
@@ -70,12 +66,7 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
                 TextButton(onClick={reading=true}) { Text(stringResource(R.string.read_pdf)) }
                 if(saved) Text(stringResource(R.string.saved))
                 TextButton(onClick={runTask {
-                    val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".files",file,filename)
-                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type="application/pdf"
-                        putExtra(Intent.EXTRA_STREAM,uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    },null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    ctx.sendExports(listOf(file),"application/pdf")
                 }}) { Text(stringResource(R.string.share)) }
             } else {
                 OutlinedTextField(name,{name=it},singleLine=true,label={Text(stringResource(R.string.rename))})

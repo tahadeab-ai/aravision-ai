@@ -211,7 +211,7 @@ internal fun ToolGroup(title: Int, vararg tools: Tool) {
 }
 
 @Composable
-internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
+internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, library: () -> Unit) {
     Page(R.string.tools) {
         ToolGroup(R.string.tools_scan,
             Tool(R.string.home_scan, scanIcon) { scan(0, false) },
@@ -226,6 +226,6 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
         Button({ editor(false) }) { Text(stringResource(R.string.organize_docs)) }
         Detail(stringResource(R.string.pdf_instructions))
         ConversionTools()
-        ToolGroup(R.string.tools_docs, Tool(R.string.open_library, Icons.Default.List, library))
+        ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library, Icons.Default.List, library))
     }
 }

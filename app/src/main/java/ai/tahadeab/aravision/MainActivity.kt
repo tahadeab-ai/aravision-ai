@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Workspace(db.library(), db.organization()) }
+        val input = if (savedInstanceState == null) externalInput(this,intent) else null
+        setContent { Workspace(db.library(), db.organization(), input) }
     }
 }
