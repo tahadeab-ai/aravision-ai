@@ -1,15 +1,16 @@
 # AraVision AI execution checkpoint
 
-- Current task: T16, IN_PROGRESS. Presets and tests implemented. Validate Android M2 and record evidence.
-- Last completed task: T15, CI_VERIFIED. Offline book capture supports single pages or spreads. Midpoint estimate, manual gutter, rotation and selectable reading order precede independent perspective crops, enhancements and page retakes. Each output retains its source. No curved-page dewarping.
-- Latest verified product commit: `0cd855d0e379328b671daf167f4352a66686ecc4`.
+- Current and last completed task: T16, CI_VERIFIED. Document and whiteboard use editable perspective crops. Receipts preserve full sections in order without stitching. ID and business cards support guides and optional second sides. Photos start full-frame in original color.
+- Latest verified product commit: `d99fdf707e8196e8fb6c023ca2d4b08d279ffb4d`.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50511908289) passed build, crop and runtime. 63 unit tests passed, none skipped. Scanner coverage includes rotated splits, invalid positions, RTL/LTR, journal and replacement. Reviewed runtime-evidence book-gutter.png, book-right.png and book-left.png (42%, right first). Emulator discarded the pair after reviewing both crops and tested save/reopen on a single page.
-- Blockers: none for T15 CI. Production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50514137340) passed build, crop and runtime. 65 unit tests passed, none skipped, including defaults, ratios, side order, independent edits and restoration. Emulator regression coverage does not exercise every preset.
+- Blockers: none for T16 CI. Production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
 - Next task ID: T17, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
+
+- At T28 check tall receipt detail and section order, card guides and side retakes, whiteboard glare and perspective, and natural photo colors.
 
 - At T28 check real document edges and print detail, all EXIF orientations, RTL gesture alignment, pinch/pan precision and memory pressure on large imports.
 - At T28 validate automatic capture on real documents, quality thresholds, preview latency, batch duplicate suppression, manual override, capture timeout and interrupted shots during rotation, navigation, backgrounding and permission revocation.
