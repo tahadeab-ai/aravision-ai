@@ -59,6 +59,9 @@ internal class DraftStore(root:File, scans:File,
             require(input(job.id,shot.file.name)==shot.file)
             val item=JSONObject().put("file",shot.file.name).put("hash",shot.hash)
                 .put("split",shot.split).put("preset",shot.preset.name)
+            shot.page?.let { page ->
+                item.put("gutter",page.gutter).put("orientation",page.turns).put("right",page.right)
+            }
             shot.edit?.let { e ->
                 val points=JSONArray()
                 for(p in e.corners) points.put(p.x).put(p.y)
@@ -97,7 +100,9 @@ internal class DraftStore(root:File, scans:File,
                         Tune(a.getInt(0),a.getInt(1),a.getInt(2),a.getInt(3),a.getInt(4),a.getInt(5),a.getInt(6))
                     } ?: Tune())
             }
-            Shot(file,item.getBoolean("split"),Preset.valueOf(item.getString("preset")),item.getString("hash"),edit)
+            Shot(file,item.getBoolean("split"),Preset.valueOf(item.getString("preset")),item.getString("hash"),edit,
+                if(item.has("gutter")) BookPage(item.getDouble("gutter"),item.getInt("orientation"),
+                    item.getBoolean("right")) else null)
         }
         val cursor=obj.getInt("cursor")
         require(cursor in shots.indices && shots.take(cursor).all { it.edit!=null })

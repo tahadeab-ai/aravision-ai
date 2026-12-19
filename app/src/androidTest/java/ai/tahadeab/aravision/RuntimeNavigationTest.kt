@@ -118,6 +118,26 @@ class RuntimeNavigationTest {
             ui.waitUntil(5000){ui.onAllNodesWithText("Continue").fetchSemanticsNodes().isEmpty()}
             ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
             tap("Close")
+            tap("Book")
+            ui.onNodeWithText("Split spread").performScrollTo().performClick()
+            tap("Gallery")
+            waitText("Right page first")
+            ui.onNodeWithContentDescription("Adjust book gutter").performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress){ it(.42f) }
+            tap("Right page first")
+            screen("book-gutter")
+            tap("Split spread")
+            waitText("Right page")
+            screen("book-right")
+            tap("Preview")
+            ui.waitUntil(15000){ui.onAllNodes(hasText("Next page") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+            tap("Next page")
+            waitText("Left page")
+            screen("book-left")
+            ui.onNodeWithText("Discard all").performScrollTo().performClick()
+            ui.onNode(hasText("Discard all") and hasAnyAncestor(isDialog())).performClick()
+            waitText("Close")
+            tap("Close")
             tap("Import photos")
             ui.waitForIdle()
             check(Intents.getIntents().isNotEmpty()) { "Picker was not launched" }

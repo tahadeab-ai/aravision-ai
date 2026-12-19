@@ -1,6 +1,7 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T14, CI_VERIFIED. Offline scanner enhancement renders from the unchanged crop and draft parameters. Native-size export uses a 32 MP input/output guard and tiled filter buffers.
+- Current task: T15 IN_PROGRESS. Split in oriented source coordinates, journal independent edits, check ordering and replacement, then validate through Android M2.
+- Last completed task: T14, CI_VERIFIED. Offline scanner enhancement renders from the unchanged crop and draft parameters. Native-size export uses a 32 MP input/output guard and tiled filter buffers.
 - Latest verified product commit: `6fb161fdda4d7eaedb0caea10d53627d1fb2d42d`.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.

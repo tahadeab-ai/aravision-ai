@@ -15,7 +15,7 @@ import java.util.UUID
 import kotlinx.coroutines.*
 
 internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
-internal data class Shot(val file:File,val split:Boolean,val preset:Preset,val hash:String,var edit:Edit?=null)
+internal data class Shot(val file:File,val split:Boolean,val preset:Preset,val hash:String,var edit:Edit?=null,val page:BookPage?=null)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
     val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true, val detected:Array<Pt> = corners,val tune:Tune=Tune())
 internal fun Review.unchanged() = !shot.split && turns==0 && tune==Tune() && preset==Preset.ORIGINAL &&
@@ -52,7 +52,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     private val sources=mutableStateListOf<Shot>()
     val pending get()=sources.drop(cursor)
     var replacing by mutableStateOf(false)
-    val canRetake get()=finalShot && mode!=Mode.BATCH
+    val canRetake get()=(finalShot || sources.getOrNull(cursor)?.page!=null) && mode!=Mode.BATCH
     private var cursor=0
     var mode by mutableStateOf(Mode.AUTO)
     var split by mutableStateOf(false)
@@ -117,22 +117,23 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     }
     private suspend fun add(file:File,replace:Boolean=false){
         withContext(Dispatchers.Default){ decode(file,120).recycle() }
-        val book=mode==Mode.DOCUMENT_BOOK && split
+        val old=if(replace) sources[cursor] else null
+        val book=mode==Mode.DOCUMENT_BOOK && split && (old==null || old.split)
         val shot=withContext(Dispatchers.IO) {
             java.io.RandomAccessFile(file,"rw").use { it.fd.sync() }
             Shot(file,book,if(mode==Mode.RECEIPT_ID) Preset.BW_HIGH_CONTRAST else Preset.ORIGINAL,store.digest(file))
         }
-        val old=if(replace) sources.last() else null
-        val next=snapshot().copy(shots=(if(replace) sources.dropLast(1) else sources)+shot,reviewing=mode!=Mode.BATCH)
+        val updated=sources.toMutableList()
+        if(replace) updated[cursor]=shot else updated.add(shot)
+        val next=snapshot().copy(shots=updated,reviewing=mode!=Mode.BATCH)
         withContext(NonCancellable) {
             withContext(Dispatchers.IO){store.write(next)}
             if(old!=null) {
-                sources.removeAt(sources.lastIndex)
+                sources[cursor]=shot
                 count-=if(old.split) 2 else 1
                 replacing=false
-                withContext(Dispatchers.IO){old.file.delete()}
-            }
-            sources.add(shot)
+                if(sources.none { it.file==old.file }) withContext(Dispatchers.IO){old.file.delete()}
+            } else sources.add(shot)
         }
         count+=if(book) 2 else 1
     }
@@ -212,8 +213,26 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 cursor=next.cursor
                 count-=if(removed.split) 2 else 1
                 review=null
-                withContext(Dispatchers.IO){removed.file.delete()}
+                if(remaining.none { it.file==removed.file }) withContext(Dispatchers.IO){removed.file.delete()}
             }
+        }
+    }
+    fun divide(gutter:Double,turns:Int,rtl:Boolean)=task {
+        val current=requireNotNull(review)
+        require(current.shot.split)
+        val pair=bookOrder(gutter,turns,rtl).map { page ->
+            current.shot.copy(split=false,page=page,edit=Edit(page.bounds(),current.preset,
+                turns,true,rtl,current.tune))
+        }
+        val updated=sources.take(cursor)+pair+sources.drop(cursor+1)
+        val job=snapshot().copy(shots=updated)
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO){ store.write(job) }
+            sources.removeAt(cursor)
+            sources.addAll(cursor,pair)
+            val first=pair.first()
+            review=current.copy(shot=first,corners=first.edit!!.corners,turns=turns,
+                editing=true,detected=first.edit!!.corners)
         }
     }
     fun begin()=task { replacing=false; open() }
@@ -229,7 +248,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             catch(_:LinkageError){ null }
             catch(_:Exception){ null }
             finally { if(small!==bmp)small.recycle() }
-            val initial=corners?.takeIf { Geometry.validCrop(it) } ?: Vision.full
+            val initial=shot.page?.bounds() ?: corners?.takeIf { Geometry.validCrop(it) } ?: Vision.full
             shot.edit?.let {
                 Review(shot,bmp,it.corners.takeIf { q -> Geometry.validCrop(q) } ?: initial,
                     it.preset,it.turns,it.editing,initial,it.tune)

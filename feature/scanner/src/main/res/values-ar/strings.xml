@@ -74,4 +74,9 @@
     <string name="tone_reset">إعادة ضبط</string>
     <string name="tone_cancel">إلغاء التعديلات</string>
     <string name="tone_adjust">الضبط</string>
+    <string name="gutter">اضبط فاصل الصفحتين</string>
+    <string name="center_book">توسيط</string>
+    <string name="book_left">الصفحة اليسرى</string>
+    <string name="book_right">الصفحة اليمنى</string>
+    <string name="reset_page">إعادة ضبط الصفحة</string>
 </resources>

@@ -69,7 +69,10 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val review=session.review
-        if(review!=null) Editor(session,review,dao,!openGallery,glass,done)
+        if(review!=null) key(review.shot.file,review.shot.page) {
+            if(review.shot.split) Spread(session,review,!openGallery,glass)
+            else Editor(session,review,dao,!openGallery,glass,done)
+        }
         else if(openGallery) ImportOnly(session,::exit)
         else Capture(session,defaultAuto,initialMode,language,glass,::exit)
     }
@@ -316,7 +319,7 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                     LaunchedEffect(shots.size){if(shots.isNotEmpty()) list.scrollToItem(shots.lastIndex)}
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
                         LazyRow(Modifier.fillMaxWidth(),state=list,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            items(shots,key={it.file.name}){ shot ->
+                            items(shots,key={it.file.name+it.page?.right}){ shot ->
                                 val bitmap by produceState<Bitmap?>(null,shot.file){
                                     value=withContext(Dispatchers.IO){
                                         try { decode(shot.file,120) }
@@ -364,6 +367,50 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.Spread(s:Session,r:Review,fromCamera:Boolean,glass:ScannerGlass) {
+    val defaultRtl=LocalLayoutDirection.current==LayoutDirection.Rtl
+    var rtl by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultRtl) }
+    var gutter by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(.5f) }
+    val bitmap=remember(r.original){r.original.asImageBitmap()}
+    val label=stringResource(R.string.gutter)
+    BackHandler(enabled=!s.busy){s.adjust(null)}
+    Text("$label · ${(gutter*100).toInt()}%")
+    Canvas(Modifier.weight(1f).fillMaxWidth().padding(12.dp)){
+        val odd=r.turns%2!=0
+        val scale=minOf(size.width/(if(odd)bitmap.height else bitmap.width),
+            size.height/(if(odd)bitmap.width else bitmap.height))
+        val w=bitmap.width*scale
+        val h=bitmap.height*scale
+        rotate(r.turns*90f){
+            drawImage(bitmap,dstOffset=IntOffset((center.x-w/2).toInt(),(center.y-h/2).toInt()),
+                dstSize=IntSize(w.toInt().coerceAtLeast(1),h.toInt().coerceAtLeast(1)))
+        }
+        val x=center.x+(gutter-.5f)*(if(odd)h else w)
+        val half=(if(odd)w else h)/2
+        val top=Offset(x,center.y-half)
+        val bottom=Offset(x,center.y+half)
+        drawLine(Color.Black,top,bottom,4.dp.toPx())
+        drawLine(Color(0xFF5AF2BF),top,bottom,2.dp.toPx())
+    }
+    // The slider always tracks the physical left-to-right position on the photo.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
+        Slider(gutter,{gutter=it},Modifier.semantics { contentDescription=label },
+            enabled=!s.busy,valueRange=0.1f..0.9f)
+    }
+    SliderRow {
+        FilterChip(!rtl,{rtl=false},{Text(stringResource(R.string.left_first))},enabled=!s.busy)
+        FilterChip(rtl,{rtl=true},{Text(stringResource(R.string.right_first))},enabled=!s.busy)
+    }
+    glass { SliderRow {
+        Button(enabled=!s.busy,onClick={s.divide(gutter.toDouble(),r.turns,rtl)}){Text(stringResource(R.string.split))}
+        TextButton(enabled=!s.busy,onClick={gutter=.5f}){Text(stringResource(R.string.center_book))}
+        TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(turns=(r.turns+1)%4));gutter=.5f}){Text(stringResource(R.string.rotate))}
+        if(fromCamera && s.canRetake) TextButton(enabled=!s.busy,onClick={s.replacing=true;s.adjust(null)}){Text(stringResource(R.string.retake))}
+        TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
+    } }
 }
 
 @Composable
@@ -417,7 +464,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
     val title=stringResource(R.string.document)+" "+timestamp
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
         Text(stringResource(R.string.page_position,s.position,s.count))
-        if(r.shot.split) Text(stringResource(if(rtl) R.string.right_first else R.string.left_first)+" · ")
+        r.shot.page?.let { Text(stringResource(if(it.right) R.string.book_right else R.string.book_left)+" · ") }
         Text(stringResource(if(r.editing)R.string.adjust else R.string.enhance))
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(14.dp),contentAlignment=Alignment.Center){
@@ -432,10 +479,6 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
             val width=minOf(maxWidth,maxHeight*ratio)
             Box(Modifier.size(width,width/ratio)){
                 Image(image.asImageBitmap(),null,Modifier.fillMaxSize())
-                if(r.shot.split && !before) Canvas(Modifier.fillMaxSize()){
-                    if(r.turns%2==0)drawLine(Color(0xFF5AF2BF),Offset(size.width/2,0f),Offset(size.width/2,size.height),1.5.dp.toPx())
-                    else drawLine(Color(0xFF5AF2BF),Offset(0f,size.height/2),Offset(size.width,size.height/2),1.5.dp.toPx())
-                }
             }
         }
     }
@@ -451,10 +494,10 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
         if(r.editing){
             TextButton(enabled=!s.busy && undo!=null,onClick={undo?.let { reset++;s.adjust(it);undo=null }}){Text(stringResource(R.string.undo_crop))}
-            TextButton(enabled=!s.busy,onClick={change(r.copy(corners=Vision.full))}){Text(stringResource(R.string.reset))}
+            TextButton(enabled=!s.busy,onClick={change(r.copy(corners=r.shot.page?.bounds() ?: Vision.full))}){Text(stringResource(if(r.shot.page==null) R.string.reset else R.string.reset_page))}
         }
         if(r.editing){
-            TextButton(enabled=!s.busy,onClick={change(r.copy(corners=r.detected))}){Text(stringResource(R.string.auto_edges))}
+            if(r.shot.page==null) TextButton(enabled=!s.busy,onClick={change(r.copy(corners=r.detected))}){Text(stringResource(R.string.auto_edges))}
             TextButton(enabled=!s.busy,onClick={change(r.copy(turns=(r.turns+3)%4))}){Text(stringResource(R.string.turn_left))}
             TextButton(enabled=!s.busy,onClick={change(r.copy(turns=(r.turns+1)%4))}){Text(stringResource(R.string.turn_right))}
             TextButton(enabled=!s.busy,onClick={restore()}){Text(stringResource(R.string.cancel_crop))}

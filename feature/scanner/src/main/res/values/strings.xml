@@ -74,4 +74,9 @@
     <string name="tone_reset">Reset</string>
     <string name="tone_cancel">Cancel edits</string>
     <string name="tone_adjust">Adjustments</string>
+    <string name="gutter">Adjust book gutter</string>
+    <string name="center_book">Center</string>
+    <string name="book_left">Left page</string>
+    <string name="book_right">Right page</string>
+    <string name="reset_page">Reset page</string>
 </resources>

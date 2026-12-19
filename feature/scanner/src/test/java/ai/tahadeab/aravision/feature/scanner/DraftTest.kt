@@ -65,6 +65,50 @@ class DraftTest {
         }
         return Draft(id,Mode.BATCH,false,shots,1,true)
     }
+    @Test fun splitOrderAndRotation() {
+        for(turns in 0..3) for(rtl in listOf(false,true)) {
+            val pages=bookOrder(.37,turns,rtl)
+            assertEquals(listOf(rtl,!rtl),pages.map { it.right })
+            for(page in pages) {
+                val q=page.bounds()
+                assertTrue(Geometry.validCrop(q))
+                val xs=q.map { Geometry.rotate(it,90*turns).x }
+                assertEquals(if(page.right) .37 else 0.0,xs.minOrNull()!!,1e-8)
+                assertEquals(if(page.right) 1.0 else .37,xs.maxOrNull()!!,1e-8)
+            }
+        }
+        for(x in listOf(-1.0,0.0,.09,.91,1.0,Double.NaN,Double.POSITIVE_INFINITY))
+            assertThrows(IllegalArgumentException::class.java){ bookOrder(x,0,false) }
+        assertThrows(IllegalArgumentException::class.java){ bookOrder(.5,4,true) }
+    }
+
+    @Test fun spreadJournalAndSinglePageRetake() {
+        val job=fixture()
+        val original=job.shots.first().copy(split=true,edit=null)
+        store.write(Draft(job.id,Mode.DOCUMENT_BOOK,true,listOf(original),0,true))
+        val s=Session(app,SavedStateHandle())
+        s.restore(Dao())
+        settle(s)
+        s.divide(.42,1,true)
+        settle(s)
+        s.adjust(s.review!!.copy(tune=Tune(light=12),turns=2))
+        val pair=store.read()!!.shots
+        assertEquals(listOf(true,false),pair.map { it.page!!.right })
+        assertEquals(12,pair.first().edit!!.tune.light)
+        assertEquals(Tune(),pair.last().edit!!.tune)
+        assertEquals(1,pair.last().edit!!.turns)
+        s.replacing=true
+        s.adjust(null)
+        val replacement=s.target()
+        image(replacement,1)
+        s.capture(replacement,1L)
+        settle(s)
+        val saved=store.read()!!
+        assertEquals(listOf(replacement,original.file),saved.shots.map { it.file })
+        assertEquals(2,store.pages(saved).size)
+        store.validate(original)
+    }
+
     @Test fun croppedLumaAndSavedRotation(){
         val buffer=java.nio.ByteBuffer.wrap(ByteArray(96){it.toByte()})
         buffer.position(3)
