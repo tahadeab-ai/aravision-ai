@@ -58,4 +58,20 @@
     <string name="turn_right">تدوير لليمين</string>
     <string name="auto_edges">حدود تلقائية</string>
     <string name="cancel_crop">إلغاء القص</string>
+    <string name="tone_auto">تلقائي</string>
+    <string name="tone_doc">مستند</string>
+    <string name="tone_binary">أبيض وأسود</string>
+    <string name="tone_adaptive">عتبة تكيفية</string>
+    <string name="tone_light">السطوع</string>
+    <string name="tone_contrast">التباين</string>
+    <string name="tone_saturation">التشبّع</string>
+    <string name="tone_sharp">الحدّة</string>
+    <string name="tone_noise">تقليل التشويش</string>
+    <string name="tone_shadow">تقليل الظلال</string>
+    <string name="tone_warmth">دفء الألوان</string>
+    <string name="tone_undo">تراجع</string>
+    <string name="tone_redo">إعادة</string>
+    <string name="tone_reset">إعادة ضبط</string>
+    <string name="tone_cancel">إلغاء التعديلات</string>
+    <string name="tone_adjust">الضبط</string>
 </resources>

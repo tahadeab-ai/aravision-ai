@@ -58,4 +58,20 @@
     <string name="turn_right">Rotate right</string>
     <string name="auto_edges">Auto edges</string>
     <string name="cancel_crop">Cancel crop</string>
+    <string name="tone_auto">Auto</string>
+    <string name="tone_doc">Document</string>
+    <string name="tone_binary">Black &amp; white</string>
+    <string name="tone_adaptive">Adaptive</string>
+    <string name="tone_light">Brightness</string>
+    <string name="tone_contrast">Contrast</string>
+    <string name="tone_saturation">Saturation</string>
+    <string name="tone_sharp">Sharpness</string>
+    <string name="tone_noise">Noise reduction</string>
+    <string name="tone_shadow">Shadow reduction</string>
+    <string name="tone_warmth">Warmth</string>
+    <string name="tone_undo">Undo</string>
+    <string name="tone_redo">Redo</string>
+    <string name="tone_reset">Reset</string>
+    <string name="tone_cancel">Cancel edits</string>
+    <string name="tone_adjust">Adjustments</string>
 </resources>

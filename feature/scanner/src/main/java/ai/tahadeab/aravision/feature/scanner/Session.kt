@@ -17,8 +17,8 @@ import kotlinx.coroutines.*
 internal enum class Mode { AUTO, DOCUMENT_BOOK, RECEIPT_ID, BATCH }
 internal data class Shot(val file:File,val split:Boolean,val preset:Preset,val hash:String,var edit:Edit?=null)
 internal data class Review(val shot:Shot,val original:Bitmap,val corners:Array<Pt>,
-    val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true, val detected:Array<Pt> = corners)
-internal fun Review.unchanged() = !shot.split && turns==0 && preset==Preset.ORIGINAL &&
+    val preset:Preset=shot.preset,val turns:Int=0,val editing:Boolean=true, val detected:Array<Pt> = corners,val tune:Tune=Tune())
+internal fun Review.unchanged() = !shot.split && turns==0 && tune==Tune() && preset==Preset.ORIGINAL &&
     Vision.full.withIndex().all { (i,p) -> p.distance(corners[i])<1e-8 }
 
 fun decode(f:File, limit:Int=0):Bitmap {
@@ -76,7 +76,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     }
     fun adjust(next:Review?,persist:Boolean=true) {
         review=next
-        if(next!=null) sources[cursor].edit=Edit(next.corners,next.preset,next.turns,next.editing,false)
+        if(next!=null) sources[cursor].edit=Edit(next.corners,next.preset,next.turns,next.editing,false,next.tune)
         if(persist) checkpoint()
     }
     fun restore(dao:LibraryDao)=task {
@@ -232,14 +232,14 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             val initial=corners?.takeIf { Geometry.validCrop(it) } ?: Vision.full
             shot.edit?.let {
                 Review(shot,bmp,it.corners.takeIf { q -> Geometry.validCrop(q) } ?: initial,
-                    it.preset,it.turns,it.editing,initial)
+                    it.preset,it.turns,it.editing,initial,it.tune)
             } ?: Review(shot,bmp,initial)
         }
         adjust(review)
     }
     fun save(dao:LibraryDao,rtl:Boolean,title:String,done:()->Unit)=task {
         val r=requireNotNull(review)
-        sources[cursor].edit=Edit(r.corners,r.preset,r.turns,r.editing,rtl)
+        sources[cursor].edit=Edit(r.corners,r.preset,r.turns,r.editing,rtl,r.tune)
         val job=snapshot()
         if(!finalShot){
             withContext(Dispatchers.IO){store.write(job.copy(cursor=cursor+1))}
@@ -262,9 +262,9 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                         ensureActive()
                         store.validate(shot)
                         val edit=requireNotNull(shot.edit)
-                        val source=decode(shot.file,2560)
+                        val source=decode(shot.file)
                         try {
-                            val plan=Review(shot,source,edit.corners,edit.preset,edit.turns,false)
+                            val plan=Review(shot,source,edit.corners,edit.preset,edit.turns,false,tune=edit.tune)
                             repeat(if(shot.split)2 else 1){ side ->
                                 val page=pages[index++]
                                 val orig=File(page.originalPath)
@@ -274,8 +274,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                                     orig.outputStream().use { input.copyTo(it);it.fd.sync() }
                                 }
                                 check(store.digest(orig)==shot.hash)
-                                val output=if(plan.unchanged()) source else Vision.render(source,edit.corners,
-                                    edit.preset,edit.turns,if(shot.split) side to edit.rtl else null)
+                                val output=if(plan.copy(preset=Preset.ORIGINAL,tune=Tune()).unchanged())
+                                    enhance(source,edit.preset,edit.tune)
+                                else Vision.render(source,edit.corners,
+                                    edit.preset,edit.turns,if(shot.split) side to edit.rtl else null,edit.tune)
                                 try { proc.outputStream().use {
                                     check(output.compress(Bitmap.CompressFormat.JPEG,getApplication<Application>().getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
                                     it.fd.sync()

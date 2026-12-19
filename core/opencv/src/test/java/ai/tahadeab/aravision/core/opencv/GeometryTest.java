@@ -16,6 +16,7 @@ public class GeometryTest {
     @Test public void perspectiveUsesSourcePixels(){
         Pt[] q={a,b,new Pt(.9,.8),new Pt(.1,.8)};
         assertArrayEquals(new int[]{1001,413},outputSize(q,1001,501));
+        assertArrayEquals(new int[]{4032,3024},outputSize(new Pt[]{a,b,c,d},4032,3024,Integer.MAX_VALUE));
         assertArrayEquals(new int[]{2560,1920},outputSize(new Pt[]{a,b,c,d},8000,6000));
         assertArrayEquals(new int[]{481,641},outputSize(new Pt[]{a,b,c,d},481,641));
     }

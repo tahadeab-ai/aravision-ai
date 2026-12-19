@@ -383,21 +383,33 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         s.adjust(baseline)
     }
     var before by remember { mutableStateOf(false) }
-    var result by remember(r) { mutableStateOf<Bitmap?>(null) }
+    var base by remember(r.original,r.corners,r.turns,r.editing){mutableStateOf<Bitmap?>(null)}
+    var rendered by remember(base){mutableStateOf<Pair<Review,Bitmap>?>(null)}
+    val result=rendered?.takeIf { it.first==r }?.second
     BackHandler(enabled=!s.busy){ when {
-        !r.editing -> s.adjust(r.copy(editing=true))
+        !r.editing -> s.adjust(baseline.copy(editing=true))
         r!=baseline -> restore()
         else -> s.adjust(null)
     } }
-    LaunchedEffect(r){
+    LaunchedEffect(r.original,r.corners,r.turns,r.editing){
         if(!r.editing)try {
-            result=if(r.unchanged()) r.original else Vision.render(r.original,r.corners,r.preset,r.turns)
+            base=if(r.copy(preset=Preset.ORIGINAL,tune=Tune()).unchanged()) r.original
+                else Vision.render(r.original,r.corners,Preset.ORIGINAL,r.turns)
         } catch(e:CancellationException){throw e}
         catch(e:Exception){s.failed=true}
         catch(_:LinkageError){s.failed=true}
         catch(_:OutOfMemoryError){s.failed=true}
     }
-    val image=if(before || r.editing)r.original else result
+    LaunchedEffect(base,r){
+        val source=base ?: return@LaunchedEffect
+        try {
+            kotlinx.coroutines.delay(45)
+            rendered=r to enhance(source,r.preset,r.tune)
+        } catch(e:CancellationException){throw e}
+        catch(_:Exception){s.failed=true}
+        catch(_:OutOfMemoryError){s.failed=true}
+    }
+    val image=if(r.editing) r.original else if(before) base else rendered?.second ?: base
     val locale=LocalConfiguration.current.locales[0]
     val timestamp=remember(r.shot.file,locale){
         DateFormat.getDateTimeInstance(DateFormat.DEFAULT,DateFormat.DEFAULT,locale).format(Date())
@@ -427,6 +439,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
             }
         }
     }
+    if(!r.editing) EnhancementPanel(r,base,!s.busy,s::adjust,s::checkpoint)
     glass { SliderRow {
         if(r.editing){
             Button(enabled=!s.busy,onClick={s.adjust(r.copy(editing=false))}){Text(stringResource(R.string.next))}
@@ -447,9 +460,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
             TextButton(enabled=!s.busy,onClick={restore()}){Text(stringResource(R.string.cancel_crop))}
         }
         if(!r.editing){
-            val names=listOf(R.string.original,R.string.magic,R.string.gray,R.string.bw)
-                Preset.entries.forEach { p -> FilterChip(r.preset==p,{s.adjust(r.copy(preset=p))},
-                    {Text(stringResource(names[p.ordinal]))},enabled=!s.busy) }
+                TextButton(enabled=!s.busy,onClick={s.adjust(baseline.copy(editing=true))}){Text(stringResource(R.string.tone_cancel))}
                 TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(editing=true))}){Text(stringResource(R.string.crop))}
                 TextButton(enabled=!s.busy,onClick={s.adjust(r.copy(turns=(r.turns+1)%4))}){Text(stringResource(R.string.rotate))}
                 Text(stringResource(R.string.hold),Modifier.pointerInput(Unit){

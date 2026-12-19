@@ -145,6 +145,15 @@ class RuntimeNavigationTest {
         } finally { Intents.release() }
         tap("Preview")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+        screen("enhance-original")
+        ui.onNodeWithText("Document").performScrollTo().performClick()
+        tap("Adjustments")
+        ui.onNodeWithContentDescription("Brightness").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.SetProgress){ it(18f) }
+        ui.onNodeWithText("Undo").performScrollTo().performClick()
+        ui.onNodeWithText("Redo").performScrollTo().performClick()
+        ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+        screen("enhance-adjusted")
         tap("Save document")
         ui.waitUntil(20000){ui.onAllNodesWithTag("library-title").fetchSemanticsNodes().isNotEmpty()}
         ui.activityRule.scenario.recreate()

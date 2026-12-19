@@ -47,12 +47,15 @@ public final class Geometry {
 
     // Measure in source pixels, including the two endpoint pixels.
     public static int[] outputSize(Pt[] q,int width,int height) {
-        if (!validCrop(q) || width<2 || height<2) throw new IllegalArgumentException();
+        return outputSize(q,width,height,2560);
+    }
+    public static int[] outputSize(Pt[] q,int width,int height,int limit) {
+        if (limit<1 || !validCrop(q) || width<2 || height<2) throw new IllegalArgumentException();
         Pt[] p=new Pt[4];
         for(int i=0;i<4;i++) p[i]=new Pt(q[i].x*(width-1),q[i].y*(height-1));
         double w=1+Math.max(p[0].distance(p[1]),p[2].distance(p[3]));
         double h=1+Math.max(p[0].distance(p[3]),p[1].distance(p[2]));
-        double scale=Math.min(1,2560/Math.max(w,h));
+        double scale=Math.min(1,limit/Math.max(w,h));
         return new int[]{(int)Math.round(w*scale),(int)Math.round(h*scale)};
     }
 

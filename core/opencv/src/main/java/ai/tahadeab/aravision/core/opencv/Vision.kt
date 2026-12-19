@@ -9,8 +9,6 @@ import org.opencv.imgproc.Imgproc
 import ai.tahadeab.aravision.core.opencv.Geometry.Pt
 import kotlin.math.*
 
-enum class Preset { ORIGINAL, MAGIC_COLOR, GRAYSCALE, BW_HIGH_CONTRAST }
-
 private class Pool {
     private val owned = mutableListOf<Mat>()
     fun <T:Mat> keep(mat:T):T { owned.add(mat); return mat }
@@ -41,9 +39,10 @@ object Vision {
         Detector.detect(gray)
     }
 
-    suspend fun render(source:Bitmap,q:Array<Pt>,preset:Preset,turns:Int,side:Pair<Int,Boolean>?=null) = stage {
+    suspend fun render(source:Bitmap,q:Array<Pt>,preset:Preset,turns:Int,side:Pair<Int,Boolean>?=null, tune:Tune=Tune()) = stage {
         require(turns in 0..3)
-        val (w,h)=Geometry.outputSize(q,source.width,source.height)
+        val (w,h)=Geometry.outputSize(q,source.width,source.height,Int.MAX_VALUE)
+        require(w.toLong()*h<=32_000_000)
         require(w>=4 && h>=4)
         val p=q.map { Pt(it.x*(source.width-1),it.y*(source.height-1)) }
         val from=keep(MatOfPoint2f(*p.map { Point(it.x,it.y) }.toTypedArray()))
@@ -60,32 +59,14 @@ object Vision {
             keep(warped.colRange(range[0],range[1]))
         }
         var out=page
-        if (preset!=Preset.ORIGINAL) {
-            out=mat()
-            val color=preset==Preset.MAGIC_COLOR
-            Imgproc.cvtColor(page,out,if(color) Imgproc.COLOR_RGBA2RGB else Imgproc.COLOR_RGBA2GRAY)
-            val bg=mat()
-            val scale=min(1.0,900.0/max(out.cols(),out.rows()))
-            Imgproc.resize(out,bg,Size(),scale,scale,Imgproc.INTER_AREA)
-            val k=keep(Imgproc.getStructuringElement(Imgproc.MORPH_RECT,Size(9.0,9.0)))
-            Imgproc.dilate(bg,bg,k)
-            Imgproc.medianBlur(bg,bg,21)
-            Imgproc.resize(bg,bg,out.size())
-            Core.divide(out,bg,out,245.0)
-            bg.release()
-            if(color) {
-                out.convertTo(out,-1,1.06,-7.0)
-                Imgproc.cvtColor(out,out,Imgproc.COLOR_RGB2RGBA)
-            } else if(preset==Preset.BW_HIGH_CONTRAST) {
-                Imgproc.adaptiveThreshold(out,out,255.0,Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
-                    Imgproc.THRESH_BINARY,31,12.0)
-            }
-        }
         if (turns!=0) {
             val rotated=mat()
             Core.rotate(out,rotated,when(turns){1->Core.ROTATE_90_CLOCKWISE;2->Core.ROTATE_180;else->Core.ROTATE_90_COUNTERCLOCKWISE})
             out=rotated
         }
         Bitmap.createBitmap(out.cols(),out.rows(),Bitmap.Config.ARGB_8888).also { Utils.matToBitmap(out,it) }
+    }.let { base ->
+        if(preset==Preset.ORIGINAL && tune==Tune()) base
+        else try { enhance(base,preset,tune) } finally { base.recycle() }
     }
 }

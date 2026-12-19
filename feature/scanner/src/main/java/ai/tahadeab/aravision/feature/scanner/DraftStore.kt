@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class Edit(val corners:Array<Pt>,val preset:Preset,val turns:Int,
-                         val editing:Boolean,val rtl:Boolean)
+                         val editing:Boolean,val rtl:Boolean,val tune:Tune=Tune())
 
 internal data class Draft(val id:String,val mode:Mode,val split:Boolean,val shots:List<Shot>,
                          val cursor:Int,val reviewing:Boolean)
@@ -63,6 +63,8 @@ internal class DraftStore(root:File, scans:File,
                 val points=JSONArray()
                 for(p in e.corners) points.put(p.x).put(p.y)
                 item.put("points",points).put("turns",e.turns).put("editing",e.editing)
+                    .put("tone",JSONArray(listOf(e.tune.light,e.tune.contrast,e.tune.saturation,
+                        e.tune.sharp,e.tune.noise,e.tune.shadows,e.tune.warmth)))
                     .put("filter",e.preset.name).put("rtl",e.rtl)
             }
             items.put(item)
@@ -91,7 +93,9 @@ internal class DraftStore(root:File, scans:File,
                 val q=Array(4){ Pt(a.getDouble(2*it),a.getDouble(2*it+1)) }
                 require(Geometry.area(q)>.001)
                 Edit(q,Preset.valueOf(item.getString("filter")),item.getInt("turns").also {require(it in 0..3)},
-                    item.getBoolean("editing"),item.getBoolean("rtl"))
+                    item.getBoolean("editing"),item.getBoolean("rtl"),item.optJSONArray("tone")?.let { a ->
+                        Tune(a.getInt(0),a.getInt(1),a.getInt(2),a.getInt(3),a.getInt(4),a.getInt(5),a.getInt(6))
+                    } ?: Tune())
             }
             Shot(file,item.getBoolean("split"),Preset.valueOf(item.getString("preset")),item.getString("hash"),edit)
         }
