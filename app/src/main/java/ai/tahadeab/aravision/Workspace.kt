@@ -353,7 +353,7 @@ fun Workspace(dao:LibraryDao){
                 details?.formats?.joinToString("/")?.takeIf { it.isNotEmpty() },
                 details?.bytes?.let { android.text.format.Formatter.formatShortFileSize(ctx,it) },
                 dateFormat.format(Date(doc.updatedAt))
-            ).joinToString(" · ")
+            ).joinToString(" Â· ")
             val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
             AraDocumentCard(doc.title,metadata,grid=grid,selected=doc.id in selection,thumbnail={
                 if(hide) Icon(Icons.Default.Lock,null)

@@ -121,6 +121,11 @@ class RuntimeNavigationTest {
         ui.activityRule.scenario.recreate()
         waitText("Search by name")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan ",substring=true)).fetchSemanticsNodes().isNotEmpty()}
+        ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
+        screen("library-list")
+        tap("Grid")
+        ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo()
+        screen("library-grid")
         ui.onAllNodes(hasText("Scan ",substring=true))[0].performClick()
         waitText("Page 1")
         screen("07-reopen")
