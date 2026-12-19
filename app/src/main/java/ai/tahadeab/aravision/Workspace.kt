@@ -39,18 +39,20 @@ import java.util.*
 import java.io.File
 import java.text.DateFormat
 
-private val Sheet = Ara.panel
 private val Gutter = Ara.margin
-private val Target = Ara.target
 
 @Composable
 fun Workspace(dao:LibraryDao){
     val base=LocalContext.current
     val prefs=remember { base.getSharedPreferences("workspace",Context.MODE_PRIVATE) }
-    var theme by remember { mutableIntStateOf(prefs.getInt("theme",0)) }
-    var language by remember { mutableIntStateOf(prefs.getInt("language",0)) }
-    var auto by remember { mutableStateOf(prefs.getBoolean("auto",false)) }
-    var hide by remember { mutableStateOf(prefs.getBoolean("hide",false)) }
+    val settings=remember(prefs) { WorkspaceSettings(prefs) }
+    DisposableEffect(settings) {
+        settings.observe()
+        onDispose { settings.dispose() }
+    }
+    val language=settings.language
+    val theme=settings.theme
+    val hide=settings.hide
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +113,7 @@ fun Workspace(dao:LibraryDao){
                 .associate { (item,res)->item to stringResource(res) }
             val label:(AraDestination)->String={ labels.getValue(it) }
             val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
-            val startScan:()->Unit={ scan(prefs.getInt("mode",0),false) }
+            val startScan:()->Unit={ scan(settings.mode,false) }
             val scanLabel=stringResource(R.string.scan)
             Scaffold(bottomBar={
                 if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
@@ -124,66 +126,14 @@ fun Workspace(dao:LibraryDao){
                             stringResource(R.string.home_retry)){retry++}
                         selected!=null->Viewer(dao,selected,back)
                         tab==1->Column {
-                            ScannerEntry(dao,auto,mode,gallery,{
-                                language=if(rtl)2 else 1
-                                prefs.edit().putInt("language",language).apply()
+                            ScannerEntry(dao,settings.auto,mode,gallery,{
+                                settings.language=if(rtl)2 else 1
                             },back,glass={ content ->
                                 AraGlassSurface(raised=false,content=content)
                             }){tab=2}
                         }
-                        tab==3->Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                            verticalArrangement=Arrangement.spacedBy(Gutter)){
-                            Panel {
-                                Options(R.string.appearance,listOf(R.string.system,R.string.light,R.string.dark).map {stringResource(it)},theme){
-                                    theme=it;prefs.edit().putInt("theme",it).apply()
-                                }
-                                HorizontalDivider()
-                                Options(R.string.language,listOf(stringResource(R.string.system),stringResource(R.string.language_ar),stringResource(R.string.language_en)),language){
-                                    language=it;prefs.edit().putInt("language",it).apply()
-                                }
-                            }
-                            Panel {
-                                Toggle(R.string.automatic,R.string.auto_desc,auto){auto=it;prefs.edit().putBoolean("auto",it).apply()}
-                                HorizontalDivider()
-                                Toggle(R.string.protect,R.string.protect_desc,hide){hide=it;prefs.edit().putBoolean("hide",it).apply()}
-                            }
-                            Panel {
-                                BackupControls(dao,prefs) {
-                                    theme=it.theme; language=it.language; auto=it.auto; hide=it.hide
-                                }
-                            }
-                            Panel {
-                                var defaultMode by remember(prefs.getInt("mode",0)) { mutableIntStateOf(prefs.getInt("mode",0)) }
-                                var quality by remember(prefs.getInt("quality",95)) { mutableIntStateOf(prefs.getInt("quality",95)) }
-                                Options(R.string.default_mode,listOf(R.string.automatic,R.string.book,R.string.receipt,R.string.batch).map { stringResource(it) },defaultMode){
-                                    defaultMode=it;prefs.edit().putInt("mode",it).apply()
-                                }
-                                val qualities=listOf(75,85,95)
-                                val percentages=remember(config){
-                                    val formatter=java.text.NumberFormat.getPercentInstance(config.locales[0])
-                                    qualities.map { formatter.format(it/100.0) }
-                                }
-                                Options(R.string.quality,percentages,qualities.indexOf(quality)){
-                                    quality=listOf(75,85,95)[it];prefs.edit().putInt("quality",quality).apply()
-                                }
-                                for((label,dir) in listOf(R.string.storage_usage to ctx.filesDir,R.string.cache_usage to ctx.cacheDir)){
-                                    val bytes by produceState<Long?>(null,dir){
-                                        value=withContext(Dispatchers.IO){dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }}
-                                    }
-                                    Text(stringResource(label)+" · "+(bytes?.let { android.text.format.Formatter.formatFileSize(ctx,it) }?:"…"))
-                                }
-                            }
-                            Panel { Updates() }
-                        }
-                        tab==4->Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter)){
-                            Heading(stringResource(R.string.tools))
-                            listOf(R.string.import_photos,R.string.book,R.string.batch).forEachIndexed { i,label->
-                                OutlinedButton(onClick={scan(listOf(0,1,3)[i],i==0)},modifier=Modifier.fillMaxWidth()){
-                                    ToolGlyph(i)
-                                    Text(stringResource(label),Modifier.padding(start=8.dp))
-                                }
-                            }
-                        }
+                        tab==3->SettingsScreen(settings) { BackupControls(dao,prefs) }
+                        tab==4->ToolsScreen(scan) { tab=2 }
                         tab==0->Dashboard(dao,docs,rows==null,dbError,{retry++},hide,prefs,
                             homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
                         else->Shelf(dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
@@ -191,33 +141,6 @@ fun Workspace(dao:LibraryDao){
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable private fun Heading(text:String)=Text(text,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-@Composable private fun Panel(content:@Composable ColumnScope.()->Unit){
-    Surface(shape=Sheet,modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp),content=content)
-    }
-}
-@Composable private fun Toggle(name:Int,desc:Int,enabled:Boolean,change:(Boolean)->Unit){
-    Row(verticalAlignment=Alignment.CenterVertically){
-        Column(Modifier.weight(1f).padding(end=10.dp)){
-            Text(stringResource(name),fontWeight=FontWeight.SemiBold)
-            Text(stringResource(desc),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(enabled,change)
-    }
-}
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Options(title:Int,labels:List<String>,index:Int,choose:(Int)->Unit){
-    Text(stringResource(title),fontWeight=FontWeight.SemiBold)
-    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        labels.forEachIndexed { position,label ->
-            val chip=Modifier.heightIn(min=Target)
-            FilterChip(position==index,{choose(position)},{Text(label)},
-                modifier=if(title==R.string.language && position==0) chip.testTag("language-system") else chip)
         }
     }
 }
@@ -379,7 +302,7 @@ fun Workspace(dao:LibraryDao){
 private val backupLock=kotlinx.coroutines.sync.Mutex()
 
 @Composable
-private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snapshot)->Unit){
+private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -392,7 +315,7 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snap
             try {
                 val root=File(ctx.filesDir,"scans")
                 val resolver=ctx.contentResolver
-                val s=withContext(Dispatchers.IO+NonCancellable){
+                withContext(Dispatchers.IO+NonCancellable){
                     if(importing) requireNotNull(resolver.openInputStream(uri)).buffered().use {
                         restoreBackup(dao,prefs,root,it)
                     } else {
@@ -403,7 +326,6 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snap
                         null
                     }
                 }
-                if(s!=null) restored(s)
                 result=R.string.backup_success
             } catch(e:BackupConflict){ result=R.string.backup_conflict }
             catch(e:Exception){ result=R.string.backup_failed }
@@ -417,24 +339,6 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences,restored:(Snap
     OutlinedButton(enabled=!busy,onClick={restore.launch(arrayOf("*/*"))}){ Text(stringResource(R.string.backup_import)) }
     if(busy) LinearProgressIndicator()
     if(result!=0) Text(stringResource(result))
-}
-
-
-@Composable private fun ToolGlyph(i:Int){
-    val color=MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(24.dp)){
-        val w=size.width/24
-        fun line(x:Int,y:Int,u:Int,v:Int)=drawLine(color,Offset(x*w,y*w),Offset(u*w,v*w),2*w,StrokeCap.Round)
-        fun frame(x:Int,y:Int,u:Int,v:Int){
-            line(x,y,u,y);line(u,y,u,v);line(u,v,x,v);line(x,v,x,y)
-        }
-        when(i){
-            0->{frame(2,4,22,20);line(3,18,9,11);line(9,11,14,16);line(14,16,18,12);line(18,12,22,16)
-                drawCircle(color,2*w,Offset(16*w,8*w))}
-            1->{frame(2,5,22,19);line(12,5,12,19);line(5,9,9,9);line(15,9,19,9)}
-            else->{frame(7,3,20,17);line(3,7,3,21);line(3,21,16,21)}
-        }
-    }
 }
 
 

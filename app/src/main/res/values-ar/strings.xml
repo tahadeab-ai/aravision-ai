@@ -108,4 +108,19 @@
     <string name="home_metadata">مسح ضوئي · %1$s · %2$s</string>
     <string name="home_scan">مسح مستند</string>
     <string name="confirm_trash">نقل المستندات المحددة إلى المهملات (%1$d)؟</string>
+    <string name="app_preferences">تفضيلات التطبيق</string>
+    <string name="scanner_preferences">تفضيلات الماسح</string>
+    <string name="auto_mode">تلقائي</string>
+    <string name="security_title">الخصوصية والأمان</string>
+    <string name="security_detail">تُحفظ المستندات على جهازك. يمنع إخفاء المعاينات أيضًا التقاط الشاشة. شارك الملفات والنسخ الاحتياطية مع من تثق بهم فقط.</string>
+    <string name="storage_backup">التخزين والنسخ الاحتياطي</string>
+    <string name="project_title">حول AraVision AI</string>
+    <string name="project_summary">تطبيق لمسح المستندات وتحسينها وتنظيمها على أندرويد. يطوّره tahadeab-ai.</string>
+    <string name="oss_licenses">تراخيص المصادر المفتوحة</string>
+    <string name="tools_scan">المسح الضوئي</string>
+    <string name="tools_image">معالجة الصور</string>
+    <string name="tools_pdf">عمليات PDF</string>
+    <string name="pdf_disabled">أدوات PDF غير متاحة في هذا الإصدار.</string>
+    <string name="tools_docs">إدارة المستندات</string>
+    <string name="import_edit">استيراد الصور وتحسينها</string>
 </resources>

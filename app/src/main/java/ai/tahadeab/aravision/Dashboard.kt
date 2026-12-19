@@ -144,7 +144,7 @@ private fun glyph(name: String, draw: androidx.compose.ui.graphics.vector.PathBu
             strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { draw() }
     }.build()
 
-private val scanIcon = glyph("Scan") {
+internal val scanIcon = glyph("Scan") {
     moveTo(3f, 8f); verticalLineTo(4f); horizontalLineTo(8f)
     moveTo(16f, 4f); horizontalLineTo(21f); verticalLineTo(8f)
     moveTo(3f, 16f); verticalLineTo(20f); horizontalLineTo(8f)
@@ -152,19 +152,19 @@ private val scanIcon = glyph("Scan") {
     moveTo(3f, 12f); horizontalLineTo(21f)
 }
 
-private val photoIcon = glyph("Photo") {
+internal val photoIcon = glyph("Photo") {
     moveTo(3f, 4f); horizontalLineTo(21f); verticalLineTo(20f); horizontalLineTo(3f); close()
     moveTo(3f, 17f); lineTo(8f, 12f); lineTo(11f, 15f); lineTo(16f, 10f); lineTo(21f, 15f)
     moveTo(8f, 8f); horizontalLineTo(8.4f)
 }
 
-private val bookIcon = glyph("Book") {
+internal val bookIcon = glyph("Book") {
     moveTo(12f, 6f); quadTo(7f, 3f, 2f, 5f); verticalLineTo(19f)
     quadTo(7f, 17f, 12f, 20f); quadTo(17f, 17f, 22f, 19f)
     verticalLineTo(5f); quadTo(17f, 3f, 12f, 6f); verticalLineTo(20f)
 }
 
-private val batchIcon = glyph("Batch") {
+internal val batchIcon = glyph("Batch") {
     moveTo(7f, 3f); horizontalLineTo(20f); verticalLineTo(17f); horizontalLineTo(7f); close()
     moveTo(3f, 7f); verticalLineTo(21f); horizontalLineTo(16f)
     moveTo(10f, 8f); horizontalLineTo(17f)

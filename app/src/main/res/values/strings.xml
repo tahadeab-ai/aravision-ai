@@ -108,4 +108,19 @@
     <string name="home_metadata">Scan · %1$s · %2$s</string>
     <string name="home_scan">Scan document</string>
     <string name="confirm_trash">Move selected documents to Trash (%1$d)?</string>
+    <string name="app_preferences">App preferences</string>
+    <string name="scanner_preferences">Scanner preferences</string>
+    <string name="auto_mode">Auto</string>
+    <string name="security_title">Privacy and security</string>
+    <string name="security_detail">Scans are stored on this device. Hiding previews also blocks screenshots. Only share exports and backups with people you trust.</string>
+    <string name="storage_backup">Storage and backup</string>
+    <string name="project_title">About AraVision AI</string>
+    <string name="project_summary">Scan, enhance and organize documents on Android. Project maintained by tahadeab-ai.</string>
+    <string name="oss_licenses">Open-source licenses</string>
+    <string name="tools_scan">Scanning</string>
+    <string name="tools_image">Image processing</string>
+    <string name="tools_pdf">PDF operations</string>
+    <string name="pdf_disabled">PDF tools are unavailable in this version.</string>
+    <string name="tools_docs">Document management</string>
+    <string name="import_edit">Import and enhance photos</string>
 </resources>

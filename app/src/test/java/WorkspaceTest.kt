@@ -34,6 +34,46 @@ class WorkspaceTest {
         override suspend fun insertDocument(document:DocumentEntity)=Unit
         override suspend fun insertPage(page:PageEntity){ saved.add(page) }
     }
+    @Test @Config(qualifiers="en-rUS-w800dp-h1000dp")
+    fun preferencesAndRestoreKeepTheCurrentDestination() {
+        val prefs=ui.activity.getSharedPreferences("workspace",0)
+        prefs.edit().putString("unrelated","keep").commit()
+        ui.setContent { Workspace(dao) }
+        ui.onNodeWithTag("nav-Settings").performClick()
+        ui.onNodeWithText("Dark").performClick().assertIsSelected()
+        ui.onNodeWithText("Batch").performScrollTo().performClick()
+        ui.onNodeWithText("85%").performScrollTo().performClick()
+        ui.onNodeWithText("Auto shutter").performScrollTo().performClick()
+        ui.runOnIdle {
+            Assert.assertEquals(2,prefs.getInt("theme",-1))
+            Assert.assertEquals(3,prefs.getInt("mode",-1))
+            Assert.assertEquals(85,prefs.getInt("quality",-1))
+            Assert.assertTrue(prefs.getBoolean("auto",false))
+            Snapshot(emptyList(),emptyList(),1,1,false,false,emptySet(),1,75).applyTo(prefs)
+        }
+        ui.onNodeWithTag("nav-Settings").assertIsSelected()
+        ui.onNodeWithText("العربية").assertIsSelected()
+        ui.onNodeWithText("كتاب").assertIsSelected()
+        Assert.assertEquals("keep",prefs.getString("unrelated",null))
+        ui.onNodeWithTag("nav-Tools").performClick()
+        ui.onNodeWithText("أدوات PDF غير متاحة في هذا الإصدار.").assertHasNoClickAction()
+    }
+
+    @Test @Config(qualifiers="en-rUS-w360dp-h800dp")
+    fun productionToolsAndLicenses() {
+        ui.setContent { Workspace(dao) }
+        ui.onNodeWithTag("nav-Tools").performClick()
+        ui.onNodeWithText("Import and enhance photos").assertHasClickAction()
+        ui.onNodeWithText("PDF tools are unavailable in this version.").assertHasNoClickAction()
+        ui.onNodeWithText("Open library").performScrollTo().performClick()
+        ui.onNodeWithTag("nav-Library").assertIsSelected()
+        ui.onNodeWithTag("nav-Settings").performClick()
+        ui.onNodeWithText("Open-source licenses").performScrollTo().performClick()
+        ui.onNodeWithText("Inter · IBM Plex Sans Arabic").assertExists()
+        ui.onNodeWithText("Close").performClick()
+        ui.onNodeWithTag("nav-Settings").assertIsSelected()
+    }
+
     @Test fun metadataFiltersAndSorts() {
         val docs=listOf(DocumentEntity("a","Z 2026",2),DocumentEntity("b","Alpha",1),
             DocumentEntity("c","Report 42",3))

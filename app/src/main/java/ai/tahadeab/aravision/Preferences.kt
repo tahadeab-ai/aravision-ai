@@ -1,0 +1,219 @@
+package ai.tahadeab.aravision
+
+import android.content.SharedPreferences
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+
+private val qualities = listOf(75, 85, 95)
+
+// Keep the original backup keys. Restore and scanner changes use the same observation path.
+internal class WorkspaceSettings(private val prefs: SharedPreferences) {
+    private var revision by mutableIntStateOf(0)
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
+    fun observe() {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        revision++
+    }
+    fun dispose() = prefs.unregisterOnSharedPreferenceChangeListener(listener)
+
+    private fun number(key: String, fallback: Int = 0): Int {
+        revision
+        return prefs.getInt(key, fallback)
+    }
+    private fun flag(key: String): Boolean {
+        revision
+        return prefs.getBoolean(key, false)
+    }
+    var language: Int
+        get() = number("language")
+        set(value) { prefs.edit().putInt("language", value).apply() }
+    var theme: Int
+        get() = number("theme")
+        set(value) { prefs.edit().putInt("theme", value).apply() }
+    var mode: Int
+        get() = number("mode")
+        set(value) { prefs.edit().putInt("mode", value).apply() }
+    var quality: Int
+        get() = number("quality", 95)
+        set(value) { prefs.edit().putInt("quality", value).apply() }
+    var auto: Boolean
+        get() = flag("auto")
+        set(value) { prefs.edit().putBoolean("auto", value).apply() }
+    var hide: Boolean
+        get() = flag("hide")
+        set(value) { prefs.edit().putBoolean("hide", value).apply() }
+}
+
+@Composable
+private fun Section(title: Int, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
+        Column(Modifier.fillMaxWidth().padding(Ara.margin), verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                AraSectionHeader(stringResource(title))
+            }
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Options(title: Int, labels: List<String>, index: Int, choose: (Int) -> Unit) {
+    Text(stringResource(title), style = MaterialTheme.typography.labelLarge)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
+        labels.forEachIndexed { position, label ->
+            val chip = Modifier.heightIn(min = Ara.target)
+            FilterChip(position == index, { choose(position) }, { Text(label) },
+                modifier = if (title == R.string.language && position == 0) chip.testTag("language-system") else chip)
+        }
+    }
+}
+
+@Composable
+private fun Toggle(name: Int, desc: Int, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Ara.target).toggleable(enabled, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = Ara.sm)) {
+            Text(stringResource(name), style = MaterialTheme.typography.labelLarge)
+            Detail(stringResource(desc))
+        }
+        Switch(enabled, null)
+    }
+}
+
+@Composable
+private fun Detail(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Page(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Ara.margin),
+            verticalArrangement = Arrangement.spacedBy(Ara.margin)) {
+            Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    Page(R.string.settings) {
+        Section(R.string.app_preferences, Icons.Default.Settings) {
+            Options(R.string.appearance, listOf(R.string.system, R.string.light, R.string.dark).map { stringResource(it) },
+                state.theme) { state.theme = it }
+            HorizontalDivider()
+            Options(R.string.language, listOf(R.string.system, R.string.language_ar, R.string.language_en).map { stringResource(it) },
+                state.language) { state.language = it }
+        }
+        Section(R.string.scanner_preferences, scanIcon) {
+            Toggle(R.string.automatic, R.string.auto_desc, state.auto) { state.auto = it }
+            HorizontalDivider()
+            Options(R.string.default_mode, listOf(R.string.auto_mode, R.string.book, R.string.receipt, R.string.batch)
+                .map { stringResource(it) }, state.mode) { state.mode = it }
+            val labels = remember(locale) {
+                val format = NumberFormat.getPercentInstance(locale)
+                qualities.map { format.format(it / 100.0) }
+            }
+            Options(R.string.quality, labels, qualities.indexOf(state.quality)) { state.quality = qualities[it] }
+        }
+        Section(R.string.security_title, Icons.Default.Lock) {
+            Toggle(R.string.protect, R.string.protect_desc, state.hide) { state.hide = it }
+            Detail(stringResource(R.string.security_detail))
+        }
+        Section(R.string.storage_backup, batchIcon) {
+            for ((label, dir) in listOf(R.string.storage_usage to ctx.filesDir, R.string.cache_usage to ctx.cacheDir)) {
+                val bytes by produceState<Long?>(null, dir) {
+                    value = withContext(Dispatchers.IO) { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+                }
+                Detail(stringResource(label) + " · " + (bytes?.let { android.text.format.Formatter.formatFileSize(ctx, it) } ?: "…"))
+            }
+            HorizontalDivider()
+            backup()
+        }
+        Section(R.string.about, Icons.Default.Refresh) { Updates() }
+        Section(R.string.project_title, Icons.Default.Info) {
+            Detail(stringResource(R.string.project_summary))
+            Licenses()
+        }
+    }
+}
+
+@Composable
+private fun Licenses() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text(stringResource(R.string.oss_licenses)) }
+    if (!open) return
+    val resources = LocalContext.current.resources
+    val notices by produceState("", resources) {
+        value = withContext(Dispatchers.IO) {
+            listOf(R.raw.inter_ofl, R.raw.ibmplexsansarabic_ofl).joinToString("\n\n") {
+                resources.openRawResource(it).bufferedReader().use { reader -> reader.readText() }
+            }
+        }
+    }
+    AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.oss_licenses)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Inter · IBM Plex Sans Arabic", style = MaterialTheme.typography.titleMedium)
+                Text(notices, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.close)) } })
+}
+
+private data class Tool(val name: Int, val icon: ImageVector, val action: () -> Unit)
+
+@Composable
+private fun ToolGroup(title: Int, vararg tools: Tool) {
+    AraSectionHeader(stringResource(title))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = ((maxWidth.value + 12) / (110 * LocalDensity.current.fontScale.coerceAtLeast(1f)))
+            .toInt().coerceIn(1, 4)
+        Column(verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
+            tools.toList().chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
+                    row.forEach { tool ->
+                        AraToolCard(stringResource(tool.name), tool.icon, Modifier.weight(1f).fillMaxHeight(), tool.action)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
+    Page(R.string.tools) {
+        ToolGroup(R.string.tools_scan,
+            Tool(R.string.home_scan, scanIcon) { scan(0, false) },
+            Tool(R.string.book, bookIcon) { scan(1, false) },
+            Tool(R.string.receipt, Icons.Default.Person) { scan(2, false) },
+            Tool(R.string.batch, batchIcon) { scan(3, false) })
+        ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
+        AraSectionHeader(stringResource(R.string.tools_pdf))
+        Detail(stringResource(R.string.pdf_disabled))
+        ToolGroup(R.string.tools_docs, Tool(R.string.open_library, Icons.Default.List, library))
+    }
+}
