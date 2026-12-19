@@ -56,7 +56,7 @@ internal fun overlayOffset(horizontal:Double,vertical:Double,width:Float,height:
 
 @Composable
 internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
-    ready:(ImageCapture?,Boolean)->Unit,fail:()->Unit){
+    ready:(ImageCapture?,Boolean,Boolean)->Unit,fail:()->Unit){
     val owner=LocalLifecycleOwner.current
     var view by remember { mutableStateOf<PreviewView?>(null) }
     var viewport by remember { mutableStateOf<CameraViewport?>(null) }
@@ -84,8 +84,18 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
         }
       }
     }
-    LaunchedEffect(torch,camera){ camera?.cameraControl?.enableTorch(torch) }
     val v=view?:return
+    LaunchedEffect(torch,camera){
+        val current=camera ?: return@LaunchedEffect
+        if(current.cameraInfo.hasFlashUnit()){
+            val result=current.cameraControl.enableTorch(torch)
+            result.addListener({
+                if(camera===current && !result.isCancelled){
+                    try { result.get() } catch(_:Exception){ fail() }
+                }
+            },ContextCompat.getMainExecutor(v.context))
+        }
+    }
     val geometry=viewport?:return
     DisposableEffect(owner,v,geometry){
         val main=ContextCompat.getMainExecutor(v.context)
@@ -102,6 +112,12 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
         val observer=androidx.lifecycle.Observer<CameraState> { state ->
             if(active && state.error!=null) fail()
         }
+        val stream=androidx.lifecycle.Observer<PreviewView.StreamState> { state ->
+            val current=camera
+            if(active && current!=null){
+                ready(capture,current.cameraInfo.hasFlashUnit(),state==PreviewView.StreamState.STREAMING)
+            }
+        }
         var bound:ProcessCameraProvider?=null
         provider.addListener({
             if(active)try {
@@ -113,7 +129,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
                 val cam=p.bindToLifecycle(owner,CameraSelector.DEFAULT_BACK_CAMERA,group)
                 camera=cam
                 cam.cameraInfo.cameraState.observe(owner,observer)
-                ready(capture,cam.cameraInfo.hasFlashUnit())
+                v.previewStreamState.observe(owner,stream)
                 analysis.setAnalyzer(Dispatchers.Default.asExecutor()){ frame ->
                     try {
                         val start=SystemClock.elapsedRealtimeNanos()
@@ -139,12 +155,13 @@ internal fun Live(modifier:Modifier,torch:Boolean,auto:Boolean,onShot:()->Unit,
         },main)
         onDispose {
             active=false
+            v.previewStreamState.removeObserver(stream)
             camera?.cameraInfo?.cameraState?.removeObserver(observer)
             corners=null
             analysis.clearAnalyzer()
             bound?.unbind(preview,capture,analysis)
             camera=null
-            ready(null,false)
+            ready(null,false,false)
         }
     }
 }

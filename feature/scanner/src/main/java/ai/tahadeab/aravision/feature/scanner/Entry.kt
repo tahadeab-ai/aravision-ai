@@ -127,6 +127,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         if(!s.busy)s.checkpoint()
     }}
     var camera by remember { mutableStateOf<ImageCapture?>(null) }
+    var streaming by remember { mutableStateOf(false) }
     var flashOn by remember { mutableStateOf(false) }
     var flash by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
@@ -137,7 +138,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     }
     val capture:()->Unit=shoot@{
         val c=camera
-        if(c!=null && !s.taking && !s.busy && !s.confirm){
+        if(c!=null && streaming && !s.taking && !s.busy && !s.confirm){
             s.taking=true
             val f=try { s.target() } catch(_:Exception){ s.taking=false;s.failed=true;return@shoot }
             try {
@@ -150,7 +151,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         }
     }
     val available=!s.busy && !taking && !s.confirm
-    val ready=allowed && resumed && !unavailable && camera!=null
+    val ready=allowed && resumed && !unavailable && streaming && camera!=null
     val pick:()->Unit={
         try { gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
         catch(_:android.content.ActivityNotFoundException){s.failed=true}
@@ -162,8 +163,8 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         val rail=if(landscape) minOf(288.dp,maxWidth*.46f) else 0.dp
         // Keep the preview bounds stable when pages, feedback or controls change.
         if(resumed && allowed && !unavailable)
-            Live(Modifier.fillMaxSize(),torch,auto && available && !s.replacing,capture,
-                { c,has -> camera=c; flash=has
+            Live(Modifier.fillMaxSize(),torch,auto && ready && available && !s.replacing,capture,
+                { c,has,live -> camera=c; flash=has; streaming=live
                     if(!has){torch=false;flashOn=false}
                 },{allowed=granted();unavailable=true})
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.mandatorySystemGestures).padding(8.dp)) {
@@ -213,8 +214,16 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
 
 @Composable
 private fun Toggle(label:Int,checked:Boolean,enabled:Boolean,change:()->Unit){
-    FilterChip(checked,change,{Text(stringResource(label)+" · "+
-        stringResource(if(checked) R.string.control_on else R.string.control_off))},enabled=enabled)
+    val icon=when(label){
+        R.string.flash -> R.drawable.scanner_flash
+        R.string.torch -> R.drawable.scanner_torch
+        else -> R.drawable.scanner_auto
+    }
+    val state=stringResource(if(checked) R.string.control_on else R.string.control_off)
+    FilledTonalIconToggleButton(checked, {change()},enabled=enabled,
+        modifier=Modifier.size(48.dp).semantics { stateDescription=state }){
+        Icon(androidx.compose.ui.res.painterResource(icon),stringResource(label))
+    }
 }
 
 @Composable

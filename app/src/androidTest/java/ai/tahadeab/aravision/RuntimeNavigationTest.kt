@@ -79,8 +79,8 @@ class RuntimeNavigationTest {
         tap("Scan document")
         separate(ui.onNodeWithText("Close"),ui.onNodeWithText("Allow camera"),ui.onNodeWithText("Gallery"))
         ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
-        ui.onAllNodes(hasText("Torch",substring=true)).assertCountEquals(0)
-        ui.onAllNodes(hasText("Flash",substring=true)).assertCountEquals(0)
+        ui.onAllNodes(hasContentDescription("Torch")).assertCountEquals(0)
+        ui.onAllNodes(hasContentDescription("Flash")).assertCountEquals(0)
         screen("05-denied")
         tap("Close")
         val file=File(context.cacheDir,"exports/fixture.png")
@@ -177,7 +177,26 @@ class RuntimeNavigationTest {
             ui.onAllNodes(hasTestTag("scanner-shutter") and isEnabled()).fetchSemanticsNodes().isNotEmpty() ||
                 ui.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty()
         }
+        val shutter=ui.onNodeWithTag("scanner-shutter")
+        if(ui.onAllNodesWithContentDescription("Flash").fetchSemanticsNodes().isNotEmpty()){
+            val flash=ui.onNodeWithContentDescription("Flash")
+            val torch=ui.onNodeWithContentDescription("Torch")
+            flash.performClick().assertIsOn()
+            torch.performClick().assertIsOn()
+            flash.assertIsOff()
+            torch.performClick().assertIsOff()
+        }
         screen("08-granted")
+        try {
+            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+            ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
+            shutter.assertIsDisplayed()
+            separate(shutter,ui.onNodeWithText("Gallery"),ui.onNodeWithText("Close"))
+            screen("scanner-landscape")
+        } finally {
+            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+        }
+        ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
         back()
         ui.onNodeWithText("AraVision AI").assertIsDisplayed()
         for (rtl in listOf(false, true)) {

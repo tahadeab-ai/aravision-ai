@@ -70,7 +70,7 @@ fun Workspace(dao:LibraryDao){
         android.view.ContextThemeWrapper(base,0).apply { applyOverrideConfiguration(config) }
     }
     val rtl=config.layoutDirection==1
-    val dark=theme==2 || (theme==0 && isSystemInDarkTheme()) || tab==1
+    val dark=theme==2 || (theme==0 && isSystemInDarkTheme())
     val view=LocalView.current
     DisposableEffect(base,hide){
         val window=(base as? android.app.Activity)?.window
