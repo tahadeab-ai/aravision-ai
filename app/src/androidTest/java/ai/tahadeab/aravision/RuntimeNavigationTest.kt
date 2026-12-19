@@ -60,7 +60,23 @@ class RuntimeNavigationTest {
         screen("01-home")
         ui.onNodeWithText("Merge PDFs").performScrollTo().performClick()
         waitText("Add PDF")
-        screen("merge-pdf",true)
+        val vector=File(context.cacheDir,"exports/pages.pdf")
+        vector.parentFile!!.mkdirs()
+        android.graphics.pdf.PdfDocument().use { doc ->
+            val page=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(180,240,1).create())
+            page.canvas.drawText("AraVision",18f,72f,android.graphics.Paint().apply {textSize=22f})
+            doc.finishPage(page)
+            vector.outputStream().use { doc.writeTo(it) }
+        }
+        val pdfUri=FileProvider.getUriForFile(context,context.packageName+".files",vector)
+        Intents.init()
+        try {
+            Intents.intending(IntentMatchers.hasAction(Intent.ACTION_OPEN_DOCUMENT))
+                .respondWith(ActivityResult(Activity.RESULT_OK,Intent().setDataAndType(pdfUri,"application/pdf")))
+            tap("Add PDF")
+            ui.waitUntil(15000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+            screen("merge-pdf",true)
+        } finally { Intents.release(); vector.delete() }
         back()
         destination("Library")
         library("02-library")

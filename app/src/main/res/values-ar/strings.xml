@@ -139,4 +139,21 @@
     <string name="read_locked">يتطلب كلمة مرور أو الوصول مقيّد</string>
     <string name="read_bad">ملف PDF تالف أو غير مدعوم</string>
     <string name="read_info">تفاصيل المستند</string>
+    <string name="merge_docs">دمج ملفات PDF</string>
+    <string name="organize_docs">تنظيم PDF</string>
+    <string name="add_pdf">إضافة PDF</string>
+    <string name="save_new">حفظ PDF جديد (%1$d)</string>
+    <string name="save_part">حفظ الجزء %1$d (المتبقي %2$d)</string>
+    <string name="structure_saved">تم حفظ PDF</string>
+    <string name="start_over_pdf">البدء من جديد</string>
+    <string name="structure_notice">قد يؤدي التعديل إلى إبطال التوقيعات الرقمية. لا تُنقل التعليقات والنماذج والتوقيعات إلى النسخة الجديدة. الملفات المشفّرة غير مدعومة. الحد ٢٠ ملفًا و٦٤ ميبيبايت إجمالًا و٥٠٠ صفحة. يحفظ التقسيم كل نطاق على حدة. يُبقي الاستخراج الصفحات المحددة فقط بترتيب إدخالها.</string>
+    <string name="structure_error">تعذرت معالجة الملف. تحقق من التشفير والحجم والأذونات ومساحة التخزين. تجاهل أي ناتج غير مكتمل.</string>
+    <string name="range_error">أدخل أرقام صفحات صحيحة وأبقِ صفحة واحدة على الأقل.</string>
+    <string name="range_hint">ترتيب الصفحات الحالي (١-٣، ٥)</string>
+    <string name="split_pdf">تقسيم</string>
+    <string name="extract_pdf">استخراج</string>
+    <string name="remove_pdf">إزالة</string>
+    <string name="duplicate_pdf">تكرار</string>
+    <string name="earlier_pdf">تحريك لأعلى</string>
+    <string name="later_pdf">تحريك لأسفل</string>
 </resources>

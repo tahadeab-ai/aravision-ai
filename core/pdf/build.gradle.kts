@@ -18,5 +18,5 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation(project(":core:common"))
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
-dependencies { implementation("com.tom-roush:pdfbox-android:2.0.27.0") }
