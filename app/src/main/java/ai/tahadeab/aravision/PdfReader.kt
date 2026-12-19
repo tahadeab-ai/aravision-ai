@@ -158,7 +158,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
                 when {
                     error!=0 -> Text(stringResource(error))
                     pdf==null -> CircularProgressIndicator()
-                    else -> ReadingPages(pdf,id,name,file.length())
+                    else -> ReadingPages(pdf,id,name,file)
                 }
             }
         }
@@ -166,7 +166,9 @@ internal class ReadingSession(file:File):java.io.Closeable {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ColumnScope.ReadingPages(pdf:ReadingSession,id:String,name:String,bytes:Long){
+@Composable private fun ColumnScope.ReadingPages(pdf:ReadingSession,id:String,name:String,file:File){
+    val bytes=file.length()
+    var editing by remember { mutableStateOf(false) }
     val ctx=LocalContext.current
     val prefs=remember {ctx.getSharedPreferences("pdf-pages",0)}
     val list=rememberLazyListState(prefs.getInt(id,0).coerceIn(0,pdf.count-1))
@@ -177,6 +179,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
     var jumping by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     val current by remember { derivedStateOf { list.firstVisibleItemIndex.coerceAtMost(pdf.count-1) } }
+    if(editing) PdfEditor(pdf,file,current){editing=false}
     LaunchedEffect(current){prefs.edit().putInt(id,current).apply()}
     fun go(i:Int){scope.launch {list.scrollToItem(i)}}
     if(jumping){
@@ -215,6 +218,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
     }
     AraGlassSurface {
         Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
+            TextButton({editing=true}){Text(stringResource(R.string.annotate))}
             TextButton({jumping=true}){Text("${current+1} / ${pdf.count}")}
             TextButton({thumbs=!thumbs}){Text(stringResource(R.string.read_pages))}
             TextButton({fit=!fit;zoom=1f;go(current)}){Text(stringResource(if(fit) R.string.read_width else R.string.read_page))}

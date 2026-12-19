@@ -51,6 +51,40 @@ class RuntimeNavigationTest {
         separate(*listOf("title","count","search","filters").map { ui.onNodeWithTag("library-$it") }.toTypedArray())
         screen(name)
     }
+    @Test fun editorAndOutput(){
+        val source=File(context.cacheDir,"editor-sample.pdf")
+        val rotated=File(context.cacheDir,"editor-turns.pdf")
+        val output=File(context.cacheDir,"editor-copy.pdf")
+        rotated.delete()
+        output.delete()
+        try {
+            android.graphics.pdf.PdfDocument().use { doc ->
+                val page=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(300,420,1).create())
+                val brush=android.graphics.Paint().apply { textSize=22f }
+                page.canvas.drawText("AraVision",26f,54f,brush)
+                brush.textSize=14f
+                page.canvas.drawText("Document review",26f,88f,brush)
+                brush.color=Color.LTGRAY
+                for(y in 120..340 step 20) page.canvas.drawLine(26f,y.toFloat(),270f,y.toFloat(),brush)
+                doc.finishPage(page)
+                source.outputStream().use { doc.writeTo(it) }
+            }
+            checkMarkup(context,source,rotated,output)
+            ReadingSession(source).use { session ->
+                ui.activityRule.scenario.onActivity { it.setContent { AraTheme(false){PdfEditor(session,source,0){}} } }
+                ui.waitUntil(15000){ui.onAllNodesWithTag("editor-page").fetchSemanticsNodes().isNotEmpty()}
+                ui.onNodeWithTag("editor-page").performTouchInput {
+                    swipe(percentOffset(.32f,.38f),percentOffset(.65f,.46f))
+                }
+                ui.onNodeWithText("Save copy").assertIsEnabled()
+                screen("pdf-editor",true)
+                tap("Undo")
+                ui.onNodeWithText("Save copy").assertIsNotEnabled()
+                tap("Redo")
+                ui.onNodeWithText("Save copy").assertIsEnabled()
+            }
+        } finally { source.delete();rotated.delete();output.delete() }
+    }
     @Test fun navigateAndCapture(){
         checkPdf(context.cacheDir)
         waitText("AraVision AI")
