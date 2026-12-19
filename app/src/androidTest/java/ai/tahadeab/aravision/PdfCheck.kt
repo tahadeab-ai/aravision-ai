@@ -72,6 +72,32 @@ internal fun checkPdf(cache:File) {
             check(runCatching { createPdf(target,input,PdfOptions(),::decode) }.isFailure)
         }
         check(runCatching { createPdf(target,pages,PdfOptions(margin=300),::decode) }.isFailure)
+        val context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        check(ranges("٢، 1-2",2)==listOf(1..1,0..1))
+        for(s in listOf("","0","3","2-1","1-3","1,","1--2","x"))
+            check(runCatching { ranges(s,2) }.isFailure)
+        val other=File(dir,"other.pdf")
+        createPdf(target,pages,PdfOptions(Paper.ORIGINAL),::decode)
+        createPdf(other,listOf(red),PdfOptions(Paper.ORIGINAL),::decode)
+        val originals=listOf(target,other)
+        val bytes=originals.map { it.readBytes() }
+        val output=File(dir,"merged.pdf")
+        val refs=listOf(SheetRef(1,0),SheetRef(0,0,90),SheetRef(0,1))
+        val extracted=ranges("2,1,2",3).flatMap { refs.slice(it) }
+        organize(context,originals,extracted,output)
+        ReadingSession(output).use { result ->
+            check(result.count==3)
+            repeat(3){ i ->
+                val bmp=result.image(i,160)
+                check((bmp.height>bmp.width)==(i!=1))
+                val pixel=bmp.getPixel(bmp.width/2,bmp.height/2)
+                check(if(i==1) Color.red(pixel)>220 else Color.blue(pixel)>220)
+            }
+        }
+        check(output.delete())
+        check(runCatching { organize(context,originals,refs,output){throw CancellationException()} }.exceptionOrNull() is CancellationException)
+        check(!output.exists() && runCatching { inspectPdf(context,bad) }.isFailure)
+        originals.forEachIndexed { i,f -> check(bytes[i].contentEquals(f.readBytes()) && f.delete()) }
         check(dir.listFiles()?.toSet()==setOf(red,blue,bad))
     } finally { dir.deleteRecursively() }
 }

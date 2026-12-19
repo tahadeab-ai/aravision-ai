@@ -51,6 +51,7 @@ internal fun Dashboard(
     val scale = LocalDensity.current.fontScale
     val columns = if (config.screenWidthDp >= 600 && scale < 1.5f) 2 else 1
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val editor = rememberOrganizer()
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), state = scroll,
         contentPadding = PaddingValues(Ara.margin), horizontalArrangement = Arrangement.spacedBy(Ara.gap),
         verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
@@ -82,7 +83,9 @@ internal fun Dashboard(
                     Triple(R.string.book, bookIcon, { scan(1, false) }),
                     Triple(R.string.batch, batchIcon, { scan(3, false) }),
                     Triple(R.string.home_enhance, Icons.Default.Edit, { scan(0, true) }),
-                    Triple(R.string.home_more, Icons.Default.Build, tools)
+                    Triple(R.string.home_more, Icons.Default.Build, tools),
+                    Triple(R.string.merge_docs, batchIcon, { editor(true) }),
+                    Triple(R.string.organize_docs, bookIcon, { editor(false) })
                 )
                 val count = if (config.screenWidthDp / scale < 380) 2 else 4
                 shortcuts.chunked(count).forEach { group ->

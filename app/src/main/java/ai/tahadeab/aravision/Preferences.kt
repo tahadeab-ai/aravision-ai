@@ -221,6 +221,9 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, library: () -> Unit) {
         ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
         AraSectionHeader(stringResource(R.string.tools_pdf))
         OpenPdf()
+        val editor = rememberOrganizer()
+        Button({ editor(true) }) { Text(stringResource(R.string.merge_docs)) }
+        Button({ editor(false) }) { Text(stringResource(R.string.organize_docs)) }
         Detail(stringResource(R.string.pdf_instructions))
         ToolGroup(R.string.tools_docs, Tool(R.string.open_library, Icons.Default.List, library))
     }

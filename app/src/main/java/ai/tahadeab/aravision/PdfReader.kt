@@ -225,7 +225,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
     }
 }
 
-@Composable private fun PdfTile(pdf:ReadingSession,i:Int,width:Int,modifier:Modifier,thumb:Boolean=false,fit:Boolean=false){
+@Composable internal fun PdfTile(pdf:ReadingSession,i:Int,width:Int,modifier:Modifier,thumb:Boolean=false,fit:Boolean=false){
     var failed by remember(pdf,i,width){mutableStateOf(false)}
     val bitmap by produceState<Bitmap?>(null,pdf,i,width){
         try {value=withContext(Dispatchers.IO){pdf.image(i,width)}}
