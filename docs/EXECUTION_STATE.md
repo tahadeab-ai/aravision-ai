@@ -1,13 +1,13 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T18, CI_VERIFIED. Offline PDF creation from Viewer uses saved scan, import and batch order or reverse order, processed or original images, A4/Letter/original, auto/portrait/landscape, fit or explicit fill, point margins, resolution presets and a custom filename.
-- Latest verified product commit: `d097623a121cbf193bc409160868a94967556cce`.
+- Current and last completed task: T19, CI_VERIFIED. Tools opens PDFs through SAF and PDF export previews generated files. Offline PdfRenderer sessions serialize lazy pages and thumbnails with a 16 MiB cache and 2.5 MP render limit. Vertical scrolling, pan, zoom, fit modes, page jump, last page per URI, file details, Save and Share. Arabic and English controls with LTR page geometry.
+- Latest verified product commit: `eaf512410764f3f355d1f550cd997d66ec255fd2`.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50525881666) passed build, crop and runtime. 69 unit tests passed, none skipped. Emulator verified page count, dimensions, orientation, color order, fit/fill, margins, cancellation, invalid images and cleanup. Imported image reached PDF Save/Share in Viewer (pdf-settings.png, pdf-ready.png). External provider completion not tested.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50527463810) passed crop, build and runtime. Emulator checked page bounds, cache reuse, closed renderer and invalid input. Generated PDF opened in production viewer. Verified runtime-evidence contains pdf-viewer.png and pdf-thumbnails.png.
 - Export uses PdfDocument for single images and streams multi-page JPEG objects. PdfRenderer checks every page before atomic publication in private cache. External Save copies validated bytes through SAF, whose providers cannot guarantee atomic replacement. Failed saves can be retried from the ready dialog.
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
-- T19 in progress. Verify lazy PDF display, navigation, resource cleanup and emulator screenshots in Android M2.
+- T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Imported files use a temporary private cache copy. Password entry is unsupported.
 - Next task ID: T20, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
