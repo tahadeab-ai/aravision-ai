@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
@@ -98,7 +99,7 @@ internal fun FolderControls(
                     }
                 } else {
                     if (action == R.string.org_tags) Text(stringResource(R.string.org_hint))
-                    OutlinedTextField(input, { input = it; error = false }, singleLine = true, enabled = !busy,
+                    OutlinedTextField(input, { input = it; error = false }, modifier = Modifier.testTag("folder-input"), singleLine = true, enabled = !busy,
                         label = { Text(stringResource(action)) })
                 }
                 if (error) Text(stringResource(R.string.org_invalid), color = MaterialTheme.colorScheme.error)

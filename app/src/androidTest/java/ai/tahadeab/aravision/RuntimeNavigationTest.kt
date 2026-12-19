@@ -239,6 +239,22 @@ class RuntimeNavigationTest {
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan ",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         screen("library-list")
+        ui.onNodeWithText("New folder").performScrollTo().performClick()
+        ui.onNodeWithTag("folder-input").performTextInput("Receipts")
+        ui.onNodeWithText("Save").performClick()
+        waitText("Receipts")
+        ui.onNodeWithText("Select").performScrollTo().performClick()
+        ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo().performClick()
+        ui.onNodeWithText("Move to").performScrollTo().performClick()
+        ui.onNodeWithText("Receipts").performClick()
+        ui.waitUntil(15000) {
+            ui.onAllNodes(hasText("Receipts",substring=true)).fetchSemanticsNodes().size >= 2
+        }
+        ui.onNodeWithText("Receipts").performScrollTo().performClick()
+        waitText("Rename folder")
+        ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo()
+        screen("library-folder")
+        ui.onNodeWithText("Grid").performScrollTo()
         tap("Grid")
         ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo()
         screen("library-grid")

@@ -9,22 +9,20 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
+import androidx.test.platform.app.InstrumentationRegistry
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk=[35],application=android.app.Application::class)
 class OrganizationTest {
     @Test fun migrateSearchAndRecover() = runBlocking {
-        val context = RuntimeEnvironment.getApplication()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        check(context.packageName.endsWith(".emulator"))
         val root = File(context.filesDir,"scans").apply { mkdirs() }
         val original = File(root,"old.jpg").apply { writeText("original") }
-        val schema = OrganizationTest::class.java.getResourceAsStream("/ai.tahadeab.aravision.core.database.LibraryDb/1.json")
+        val schema = instrumentation.context.assets.open("ai.tahadeab.aravision.core.database.LibraryDb/1.json")
         val entities = JSONObject(requireNotNull(schema).bufferedReader().use { it.readText() })
             .getJSONObject("database").getJSONArray("entities")
         val path = context.getDatabasePath("library.db")
+        check(!path.exists())
         path.parentFile!!.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(path,null).use { old ->
             for (i in 0 until entities.length()) {
@@ -60,7 +58,16 @@ class OrganizationTest {
             assertEquals(listOf("a"),org.prefixes("مس*","مس*").first())
             assertEquals(listOf("a"),org.prefixes("Ta*","ta*").first())
             assertTrue(org.prefixes(globPrefix("*"),globPrefix("?")).first().isEmpty())
-            assertTrue(runCatching { checkedSource(root,File(root,"../library.db").path) }.isFailure)
+            val outside = File(context.filesDir,"outside.jpg").apply { writeText("private") }
+            val escaped = File(root,"../outside.jpg").path
+            assertTrue(runCatching { checkedSource(root,escaped) }.isFailure)
+            val invalid = pages.single().copy(processedPath=escaped)
+            assertTrue(runCatching {
+                copyDocuments(context,docs,listOf(doc),mapOf("a" to listOf(invalid)))
+            }.isFailure)
+            assertEquals("private",outside.readText())
+            assertEquals(listOf(doc),docs.recent().first())
+            assertEquals(listOf(original),root.listFiles()!!.toList())
             copyDocuments(context,docs,listOf(doc),mapOf("a" to pages))
             val copy = docs.recent().first().first { it.id!="a" }
             assertEquals("مسح (2)",copy.title)

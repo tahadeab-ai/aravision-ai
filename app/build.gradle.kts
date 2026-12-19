@@ -17,7 +17,7 @@ androidComponents.beforeVariants(androidComponents.selector().withBuildType("rel
 
 android {
     namespace = "ai.tahadeab.aravision"
-    sourceSets.getByName("test").resources.srcDir("../core/database/schemas")
+    sourceSets.getByName("androidTest").assets.srcDir("../core/database/schemas")
     compileSdk = 35
         sourceSets.getByName("main").java.srcDir(if(providers.gradleProperty("play").isPresent) "src/play/java" else "src/direct/java")
         if(!providers.gradleProperty("play").isPresent) sourceSets.getByName("main").manifest.srcFile("src/direct/AndroidManifest.xml")
