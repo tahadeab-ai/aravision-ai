@@ -1,14 +1,14 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T19, CI_VERIFIED. Tools opens PDFs through SAF and PDF export previews generated files. Offline PdfRenderer sessions serialize lazy pages and thumbnails with a 16 MiB cache and 2.5 MP render limit. Vertical scrolling, pan, zoom, fit modes, page jump, last page per URI, file details, Save and Share. Arabic and English controls with LTR page geometry.
-- Latest verified product commit: `eaf512410764f3f355d1f550cd997d66ec255fd2`.
+- Current and last completed task: T20, CI_VERIFIED. Home and Tools offer PDFBox-Android merge, document and page order, range splitting, extraction, removal, duplication, rotation and thumbnails. SAF creates new outputs with page count checks, progress and cancellation.
+- Latest verified product commit: 0cca92e5acb43b4d57a6257a4b66af6e5ebee49e.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50527463810) passed crop, build and runtime. Emulator checked page bounds, cache reuse, closed renderer and invalid input. Generated PDF opened in production viewer. Verified runtime-evidence contains pdf-viewer.png and pdf-thumbnails.png.
-- Export uses PdfDocument for single images and streams multi-page JPEG objects. PdfRenderer checks every page before atomic publication in private cache. External Save copies validated bytes through SAF, whose providers cannot guarantee atomic replacement. Failed saves can be retried from the ready dialog.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50530536348) passed crop, build and runtime. Emulator checked merge, selection order, duplicate rotation, rendered output, invalid ranges, malformed input, cancellation, source integrity and merge-pdf.png.
+- Structural edits copy page streams and resources. Encrypted inputs and redaction annotations are rejected. Warn about signatures and omitted annotations/forms. Limits: 20 files, 64 MiB total, 500 pages. Each split range uses its own Save dialog. SAF failures or cancellation can leave incomplete external files.
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
-- T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Imported files use a temporary private cache copy. Password entry is unsupported.
-- Next task ID: T20, NOT_STARTED.
+- T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Imported files use a temporary private cache copy. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes.
+- Next task ID: T21, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
 
