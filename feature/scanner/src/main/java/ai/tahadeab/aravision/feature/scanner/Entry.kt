@@ -13,6 +13,11 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -33,8 +38,10 @@ import kotlinx.coroutines.CancellationException
 import java.text.DateFormat
 import java.util.Date
 
+typealias ScannerGlass = @Composable (content: @Composable () -> Unit) -> Unit
+
 @Composable
-fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,language:()->Unit,close:()->Unit,done:()->Unit){
+fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:Boolean,language:()->Unit,close:()->Unit,glass:ScannerGlass,done:()->Unit){
     val session=viewModel<Session>()
     LaunchedEffect(session){ if(!session.restored)session.restore(dao) }
     if(!session.restored) {
@@ -48,6 +55,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
     var leaving by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun exit() {
         if(session.busy || session.taking)return
+        if(session.replacing){session.begin();return}
         if(session.count==0){session.discard();close()} else { leaving=true; session.confirm=true }
     }
     BackHandler { exit() }
@@ -55,13 +63,13 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
         title={Text(stringResource(R.string.confirm_clear))},
         confirmButton={TextButton(onClick={session.confirm=false;session.discard();if(leaving)close()}){Text(stringResource(R.string.clear))}},
         dismissButton={TextButton(onClick={session.confirm=false;leaving=false}){Text(stringResource(R.string.cancel_clear))}})
-    Column(Modifier.fillMaxSize().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+    Column(Modifier.fillMaxSize().padding(horizontal=if(openGallery || session.review!=null) 12.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally){
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val review=session.review
-        if(review!=null) Editor(session,review,dao,done)
+        if(review!=null) Editor(session,review,dao,!openGallery,done)
         else if(openGallery) ImportOnly(session,::exit)
-        else Capture(session,defaultAuto,initialMode,language,::exit)
+        else Capture(session,defaultAuto,initialMode,language,glass,::exit)
     }
 }
 
@@ -98,7 +106,7 @@ private fun ColumnScope.ImportOnly(s:Session,exit:()->Unit) {
 }
 
 @Composable
-private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,language:()->Unit,exit:()->Unit){
+private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,language:()->Unit,glass:ScannerGlass,exit:()->Unit){
     val ctx=LocalContext.current
     val perm=Manifest.permission.CAMERA
     fun granted()=ContextCompat.checkSelfPermission(ctx,perm)==PackageManager.PERMISSION_GRANTED
@@ -119,6 +127,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         if(!s.busy)s.checkpoint()
     }}
     var camera by remember { mutableStateOf<ImageCapture?>(null) }
+    var flashOn by remember { mutableStateOf(false) }
     var flash by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     var auto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(defaultAuto) }
@@ -131,7 +140,9 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         if(c!=null && !s.taking && !s.busy && !s.confirm){
             s.taking=true
             val f=try { s.target() } catch(_:Exception){ s.taking=false;s.failed=true;return@shoot }
-            try { c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
+            try {
+                c.flashMode=if(flash && flashOn && !torch) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+                c.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(),
                 ContextCompat.getMainExecutor(ctx),object:ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result:ImageCapture.OutputFileResults){ if(camera===c && resumed){s.taking=false;s.capture(f)} else f.delete() }
                     override fun onError(exception:ImageCaptureException){ if(camera===c){s.taking=false;unavailable=true};f.delete() }
@@ -139,57 +150,138 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         }
     }
     val available=!s.busy && !taking && !s.confirm
-    SliderRow {
-        TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
-        TextButton(onClick=language,enabled=available){Text(stringResource(R.string.switch_language))}
-        if(flash) FilterChip(torch,{torch=!torch},{Text(stringResource(R.string.torch)+" · "+
-            stringResource(if(torch) R.string.control_on else R.string.control_off))})
-        FilterChip(auto,{auto=!auto},{Text(stringResource(R.string.lock_capture)+" · "+
-            stringResource(if(auto) R.string.control_on else R.string.control_off))})
-        if(s.mode==Mode.DOCUMENT_BOOK)
-            FilterChip(s.split,{s.split=!s.split;s.checkpoint()},{Text(stringResource(R.string.split))},enabled=available)
+    val ready=allowed && resumed && !unavailable && camera!=null
+    val pick:()->Unit={
+        try { gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+        catch(_:android.content.ActivityNotFoundException){s.failed=true}
+        catch(_:SecurityException){s.failed=true}
     }
-    if(!resumed) Spacer(Modifier.weight(1f))
-    else if(allowed && unavailable) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center) {
-        Text(stringResource(R.string.camera_error))
-        Button(onClick={allowed=granted();unavailable=false}){Text(stringResource(R.string.retry_camera))}
-    }
-    else if(allowed) Live(Modifier.weight(1f).fillMaxWidth(),torch,auto && available,capture,
-        { c,has -> camera=c; flash=has },{allowed=granted();unavailable=true})
-    else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center){
-        Text(stringResource(R.string.rationale))
-        Button(onClick={request.launch(perm)}){ Text(stringResource(R.string.allow)) }
-        TextButton(onClick={
-            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                android.net.Uri.parse("package:"+ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        }) { Text(stringResource(R.string.permissions)) }
-    }
-    val modes=listOf(R.string.auto,R.string.book,R.string.receipt,R.string.batch)
-    SliderRow {
-        Mode.entries.forEach { m ->
-            FilterChip(s.mode==m,{s.mode=m;s.checkpoint()},{Text(stringResource(modes[m.ordinal]))},enabled=available)
-        }
-    }
-    Row(Modifier.fillMaxWidth().heightIn(min=84.dp),verticalAlignment=Alignment.CenterVertically) {
-        TextButton(modifier=Modifier.weight(1f),enabled=available,
-            onClick={gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))}){
-            Text(stringResource(R.string.gallery),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        Button(enabled=camera!=null && available,onClick=capture,shape=CircleShape,
-            contentPadding=PaddingValues(6.dp),modifier=Modifier.size(72.dp)){
-            Box(Modifier.size(56.dp).background(Color.White,CircleShape).semantics { contentDescription=ctx.getString(R.string.shutter) })
-        }
-        if(s.count>0) TextButton(modifier=Modifier.weight(1f),enabled=available,onClick=s::begin){
-            Column(horizontalAlignment=Alignment.CenterHorizontally){
-                s.thumb?.let { Image(it.asImageBitmap(),stringResource(R.string.review,s.count),Modifier.size(36.dp)) }
-                Text(stringResource(R.string.shot_count,s.count))
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF090D16))) {
+        val landscape=maxWidth>maxHeight
+        val rail=if(landscape) minOf(288.dp,maxWidth*.46f) else 0.dp
+        // Keep the preview bounds stable when pages, feedback or controls change.
+        if(resumed && allowed && !unavailable)
+            Live(Modifier.fillMaxSize(),torch,auto && available && !s.replacing,capture,
+                { c,has -> camera=c; flash=has
+                    if(!has){torch=false;flashOn=false}
+                },{allowed=granted();unavailable=true})
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.mandatorySystemGestures).padding(8.dp)) {
+            Column(Modifier.fillMaxSize().padding(end=rail),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                glass {
+                    SliderRow {
+                        TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
+                        if(flash && ready){
+                            Toggle(R.string.flash,flashOn,available){flashOn=!flashOn;torch=false}
+                            Toggle(R.string.torch,torch,available){torch=!torch;flashOn=false}
+                        }
+                        if(allowed) Toggle(R.string.lock_capture,auto,available && !s.replacing){auto=!auto}
+                        TextButton(onClick=language,enabled=available){Text(stringResource(R.string.switch_language))}
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                    if(resumed && (!allowed || unavailable)) glass {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally){
+                            Text(stringResource(if(allowed) R.string.camera_error else R.string.rationale))
+                            if(allowed) Button(onClick={allowed=granted();unavailable=false}){
+                                Text(stringResource(R.string.retry_camera))
+                            } else {
+                                Button(onClick={request.launch(perm)}){Text(stringResource(R.string.allow))}
+                                TextButton(onClick={
+                                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:"+ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }){Text(stringResource(R.string.permissions))}
+                            }
+                        }
+                    } else if(!ready || taking || s.replacing) glass {
+                        Text(stringResource(when {
+                            taking->R.string.capturing
+                            s.replacing->R.string.retake
+                            else->R.string.starting
+                        }),Modifier.padding(12.dp).semantics { liveRegion=LiveRegionMode.Polite })
+                    }
+                }
+                if(!landscape) Dock(s,glass,available,ready,pick,capture,Modifier.fillMaxWidth().heightIn(max=maxHeight*.46f))
             }
-        } else Spacer(Modifier.weight(1f))
+            if(landscape) Dock(s,glass,available,ready,pick,capture,
+                Modifier.align(Alignment.CenterEnd).width(rail-8.dp))
+        }
     }
 }
 
 @Composable
-private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) {
+private fun Toggle(label:Int,checked:Boolean,enabled:Boolean,change:()->Unit){
+    FilterChip(checked,change,{Text(stringResource(label)+" · "+
+        stringResource(if(checked) R.string.control_on else R.string.control_off))},enabled=enabled)
+}
+
+@Composable
+private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
+                 pick:()->Unit,capture:()->Unit,modifier:Modifier){
+    val modes=listOf(R.string.auto,R.string.book,R.string.receipt,R.string.batch)
+    Box(modifier){
+        glass {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState(),reverseScrolling=true).padding(8.dp),
+                horizontalAlignment=Alignment.CenterHorizontally){
+                if(s.count>0 && !s.replacing) {
+                    val shots=s.pending
+                    val list=rememberLazyListState()
+                    LaunchedEffect(shots.size){if(shots.isNotEmpty()) list.scrollToItem(shots.lastIndex)}
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
+                        LazyRow(Modifier.fillMaxWidth(),state=list,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            items(shots,key={it.file.name}){ shot ->
+                                val bitmap by produceState<Bitmap?>(null,shot.file){
+                                    value=withContext(Dispatchers.IO){
+                                        try { decode(shot.file,120) }
+                                        catch(_:Exception){null}
+                                        catch(_:OutOfMemoryError){null}
+                                    }
+                                }
+                                Box(Modifier.size(48.dp).clickable(enabled=available,onClick=s::begin)){
+                                    bitmap?.let { Image(it.asImageBitmap(),stringResource(R.string.review,s.count),Modifier.fillMaxSize()) }
+                                }
+                            }
+                        }
+                    }
+                    SliderRow {
+                        Text(stringResource(R.string.pages,s.count),Modifier.semantics {liveRegion=LiveRegionMode.Polite})
+                        TextButton(enabled=available,onClick=s::removeLast){Text(stringResource(R.string.remove_last))}
+                    }
+                }
+                SliderRow {
+                    Mode.entries.forEach { m ->
+                        FilterChip(s.mode==m,{s.mode=m;s.checkpoint()},{Text(stringResource(modes[m.ordinal]))},
+                            enabled=available && !s.replacing)
+                    }
+                    if(s.mode==Mode.DOCUMENT_BOOK)
+                        FilterChip(s.split,{s.split=!s.split;s.checkpoint()},{Text(stringResource(R.string.split))},
+                            enabled=available && !s.replacing)
+                }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(modifier=Modifier.weight(1f),enabled=available && !s.replacing,onClick=pick,
+                        contentPadding=PaddingValues(0.dp)){Text(stringResource(R.string.gallery))}
+                    val label=stringResource(R.string.shutter)
+                    val enabled=ready && available
+                    Box(Modifier.size(76.dp).testTag("scanner-shutter").semantics {contentDescription=label}
+                        .background(Color(0xFF101828),CircleShape)
+                        .border(3.dp,if(enabled) Color(0xFF8298FF) else Color.Gray,CircleShape)
+                        .clickable(enabled=enabled,role=Role.Button,onClick=capture),contentAlignment=Alignment.Center){
+                        Box(Modifier.size(if(s.taking) 46.dp else 60.dp)
+                            .background(if(enabled) Color.White else Color.Gray,CircleShape))
+                    }
+                    if(s.count>0) TextButton(modifier=Modifier.weight(1f),enabled=available,onClick=s::begin,
+                        contentPadding=PaddingValues(0.dp)){
+                        Text(stringResource(if(s.replacing) R.string.cancel_clear else R.string.proceed))
+                    } else Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Boolean,done:()->Unit) {
     val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
     var undo by remember(r.shot.file){ mutableStateOf<Array<Pt>?>(null) }
     var before by remember { mutableStateOf(false) }
@@ -234,6 +326,8 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,done:()->Unit) 
         } else Button(enabled=result!=null && !s.busy,onClick={if(s.review===r && !s.busy)s.save(dao,rtl,title,done)}){
             Text(stringResource(if(s.finalShot) R.string.accept_page else R.string.next_page))
         }
+        if(fromCamera && s.canRetake && r.editing)
+            TextButton(enabled=!s.busy,onClick={s.replacing=true;s.adjust(null)}){Text(stringResource(R.string.retake))}
         TextButton(enabled=!s.busy,onClick={s.confirm=true}){Text(stringResource(R.string.clear))}
         if(r.editing){
             TextButton(enabled=!s.busy && undo!=null,onClick={undo?.let { s.adjust(r.copy(corners=it));undo=null }}){Text(stringResource(R.string.undo_crop))}

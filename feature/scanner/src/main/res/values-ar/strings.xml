@@ -41,4 +41,11 @@
     <string name="undo_crop">تراجع عن القص</string>
     <string name="camera_error">تعذّر تشغيل الكاميرا أو تحليل الصور. أعد المحاولة أو استورد صورًا.</string>
     <string name="retry_camera">إعادة المحاولة</string>
+    <string name="flash">فلاش</string>
+    <string name="starting">جارٍ تشغيل الكاميرا</string>
+    <string name="capturing">جارٍ الالتقاط…</string>
+    <string name="retake">إعادة الالتقاط</string>
+    <string name="remove_last">حذف آخر صورة</string>
+    <string name="proceed">متابعة</string>
+    <string name="pages">عدد الصفحات %1$d</string>
 </resources>

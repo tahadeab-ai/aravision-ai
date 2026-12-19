@@ -78,6 +78,9 @@ class RuntimeNavigationTest {
         }
         tap("Scan document")
         separate(ui.onNodeWithText("Close"),ui.onNodeWithText("Allow camera"),ui.onNodeWithText("Gallery"))
+        ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
+        ui.onAllNodes(hasText("Torch",substring=true)).assertCountEquals(0)
+        ui.onAllNodes(hasText("Flash",substring=true)).assertCountEquals(0)
         screen("05-denied")
         tap("Close")
         val file=File(context.cacheDir,"exports/fixture.png")
@@ -91,6 +94,16 @@ class RuntimeNavigationTest {
         Intents.init()
         try {
             Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_OK,Intent().apply { setDataAndType(uri,"image/png");clipData=android.content.ClipData.newRawUri("fixture",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }))
+            tap("Batch")
+            ui.onNodeWithText("Batch").assertIsSelected()
+            tap("Gallery")
+            waitText("Pages · 1")
+            ui.onNodeWithText("Continue").assertIsEnabled()
+            screen("scanner-batch")
+            tap("Remove last")
+            ui.waitUntil(5000){ui.onAllNodesWithText("Continue").fetchSemanticsNodes().isEmpty()}
+            ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
+            tap("Close")
             tap("Import photos")
             ui.waitForIdle()
             check(Intents.getIntents().isNotEmpty()) { "Picker was not launched" }
@@ -156,6 +169,10 @@ class RuntimeNavigationTest {
         scenario.moveToState(Lifecycle.State.RESUMED)
         ui.waitUntil(10000){ui.onAllNodesWithText("Allow camera").fetchSemanticsNodes().isEmpty()}
         ui.onNodeWithText("Gallery").assertIsDisplayed().assertHasClickAction()
+        ui.waitUntil(20000){
+            ui.onAllNodes(hasTestTag("scanner-shutter") and isEnabled()).fetchSemanticsNodes().isNotEmpty() ||
+                ui.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty()
+        }
         screen("08-granted")
         back()
         ui.onNodeWithText("AraVision AI").assertIsDisplayed()

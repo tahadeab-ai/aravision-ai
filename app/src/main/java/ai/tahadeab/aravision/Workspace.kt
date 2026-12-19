@@ -127,7 +127,9 @@ fun Workspace(dao:LibraryDao){
                             ScannerEntry(dao,auto,mode,gallery,{
                                 language=if(rtl)2 else 1
                                 prefs.edit().putInt("language",language).apply()
-                            },back){tab=2}
+                            },back,glass={ content ->
+                                AraGlassSurface(raised=false,content=content)
+                            }){tab=2}
                         }
                         tab==3->Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement=Arrangement.spacedBy(Gutter)){

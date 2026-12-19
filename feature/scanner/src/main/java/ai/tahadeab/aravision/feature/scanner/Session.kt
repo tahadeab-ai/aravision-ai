@@ -49,12 +49,14 @@ fun decode(f:File, limit:Int=0):Bitmap {
 internal class Session(app:Application,private val state:androidx.lifecycle.SavedStateHandle):AndroidViewModel(app) {
     private val store=DraftStore(File(app.noBackupFilesDir,"drafts"),File(app.filesDir,"scans"))
     private var doc=UUID.randomUUID().toString()
-    private val sources=mutableListOf<Shot>()
+    private val sources=mutableStateListOf<Shot>()
+    val pending get()=sources.drop(cursor)
+    var replacing by mutableStateOf(false)
+    val canRetake get()=finalShot && mode!=Mode.BATCH
     private var cursor=0
     var mode by mutableStateOf(Mode.AUTO)
     var split by mutableStateOf(false)
     var count by mutableIntStateOf(0)
-    var thumb by mutableStateOf<Bitmap?>(null)
     var review by mutableStateOf<Review?>(null)
         private set
     var taking by mutableStateOf(false)
@@ -94,7 +96,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 cursor=job.cursor
                 count=sources.size+sources.count { it.split }
                 if(job.reviewing) open()
-                else thumb=withContext(Dispatchers.Default){decode(sources.last().file,120)}
+                else withContext(Dispatchers.Default){decode(sources.last().file,120)}
             }
         }
         restored=true
@@ -113,23 +115,29 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             finally { busy=false }
         }
     }
-    private suspend fun add(file:File){
-        val tiny=withContext(Dispatchers.Default){ decode(file,120) }
+    private suspend fun add(file:File,replace:Boolean=false){
+        withContext(Dispatchers.Default){ decode(file,120) }
         val book=mode==Mode.DOCUMENT_BOOK && split
         val shot=withContext(Dispatchers.IO) {
             java.io.RandomAccessFile(file,"rw").use { it.fd.sync() }
             Shot(file,book,if(mode==Mode.RECEIPT_ID) Preset.BW_HIGH_CONTRAST else Preset.ORIGINAL,store.digest(file))
         }
-        val next=snapshot().copy(shots=sources+shot,reviewing=mode!=Mode.BATCH)
+        val old=if(replace) sources.last() else null
+        val next=snapshot().copy(shots=(if(replace) sources.dropLast(1) else sources)+shot,reviewing=mode!=Mode.BATCH)
         withContext(NonCancellable) {
             withContext(Dispatchers.IO){store.write(next)}
+            if(old!=null) {
+                sources.removeAt(sources.lastIndex)
+                count-=if(old.split) 2 else 1
+                replacing=false
+                withContext(Dispatchers.IO){old.file.delete()}
+            }
             sources.add(shot)
         }
         count+=if(book) 2 else 1
-        thumb=tiny
     }
     fun capture(file:File)=task {
-        try { add(file) }
+        try { add(file,replacing) }
         finally { if(sources.none { it.file==file }) file.delete() }
         if(mode!=Mode.BATCH) open()
     }
@@ -176,7 +184,32 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         }
         if(mode!=Mode.BATCH && sources.isNotEmpty()) open()
     }
-    fun begin()=task { open() }
+    fun removeLast(){
+        if(busy || taking || replacing || sources.isEmpty()) return
+        if(sources.size==1) {
+            val current=mode
+            val spread=split
+            discard()
+            mode=current
+            split=spread
+            checkpoint()
+            return
+        }
+        task {
+            val removed=sources.last()
+            val remaining=sources.dropLast(1)
+            val next=snapshot().copy(shots=remaining,cursor=minOf(cursor,remaining.lastIndex),reviewing=false)
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO){store.write(next)}
+                sources.removeAt(sources.lastIndex)
+                cursor=next.cursor
+                count-=if(removed.split) 2 else 1
+                review=null
+                withContext(Dispatchers.IO){removed.file.delete()}
+            }
+        }
+    }
+    fun begin()=task { replacing=false; open() }
     private suspend fun open(){
         val shot=sources[cursor]
         review=withContext(Dispatchers.Default){
@@ -259,10 +292,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     }
     private fun reset(){
         sources.clear()
+        replacing=false
         cursor=0
         doc=UUID.randomUUID().toString()
         count=0
-        thumb=null
         review=null
         failed=false
         split=false

@@ -41,4 +41,11 @@
     <string name="undo_crop">Undo crop</string>
     <string name="camera_error">Camera or image analysis unavailable. Retry or import photos.</string>
     <string name="retry_camera">Retry</string>
+    <string name="flash">Flash</string>
+    <string name="starting">Starting camera</string>
+    <string name="capturing">Capturing…</string>
+    <string name="retake">Retake</string>
+    <string name="remove_last">Remove last</string>
+    <string name="proceed">Continue</string>
+    <string name="pages">Pages · %1$d</string>
 </resources>
