@@ -56,7 +56,7 @@ class WorkspaceTest {
         ui.onNodeWithText("كتاب").assertIsSelected()
         Assert.assertEquals("keep",prefs.getString("unrelated",null))
         ui.onNodeWithTag("nav-Tools").performClick()
-        ui.onNodeWithText("أدوات PDF غير متاحة في هذا الإصدار.").assertHasNoClickAction()
+        ui.onNodeWithText("افتح مستندًا محفوظًا في المكتبة واختر PDF لتصدير صفحاته.").assertHasNoClickAction()
     }
 
     @Test @Config(qualifiers="en-rUS-w360dp-h800dp")
@@ -64,7 +64,7 @@ class WorkspaceTest {
         ui.setContent { Workspace(dao) }
         ui.onNodeWithTag("nav-Tools").performClick()
         ui.onNodeWithText("Import and enhance photos").assertHasClickAction()
-        ui.onNodeWithText("PDF tools are unavailable in this version.").assertHasNoClickAction()
+        ui.onNodeWithText("Open a saved document in Library and choose PDF to export its pages.").assertHasNoClickAction()
         ui.onNodeWithText("Open library").performScrollTo().performClick()
         ui.onNodeWithTag("nav-Library").assertIsSelected()
         ui.onNodeWithTag("nav-Settings").performClick()

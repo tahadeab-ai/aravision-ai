@@ -120,7 +120,7 @@
     <string name="tools_scan">Scanning</string>
     <string name="tools_image">Image processing</string>
     <string name="tools_pdf">PDF operations</string>
-    <string name="pdf_disabled">PDF tools are unavailable in this version.</string>
+    <string name="pdf_instructions">Open a saved document in Library and choose PDF to export its pages.</string>
     <string name="tools_docs">Document management</string>
     <string name="import_edit">Import and enhance photos</string>
     <string name="pdf_orientation">Auto|Portrait|Landscape</string>

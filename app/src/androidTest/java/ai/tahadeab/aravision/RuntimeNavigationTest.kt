@@ -188,6 +188,15 @@ class RuntimeNavigationTest {
         ui.onAllNodes(hasText("Scan ",substring=true))[0].performClick()
         waitText("Page 1")
         screen("07-reopen")
+        ui.onNodeWithText("PDF").performScrollTo().performClick()
+        waitText("Create PDF")
+        screen("pdf-settings")
+        tap("Create PDF")
+        ui.waitUntil(15000) {
+            ui.onAllNodes(hasText("Save") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
+        }
+        screen("pdf-ready")
+        ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         try {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
             ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}

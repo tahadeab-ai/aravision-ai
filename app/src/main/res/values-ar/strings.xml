@@ -120,7 +120,7 @@
     <string name="tools_scan">المسح الضوئي</string>
     <string name="tools_image">معالجة الصور</string>
     <string name="tools_pdf">عمليات PDF</string>
-    <string name="pdf_disabled">أدوات PDF غير متاحة في هذا الإصدار.</string>
+    <string name="pdf_instructions">افتح مستندًا محفوظًا في المكتبة واختر PDF لتصدير صفحاته.</string>
     <string name="tools_docs">إدارة المستندات</string>
     <string name="import_edit">استيراد الصور وتحسينها</string>
     <string name="pdf_orientation">تلقائي|عمودي|أفقي</string>

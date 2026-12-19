@@ -66,7 +66,8 @@ fun createPdf(target:File, sources:List<File>, options:PdfOptions,
         }
         if(sources.size==1) {
             page(0) { bitmap,s ->
-                PdfDocument().use { pdf ->
+                val pdf = PdfDocument()
+                try {
                     val p = pdf.startPage(PdfDocument.PageInfo.Builder(s.w,s.h,1).create())
                     try {
                         p.canvas.drawColor(Color.WHITE)
@@ -74,7 +75,7 @@ fun createPdf(target:File, sources:List<File>, options:PdfOptions,
                         p.canvas.drawBitmap(bitmap,null,s.image,Paint(Paint.FILTER_BITMAP_FLAG))
                     } finally { pdf.finishPage(p) }
                     tmp.outputStream().use { pdf.writeTo(it); it.fd.sync() }
-                }
+                } finally { pdf.close() }
             }
         } else {
             // PdfDocument can retain page pictures until writeTo. Stream JPEG objects
