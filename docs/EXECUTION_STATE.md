@@ -1,14 +1,16 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T16, CI_VERIFIED. Document and whiteboard use editable perspective crops. Receipts preserve full sections in order without stitching. ID and business cards support guides and optional second sides. Photos start full-frame in original color.
-- Latest verified product commit: `d99fdf707e8196e8fb6c023ca2d4b08d279ffb4d`.
+- Current and last completed task: T17, CI_VERIFIED. Persistent batch scanning supports numbered thumbnails, direct page review, reorder, delete, replacement, selective filters and atomic output. Unedited batch pages retain the full frame.
+- Latest verified product commit: `5548e9db4eba0a4cdc019f8078d6a6c5bcec61f8`.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50514137340) passed build, crop and runtime. 65 unit tests passed, none skipped, including defaults, ratios, side order, independent edits and restoration. Emulator regression coverage does not exercise every preset.
-- Blockers: none for T16 CI. Production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
-- Next task ID: T17, NOT_STARTED.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50523739194) passed build, crop and runtime. 69 unit tests passed, none skipped. Includes 100-page publication, recovery, deletion, replacement, duplicate rejection, filter propagation and staged cleanup. Emulator navigation covers batch import and removal, not every edit.
+- Blockers: none for T17 CI. Production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
+- Next task ID: T18, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
+
+- At T28 verify prolonged manual/auto batches, removal lockout, thumbnail order, selective filters, retakes, interruption and low-storage recovery on real cameras.
 
 - At T28 check tall receipt detail and section order, card guides and side retakes, whiteboard glare and perspective, and natural photo colors.
 
