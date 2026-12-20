@@ -83,7 +83,10 @@ fun AraGlassSurface(
         } else Modifier
         val finish=blur.background(tint)
         Box(finish,propagateMinConstraints=true) {
-            CompositionLocalProvider(LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
+            // Never nest effects backed by the same source (for example the
+            // scan button inside navigation). Descendants retain the glass tint.
+            CompositionLocalProvider(LocalGlass provides null,
+                LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
                 content()
             }
         }
@@ -128,7 +131,7 @@ fun AraIconButton(icon: ImageVector, label: String, enabled: Boolean = true, onC
 fun AraFloatingActionButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val c = MaterialTheme.colorScheme
-    AraGlassSurface(shape = CircleShape) {
+    AraGlassSurface(shape = CircleShape,raised=false) {
         FilledIconButton(onClick, Modifier.size(Ara.scan).background(remember {
                 Brush.linearGradient(listOf(Ara.cyan,Ara.indigo,Ara.violet)) },CircleShape).feedback(source, CircleShape),
             colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Transparent),

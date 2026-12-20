@@ -17,3 +17,4 @@ Tier 2 · baseline 4aa8937 · nine modules, no Room schema changes, original sca
 - First emulator run reached the upgrade check and found the old expected code 7. The fixture now checks 8 before and 9 after upgrade. Timing is measured on an emulator, not Samsung hardware.
 
 - 5af3725 passed 81 unit tests, lint, crop and ARM64 assembly (22,360,469 bytes unsigned). Navigation timed out after Home. Added bounded pre-timeout diagnostics and a direct visible Merge tap. The next run must still pass all navigation, screenshot and upgrade assertions.
+- 6c4e487 confirmed the Home card bounds. Both emulator probes reached the merge action after the Home screenshot, without opening the chooser. Removed nested backdrop effects and switched the screenshot collector to the complete display, including SurfaceView.

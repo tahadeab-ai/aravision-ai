@@ -6,7 +6,6 @@ import android.app.Instrumentation.ActivityResult
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.content.FileProvider
@@ -64,8 +63,9 @@ class RuntimeNavigationTest {
     private fun screen(name:String, dialog:Boolean=false) {
         trace(name)
         ui.waitForIdle()
-        val bitmap=if(dialog) requireNotNull(instrumentation.uiAutomation.takeScreenshot())
-            else ui.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
+        // PixelCopy of the Compose root omits camera SurfaceView and can
+        // invalidate a live backdrop layer. Capture the complete display.
+        val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
         val dir=File(context.getExternalFilesDir(null),"screens").apply { mkdirs() }
         File(dir,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
         val colors=mutableSetOf<Int>()
@@ -128,6 +128,19 @@ class RuntimeNavigationTest {
         } finally { source.delete();rotated.delete();output.delete() }
     }
     @Test fun navigateAndCapture(){
+        val runner=Thread.currentThread()
+        val watchdog=Thread {
+            try {
+                Thread.sleep(85000)
+                val main=android.os.Looper.getMainLooper().thread
+                for(thread in listOf(main,runner)) {
+                    thread.stackTrace.take(25).forEach { android.util.Log.i("AraUiTest","frame $it") }
+                }
+            } catch(_:InterruptedException) { }
+        }.apply { isDaemon=true; start() }
+        try { exerciseNavigation() } finally { watchdog.interrupt() }
+    }
+    private fun exerciseNavigation(){
         checkPdf(context.cacheDir)
         waitText("AraVision AI")
         val buttons=listOf("Import photos","Book","Batch").map {ui.onNodeWithText(it).assertHasClickAction()}
@@ -135,7 +148,9 @@ class RuntimeNavigationTest {
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
         trace("merge-click")
-        tap("Merge PDFs")
+        val merge=ui.onNodeWithText("Merge PDFs").assertIsDisplayed().assertHasClickAction()
+        trace("merge-visible")
+        merge.performClick()
         trace("merge-dialog")
         waitText("Add PDF")
         trace("merge-fixture")
