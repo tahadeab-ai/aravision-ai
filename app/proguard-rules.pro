@@ -7,3 +7,5 @@
 # The optional JPX codec is checked reflectively and is not used for structural edits.
 -dontwarn com.gemalto.jp2.JP2Decoder
 -dontwarn com.gemalto.jp2.JP2Encoder
+
+-keep class ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector { native <methods>; }

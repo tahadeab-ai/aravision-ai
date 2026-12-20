@@ -18,7 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import ai.tahadeab.aravision.core.opencv.*
 import ai.tahadeab.aravision.core.opencv.Geometry.Pt
-import kotlinx.coroutines.*
+import java.util.concurrent.Executors
 import kotlin.math.*
 
 // CameraX already crops all three use cases to the same FILL_CENTER viewport.
@@ -37,12 +37,33 @@ internal fun sampleLuma(buffer:java.nio.ByteBuffer,left:Int,top:Int,width:Int,he
     return Triple(y,w,h)
 }
 
-private suspend fun analyze(frame:ImageProxy):Reading? {
+// Plane coordinates refer to the full image, even for odd viewport origins.
+// Do not assume that two chroma rows are contiguous or have pixel stride 2.
+internal fun sampleChroma(buffer:java.nio.ByteBuffer,rowStride:Int,pixelStride:Int,
+    left:Int,top:Int,width:Int,height:Int,w:Int,h:Int,out:ByteArray,channel:Int) {
+    val origin=buffer.position()
+    for(j in 0 until h) {
+        val row=origin+((top+((j+.5)*height/h).toInt())/2)*rowStride
+        for(i in 0 until w) {
+            val x=(left+((i+.5)*width/w).toInt())/2
+            out[2*(j*w+i)+channel]=buffer.get(row+x*pixelStride)
+        }
+    }
+}
+
+private fun analyze(frame:ImageProxy,detector:DocumentDetector):Reading? {
     val crop=frame.cropRect
     val plane=frame.planes[0]
     val sample=sampleLuma(plane.buffer,crop.left,crop.top,crop.width(),crop.height(),plane.rowStride,plane.pixelStride)
     val (y,w,h)=sample
-    val quad=Vision.detect(y,w,h)?:return null
+    val uv=if(frame.planes.size>=3) ByteArray(w*h*2).also { bytes ->
+        for(channel in 0..1){
+            val chroma=frame.planes[channel+1]
+            sampleChroma(chroma.buffer,chroma.rowStride,chroma.pixelStride,
+                crop.left,crop.top,crop.width(),crop.height(),w,h,bytes,channel)
+        }
+    } else null
+    val quad=detector.detect(y,uv,w,h,frame.imageInfo.rotationDegrees)?.quad ?: return null
     val ordered=Geometry.order(quad.map { Geometry.map(it,frame.imageInfo.rotationDegrees,1.0,1.0) }.toTypedArray())
     return measure(y,w,h,quad).copy(quad=ordered)
 }
@@ -68,7 +89,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,
       Box(modifier,propagateMinConstraints=true){
         AndroidView(factory={ ctx ->
             PreviewView(ctx).apply {
-                implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+                implementationMode=PreviewView.ImplementationMode.PERFORMANCE
                 scaleType=PreviewView.ScaleType.FILL_CENTER
                 addOnLayoutChangeListener { target,left,top,right,bottom,_,_,_,_ ->
                     viewport=target.display?.let { cameraViewport(right-left,bottom-top,it.rotation) }
@@ -79,7 +100,17 @@ internal fun Live(modifier:Modifier,torch:Boolean,
         Canvas(Modifier.matchParentSize()){
             corners?.let { q ->
                 fun offset(point:Pt)=overlayOffset(point.x,point.y,size.width,size.height)
-                for(i in q.indices)drawLine(Color(0xFF50FFD2),offset(q[i]),offset(q[(i+1)%4]),3.dp.toPx())
+                val cyan=Color(0xFF75FAFF)
+                for(i in q.indices){
+                    val start=offset(q[i])
+                    val end=offset(q[(i+1)%4])
+                    drawLine(cyan.copy(alpha=.15f),start,end,10.dp.toPx())
+                    drawLine(cyan.copy(alpha=.32f),start,end,5.dp.toPx())
+                    drawLine(cyan,start,end,1.8.dp.toPx())
+                    drawCircle(cyan.copy(alpha=.24f),12.dp.toPx(),start)
+                    drawCircle(cyan,6.dp.toPx(),start)
+                    drawCircle(Color.White,3.dp.toPx(),start)
+                }
             }
         }
       }
@@ -116,11 +147,13 @@ internal fun Live(modifier:Modifier,torch:Boolean,
         catch(_:Exception) { fail(); return@DisposableEffect onDispose {} }
         catch(_:LinkageError) { fail(); return@DisposableEffect onDispose {} }
         val preview=Preview.Builder().setTargetRotation(geometry.rotation).build().apply { setSurfaceProvider(v.surfaceProvider) }
-        val capture=ImageCapture.Builder().setTargetRotation(geometry.rotation).setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+        val capture=ImageCapture.Builder().setTargetRotation(geometry.rotation).setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .setJpegQuality(97).build()
         val analysis=ImageAnalysis.Builder().setTargetRotation(geometry.rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         val tracker=Tracker()
+        val executor=Executors.newSingleThreadExecutor { task -> Thread(task,"AraVision-Analyzer") }
+        val detector=lazy { documentDetector(v.context.applicationContext.filesDir) }
         var nextFrame=0L
         var active=true
         val observer=androidx.lifecycle.Observer<CameraState> { state ->
@@ -144,12 +177,12 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                 camera=cam
                 cam.cameraInfo.cameraState.observe(owner,observer)
                 v.previewStreamState.observe(owner,stream)
-                analysis.setAnalyzer(Dispatchers.Default.asExecutor()){ frame ->
+                analysis.setAnalyzer(executor){ frame ->
                     try {
                         val start=SystemClock.elapsedRealtimeNanos()
                         if(start<nextFrame)return@setAnalyzer
                         nextFrame=start+100_000_000L
-                        val q=runBlocking { analyze(frame) }
+                        val q=analyze(frame,detector.value)
                         val elapsed=SystemClock.elapsedRealtimeNanos()-start
                         if(BuildConfig.DEBUG && android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
                             android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
@@ -176,6 +209,8 @@ internal fun Live(modifier:Modifier,torch:Boolean,
             camera?.cameraInfo?.cameraState?.removeObserver(observer)
             corners=null
             analysis.clearAnalyzer()
+            executor.execute { if(detector.isInitialized()) detector.value.release() }
+            executor.shutdown()
             bound?.unbind(preview,capture,analysis)
             camera=null
             ready(null,false,false)

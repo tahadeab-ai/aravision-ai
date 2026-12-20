@@ -15,15 +15,26 @@ internal data class SignedRelease(val version:Int,val name:String,val size:Long,
 internal fun verifyRelease(raw:String,sig:String,pin:String,base:Candidate,pkg:String,installed:Int,
                            beta:Boolean,now:Long=System.currentTimeMillis()/1000):SignedRelease {
     require(raw.length<=32768 && sig.length<=1024 && base.state==FeedState.FOUND)
-    val public=Base64.getDecoder().decode(pin)
-    val key=KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(public))
-    require((key as java.security.interfaces.RSAPublicKey).modulus.bitLength()>=2048)
-    val verifier=Signature.getInstance("SHA256withRSA")
-    verifier.initVerify(key)
-    verifier.update(raw.toByteArray())
-    require(verifier.verify(Base64.getDecoder().decode(sig)))
     val m=JSONObject(raw)
-    require(m.getString("keyId")==public.sha() && m.getString("package")==pkg)
+    val tag=base.base.trimEnd('/').substringAfterLast('/')
+    val modern=tag.matches(semverTag)
+    require(m.getString("package")==pkg)
+    if(pin.isNotBlank()){
+        val public=Base64.getDecoder().decode(pin)
+        val key=KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(public))
+        require((key as java.security.interfaces.RSAPublicKey).modulus.bitLength()>=2048)
+        val verifier=Signature.getInstance("SHA256withRSA")
+        verifier.initVerify(key)
+        val payload=if(modern) Base64.getDecoder().decode(m.getString("signedPayload")) else raw.toByteArray()
+        verifier.update(payload)
+        require(verifier.verify(Base64.getDecoder().decode(if(modern) m.getString("signature") else sig)))
+        if(modern){
+            val verified=JSONObject(String(payload,Charsets.UTF_8))
+            for(field in listOf("package","keyId","versionName","versionCode","bytes","sha256","signer","url","minSdk","notes","channel","abi","expiry"))
+                require(verified.get(field).toString()==m.get(field).toString())
+        }
+        require(m.getString("keyId")==public.sha())
+    } else require(modern)
     require(m.getString("channel")==if(beta) "beta" else "stable")
     require(m.getString("abi")=="arm64-v8a")
     val notes=m.getJSONObject("notes")
@@ -31,7 +42,9 @@ internal fun verifyRelease(raw:String,sig:String,pin:String,base:Candidate,pkg:S
         m.getString("sha256"),m.getString("signer"),m.getString("url"),m.getInt("minSdk"),
         notes.getString("ar"),notes.getString("en"),m.getLong("expiry"))
     require(r.version==base.version && r.version>installed && r.expiry>now)
-    require(r.url==base.base+"AraVision.apk" && r.size in 1L..100000000L && r.sdk>=26)
+    if(modern) require(tag=="v"+r.name)
+    val file=if(modern) "AraVision-AI-${r.name}-arm64.apk" else "AraVision.apk"
+    require(r.url==base.base+file && r.size in 1L..49999999L && r.sdk>=26)
     require(r.name.isNotBlank() && r.ar.isNotBlank() && r.en.isNotBlank())
     require(listOf(r.digest,r.signer).all { it.matches(Regex("[a-f0-9]{64}")) })
     return r

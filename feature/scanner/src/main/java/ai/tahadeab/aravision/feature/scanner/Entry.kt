@@ -367,7 +367,11 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                         }
                     }
                     SliderRow {
-                        Text(stringResource(R.string.pages,s.count),Modifier.semantics {liveRegion=LiveRegionMode.Polite})
+                        Text(stringResource(R.string.pages,s.count),Modifier
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha=.09f),CircleShape)
+                            .border(1.dp,Color.White.copy(alpha=.32f),CircleShape)
+                            .padding(horizontal=12.dp,vertical=6.dp)
+                            .semantics {liveRegion=LiveRegionMode.Polite})
                         TextButton(enabled=available,onClick=s::removeLast){Text(stringResource(R.string.remove_last))}
                     }
                 }
@@ -385,16 +389,22 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     TextButton(modifier=Modifier.weight(1f),enabled=available && !s.replacing,onClick=pick,
-                        contentPadding=PaddingValues(0.dp)){Text(stringResource(R.string.gallery))}
+                        contentPadding=PaddingValues(0.dp)){
+                        Column(horizontalAlignment=Alignment.CenterHorizontally){
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.scanner_photo),null,
+                                Modifier.size(28.dp))
+                            Text(stringResource(R.string.gallery),style=MaterialTheme.typography.labelMedium)
+                        }
+                    }
                     val label=stringResource(R.string.shutter)
                     val enabled=ready && available
                     Box(Modifier.size(76.dp).testTag("scanner-shutter").semantics {contentDescription=label}
-                        .background(Brush.radialGradient(listOf(Color(0xFF98F9FF),Color(0xFF103751))),CircleShape)
+                        .background(remember { Brush.radialGradient(listOf(Color(0xFF98F9FF),Color(0xFF103751))) },CircleShape)
                         .border(3.dp,if(enabled) Color(0xFF6BF6FF) else Color.Gray,CircleShape)
                         .clickable(enabled=enabled,role=Role.Button,onClick=capture),contentAlignment=Alignment.Center){
                         Box(Modifier.size(if(s.taking) 46.dp else 60.dp)
-                            .background(Brush.linearGradient(if(enabled) listOf(Color.White,Color(0xFF94E9FF))
-                                else listOf(Color.LightGray,Color.Gray)),CircleShape)
+                            .background(remember(enabled) { Brush.linearGradient(if(enabled) listOf(Color.White,Color(0xFF94E9FF))
+                                else listOf(Color.LightGray,Color.Gray)) },CircleShape)
                             .border(2.dp,Color.White.copy(alpha=.75f),CircleShape))
                     }
                     if(s.count>0) TextButton(modifier=Modifier.weight(1f),enabled=available,onClick=s::begin,

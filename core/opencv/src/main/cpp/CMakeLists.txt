@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.22)
+project(aradetector LANGUAGES CXX)
+set(sdk ncnn-20261020-android)
+set(archive "${CMAKE_BINARY_DIR}/${sdk}.zip")
+file(DOWNLOAD "https://github.com/Tencent/ncnn/releases/download/20261020/${sdk}.zip"
+     "${archive}" TLS_VERIFY ON TIMEOUT 120
+     EXPECTED_HASH SHA256=62a9edb493ceb42a5c9cbf2d3a79b3f44bff06c625134ffb64d183dcc42c25fc)
+file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${CMAKE_BINARY_DIR}")
+set(ncnn_DIR "${CMAKE_BINARY_DIR}/${sdk}/${ANDROID_ABI}/lib/cmake/ncnn")
+find_package(ncnn REQUIRED CONFIG)
+add_library(aradetector SHARED detector.cpp)
+target_compile_features(aradetector PRIVATE cxx_std_17)
+target_compile_options(aradetector PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections)
+target_link_options(aradetector PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+target_link_libraries(aradetector PRIVATE ncnn)

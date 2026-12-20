@@ -318,7 +318,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             val ratio=minOf(1.0,480.0/maxOf(bmp.width,bmp.height))
             val small=Bitmap.createScaledBitmap(bmp,(bmp.width*ratio).toInt().coerceAtLeast(1),
                 (bmp.height*ratio).toInt().coerceAtLeast(1),true)
-            val corners=try { Vision.detect(small) }
+            val corners=try {
+                val detector=documentDetector(getApplication<Application>().filesDir)
+                try { detector.detectBitmap(small) } finally { detector.release() }
+            }
             catch(e:CancellationException){ throw e }
             catch(_:LinkageError){ null }
             catch(_:Exception){ null }

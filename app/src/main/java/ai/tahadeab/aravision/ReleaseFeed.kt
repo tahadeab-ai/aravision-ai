@@ -6,7 +6,7 @@ import org.json.JSONArray
 
 internal enum class FeedState { UNAVAILABLE, UNAUTHORIZED, LIMITED, OFFLINE, EMPTY, CURRENT, FOUND, INVALID }
 internal data class Reply(val code:Int,val text:String="",val limited:Boolean=false)
-internal data class Candidate(val state:FeedState,val base:String="",val version:Int=0)
+internal data class Candidate(val state:FeedState,val base:String="",val version:Int=0,val payload:String?=null)
 internal fun interface ReleaseSource { fun check(installed:Int,beta:Boolean):Candidate }
 
 internal fun getSmall(url:String):Reply {
@@ -32,10 +32,10 @@ internal fun getSmall(url:String):Reply {
     } finally { c.disconnect() }
 }
 
-internal fun allowedRepo(repo:String)=repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+")) &&
-    !repo.equals("tahadeab-ai/aravision-ai",true)
+internal fun allowedRepo(repo:String)=repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+"))
 
-internal class GithubFeed(private val repo:String,private val fetch:(String)->Reply=::getSmall):ReleaseSource {
+internal val semverTag=Regex("v(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}")
+internal class GithubFeed(private val repo:String,private val readAsset:(String)->String=::metadata,private val fetch:(String)->Reply=::getSmall):ReleaseSource {
     override fun check(installed:Int,beta:Boolean):Candidate {
         if(!allowedRepo(repo))
             return Candidate(FeedState.UNAVAILABLE)
@@ -53,10 +53,23 @@ internal class GithubFeed(private val repo:String,private val fetch:(String)->Re
                     val item=list.getJSONObject(i)
                     if(item.getBoolean("draft") || item.getBoolean("prerelease")!=beta) continue
                     val tag=item.getString("tag_name")
-                    if(!tag.matches(Regex("android-[1-9][0-9]{0,8}"))) continue
-                    val version=tag.substringAfter('-').toInt()
+                    val base="https://github.com/$repo/releases/download/$tag/"
+                    val raw=when {
+                        tag.matches(semverTag) -> {
+                            val assets=item.optJSONArray("assets") ?: continue
+                            if((0 until assets.length()).none { assets.getJSONObject(it).getString("name")=="release.json" }) continue
+                            readAsset(base+"release.json")
+                        }
+                        tag.matches(Regex("android-[1-9][0-9]{0,8}")) -> null
+                        else -> continue
+                    }
+                    val version=if(raw==null) tag.substringAfter('-').toInt() else {
+                        val record=org.json.JSONObject(raw)
+                        require("v"+record.getString("versionName")==tag)
+                        record.getInt("versionCode").also { require(it>0) }
+                    }
                     if(version>latest.version) latest=Candidate(if(version>installed) FeedState.FOUND else FeedState.CURRENT,
-                        "https://github.com/$repo/releases/download/$tag/",version)
+                        base,version,raw)
                 }
                 if(list.length()<30) return latest
             }

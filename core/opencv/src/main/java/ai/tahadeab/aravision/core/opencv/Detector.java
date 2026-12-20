@@ -36,7 +36,7 @@ public final class Detector {
     }
 
     private Pt[] best;
-    private double score=.69;
+    private double score=.67;
 
     private void rank(Mat mask,Mat gray) {
         int w=gray.cols(),h=gray.rows();
@@ -61,7 +61,7 @@ public final class Detector {
                 double coverage=Geometry.area(q);
                 if(coverage<.08) continue;
                 double fit=Math.min(area/coverage,coverage/area);
-                if(fit<.83) continue;
+                if(fit<.80) continue;
                 double rank=quality(gray,q,fit,coverage);
                 if(rank>score){ score=rank; best=q; }
             }
@@ -92,7 +92,7 @@ public final class Detector {
                 if(delta>=14) supported++;
                 contrast+=Math.min(1,delta/55);
             }
-            if(supported<12) return 0;
+            if(supported<10) return 0;
             hits+=supported;
         }
         return .20*fit+.17*alignment/4+.33*hits/80+.22*contrast/80+.08*area-.16*border;

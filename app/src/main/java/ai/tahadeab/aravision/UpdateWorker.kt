@@ -13,11 +13,13 @@ import java.util.concurrent.TimeUnit
 internal val Context.updates get()=getSharedPreferences("updates",Context.MODE_PRIVATE)
 internal val Context.updateDir get()=File(filesDir,"updates").apply { mkdirs() }
 internal val Context.installedCode get()=packageManager.getPackageInfo(packageName,0).versionCode
-internal val configured get()=allowedRepo(BuildConfig.binaryRepo) && BuildConfig.metadataPin.isNotBlank()
+internal val configured get()=allowedRepo(BuildConfig.binaryRepo)
 internal fun Context.pending():SignedRelease {
     val p=updates
     val version=p.getInt("version",0)
-    val base="https://github.com/${BuildConfig.binaryRepo}/releases/download/android-$version/"
+    val tag=p.getString("releaseTag",null) ?: "android-$version"
+    require(tag=="android-$version" || tag.matches(semverTag))
+    val base="https://github.com/${BuildConfig.binaryRepo}/releases/download/$tag/"
     return verifyRelease(p.getString("raw","")!!,p.getString("sig","")!!,BuildConfig.metadataPin,
         Candidate(FeedState.FOUND,base,version),packageName,installedCode,p.getBoolean("beta",false))
 }
@@ -96,12 +98,13 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         val beta=prefs.getBoolean("beta",false)
         val c=GithubFeed(BuildConfig.binaryRepo).check(ctx.installedCode,beta)
         if(c.state==FeedState.FOUND){
-            val raw=metadata(c.base+"manifest.json")
-            val sig=metadata(c.base+"manifest.sig")
+            val raw=c.payload ?: metadata(c.base+"manifest.json")
+            val sig=if(c.payload==null) metadata(c.base+"manifest.sig") else ""
             val release=verifyRelease(raw,sig,BuildConfig.metadataPin,c,ctx.packageName,ctx.installedCode,beta)
             if(beta!=prefs.getBoolean("beta",false)) return
             if(prefs.getString("readyDigest",null)!=release.digest) File(ctx.updateDir,"ready.apk").delete()
-            check(prefs.edit().putString("raw",raw).putString("sig",sig).putInt("version",c.version).commit())
+            check(prefs.edit().putString("raw",raw).putString("sig",sig).putInt("version",c.version)
+                .putString("releaseTag",c.base.trimEnd('/').substringAfterLast('/')).commit())
         } else if(c.state==FeedState.CURRENT || c.state==FeedState.EMPTY) prefs.edit().remove("raw").apply()
         status(c.state.name)
     }

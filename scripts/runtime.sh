@@ -48,6 +48,19 @@ done
 test "$(find runtime-evidence -name '0*.png' | wc -l)" -eq 9
 pkg=ai.tahadeab.aravision.emulator
 adb logcat -d -s AraVisionCV:D -v raw | grep "^analysis_ns=" > runtime-evidence/analysis.txt || true
+python3 - <<'PY'
+from pathlib import Path
+import math
+samples = sorted(int(row.split("=")[1]) / 1e6 for row in
+                 Path("runtime-evidence/analysis.txt").read_text().splitlines()
+                 if row.startswith("analysis_ns=") and row[12:].isdigit())
+if samples:
+    print(f"Camera analyzer (emulator): n={len(samples)}, "
+          f"p50={samples[math.ceil(.50*len(samples))-1]:.3f} ms, "
+          f"p95={samples[math.ceil(.95*len(samples))-1]:.3f} ms")
+else:
+    print("No camera timing samples recorded")
+PY
 adb logcat -d -s AraThumb:I -v raw > runtime-evidence/thumbnails-ms.txt
 adb shell am start -S -W -n "$pkg/ai.tahadeab.aravision.MainActivity" > runtime-evidence/cold.txt
 adb shell dumpsys gfxinfo "$pkg" reset >/dev/null

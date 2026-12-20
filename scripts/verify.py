@@ -31,6 +31,7 @@ for arg in sys.argv[1:]:
     print(msg)
     if 'GITHUB_STEP_SUMMARY' in os.environ:
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: print(msg,file=f)
+    assert size<50_000_000,msg
     if 'debug' in apk.name: assert size<40_000_000,msg
 
     import hashlib, struct, subprocess

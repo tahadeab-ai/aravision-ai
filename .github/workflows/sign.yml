@@ -18,7 +18,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: ./gradlew :app:assembleRelease
+      - name: Build verified distribution
+        env:
+          METADATA_PIN: ${{ vars.METADATA_PIN }}
+        run: |
+          ./gradlew :app:assembleRelease -PbinaryRepo=tahadeab-ai/aravision-ai "-PmetadataPin=$METADATA_PIN"
+          python3 scripts/verify.py app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned
@@ -26,6 +31,9 @@ jobs:
           if-no-files-found: error
   sign:
     needs: build
+    permissions:
+      contents: write
+      actions: read
     environment: production
     runs-on: ubuntu-latest
     steps:
@@ -34,6 +42,8 @@ jobs:
           name: unsigned
       - name: Require owner key, pin and previous version
         env:
+          METADATA_PIN: ${{ vars.METADATA_PIN }}
+          METADATA_KEY: ${{ secrets.METADATA_PRIVATE_KEY_BASE64 }}
           STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -57,8 +67,48 @@ jobs:
           apksigner sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out AraVision.apk app-release-unsigned.apk
           cert=$(apksigner verify --print-certs AraVision.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           [[ "$cert" == "$PIN" ]]
-      - uses: actions/upload-artifact@v4
-        with:
-          name: private-signed
-          path: AraVision.apk
-          if-no-files-found: error
+          version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$info")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk="AraVision-AI-$version-arm64.apk"
+          mv AraVision.apk "$apk"
+          export apk version code
+          python3 - <<'PY'
+          import os, json, hashlib, base64, time, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          f = Path(env["apk"])
+          assert f.stat().st_size < 50_000_000
+          with zipfile.ZipFile(f) as z:
+              assert {p.split("/")[1] for p in z.namelist() if p.endswith(".so")} == {"arm64-v8a"}
+          v = env["version"]
+          data = dict(versionName=v, versionCode=int(env["code"]), channel="stable",
+              package="ai.tahadeab.aravision", abi="arm64-v8a", minSdk=26,
+              signer=env["PIN"], bytes=f.stat().st_size, sha256=hashlib.sha256(f.read_bytes()).hexdigest(),
+              expiry=int(time.time())+180*86400,
+              url=f"https://github.com/tahadeab-ai/aravision-ai/releases/download/v{v}/{f.name}",
+              notes=dict(en="New glass interface, faster scanning and direct updates.",
+                         ar="واجهة زجاجية جديدة وتحسينات للمسح والتحديث المباشر."))
+          if env["METADATA_PIN"]:
+              key = base64.b64decode(env["METADATA_KEY"], validate=True)
+              pub = subprocess.check_output(["openssl","pkey","-pubout","-outform","DER"], input=key)
+              assert base64.b64encode(pub).decode() == env["METADATA_PIN"]
+              data["keyId"] = hashlib.sha256(pub).hexdigest()
+              payload = json.dumps(data,sort_keys=True,separators=(",",":")).encode()
+              import tempfile
+              with tempfile.NamedTemporaryFile() as pem:
+                  pem.write(key)
+                  pem.flush()
+                  sig = subprocess.check_output(["openssl","dgst","-sha256","-sign",pem.name],input=payload)
+              data.update(signature=base64.b64encode(sig).decode(),signedPayload=base64.b64encode(payload).decode())
+          Path("release.json").write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+          PY
+          sha256sum "$apk" release.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish only verified production files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" "AraVision-AI-$VERSION-arm64.apk" release.json SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AraVision AI $VERSION" --generate-notes

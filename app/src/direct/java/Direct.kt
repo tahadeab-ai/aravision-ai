@@ -118,7 +118,9 @@ internal fun DirectUpdates(){
             Text(r.name+" · "+android.text.format.Formatter.formatFileSize(ctx,r.size))
             Text(if(androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="ar") r.ar else r.en)
             if(state=="DOWNLOADING" || state=="WAITING"){
-                Text("${prefs.getInt("progress",0)}%")
+                val progress=prefs.getInt("progress",0).coerceIn(0,100)
+                LinearProgressIndicator(progress={progress/100f})
+                Text("$progress%")
                 TextButton(onClick={ctx.queueUpdate("pause")}){Text(stringResource(R.string.pause_download))}
             } else if(!busy && prefs.getString("readyDigest",null)==r.digest &&
                 File(ctx.updateDir,"ready.apk").length()==r.size){

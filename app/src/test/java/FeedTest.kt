@@ -6,6 +6,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],application=android.app.Application::class)
 class FeedTest {
+    @Test fun semverReadsCodeFromAsset(){
+        val list="""[{"draft":false,"prerelease":false,"tag_name":"v0.3.0","assets":[{"name":"release.json"}]}]"""
+        val feed=GithubFeed("example/files",{"""{"versionName":"0.3.0","versionCode":8}"""}) { Reply(200,list) }
+        Assert.assertEquals(8,feed.check(7,false).version)
+        Assert.assertEquals(FeedState.CURRENT,feed.check(8,false).state)
+        Assert.assertEquals(FeedState.INVALID,GithubFeed("example/files",{"{}"}) { Reply(200,list) }.check(7,false).state)
+    }
+
     @Test fun pages(){
         val item="""{"draft":false,"prerelease":false,"tag_name":"android-6"}"""
         val feed=GithubFeed("example/files"){ Reply(200,if(it.endsWith("=1")) List(30){"""{"draft":true}"""}.joinToString(",","[","]") else "[$item]") }
@@ -19,7 +27,7 @@ class FeedTest {
     }
 
     @Test fun transportAndDistribution(){
-        Assert.assertFalse(allowedRepo("TAHADEAB-AI/aravision-ai"))
+        Assert.assertTrue(allowedRepo("TAHADEAB-AI/aravision-ai"))
         Assert.assertFalse(allowedRepo("owner/repo?secret"))
         Assert.assertEquals(FeedState.OFFLINE,GithubFeed("example/files"){ throw java.io.IOException() }.check(1,false).state)
         Assert.assertEquals(FeedState.LIMITED,GithubFeed("example/files"){ Reply(403,limited=true) }.check(1,false).state)

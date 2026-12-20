@@ -25,10 +25,9 @@ android {
         minSdk = 26
         val repo = providers.gradleProperty("binaryRepo").orNull.orEmpty()
         val pin = providers.gradleProperty("metadataPin").orNull.orEmpty()
-        require(repo.isEmpty() == pin.isEmpty()) { "Configure both binaryRepo and metadataPin" }
-        if (repo.isNotEmpty()) {
-            require(repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+")) &&
-                !repo.equals("tahadeab-ai/aravision-ai", true))
+        require(repo.isEmpty() || repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+")))
+        require(pin.isEmpty() || repo.isNotEmpty())
+        if (pin.isNotEmpty()) {
             val publicKey = KeyFactory.getInstance("RSA").generatePublic(
                 X509EncodedKeySpec(Base64.getDecoder().decode(pin)))
             require((publicKey as RSAPublicKey).modulus.bitLength() >= 2048)
@@ -41,8 +40,8 @@ android {
 
         applicationId = "ai.tahadeab.aravision"
         targetSdk = 35
-        versionCode = if (providers.gradleProperty("ciNext").orNull == "true") 7 else 6
-        versionName = "0.2.4"
+        versionCode = if (providers.gradleProperty("ciNext").orNull == "true") 9 else 8
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if(emulatorTest) "x86_64" else "arm64-v8a" }
     }
