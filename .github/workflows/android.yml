@@ -50,6 +50,7 @@ jobs:
       - run: |
           git rev-parse HEAD
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          python3 scripts/test_apk_security.py
           python3 scripts/verify.py
           python3 scripts/schema_test.py
       - uses: actions/cache@v4

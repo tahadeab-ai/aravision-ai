@@ -151,7 +151,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                         nextFrame=start+100_000_000L
                         val q=runBlocking { analyze(frame) }
                         val elapsed=SystemClock.elapsedRealtimeNanos()-start
-                        if(android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
+                        if(BuildConfig.DEBUG && android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
                             android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
                         main.execute {
                             if(active && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){

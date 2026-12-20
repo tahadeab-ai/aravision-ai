@@ -2,6 +2,7 @@ from pathlib import Path
 from xml.etree import ElementTree as XML
 from zipfile import ZipFile
 import re,sys,os
+from apk_security import check_entries
 
 for module in ('app','feature/scanner'):
     folder = Path(module)/'src/main'
@@ -20,6 +21,7 @@ for arg in sys.argv[1:]:
     apk=Path(arg)
     size=apk.stat().st_size
     with ZipFile(apk) as z:
+        check_entries(z, release="release" in apk.name)
         libs=[x for x in z.infolist() if x.filename.endswith('.so')]
         assert libs and all(x.filename.startswith('lib/arm64-v8a/') for x in libs)
         assert any(x.filename.endswith('/libopencv_java4.so') for x in libs)
@@ -36,6 +38,10 @@ for arg in sys.argv[1:]:
     if os.environ.get("ANDROID_HOME"):
         tool=Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0/aapt"
         perms=subprocess.check_output([tool,"dump","permissions",apk],text=True)
+        if "release" in apk.name:
+            badging=subprocess.check_output([tool,"dump","badging",apk],text=True)
+            assert "application-debuggable" not in badging
+            assert "package: name='ai.tahadeab.aravision'" in badging
         print(perms)
         assert "android.permission.CAMERA" in perms
         assert not set(re.findall(r"android\.permission\.\w+",perms))-{"android.permission.CAMERA","android.permission.WAKE_LOCK","android.permission.FOREGROUND_SERVICE","android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE","android.permission.RECEIVE_BOOT_COMPLETED","android.permission.REQUEST_INSTALL_PACKAGES"}
