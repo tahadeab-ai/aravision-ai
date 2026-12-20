@@ -240,4 +240,10 @@
     <string name="studio_ai_hero">AI OCR &amp; Restore</string>
     <string name="studio_scan_hint">Auto-crop · Multi-page</string>
     <string name="studio_find">Search documents and tags</string>
+    <string name="detector_title">AI Page Detector (YOLO11n-seg · 5.5 MB)</string>
+    <string name="detector_active">YOLO11-seg Active</string>
+    <string name="detector_cv">OpenCV</string>
+    <string name="detector_download">Download</string>
+    <string name="detector_delete">Delete</string>
+    <string name="detector_error">Could not update or activate the detector. Check the connection and device compatibility.</string>
 </resources>

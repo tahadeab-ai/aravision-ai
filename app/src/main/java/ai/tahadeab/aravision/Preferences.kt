@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import ai.tahadeab.aravision.core.opencv.DetectorModels
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
@@ -117,6 +119,47 @@ private fun Page(title: Int, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+private fun DetectorCard() {
+    val root = LocalContext.current.filesDir
+    val scope = rememberCoroutineScope()
+    val version by DetectorModels.version.collectAsState()
+    var status by remember { mutableStateOf<DetectorModels.Status?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(version, busy) {
+        if (!busy) status = withContext(Dispatchers.IO) { DetectorModels.status(root) }
+    }
+    Section(R.string.detector_title, scanIcon) {
+        val current = status
+        if (current != null) {
+            Detail(stringResource(if (current.active) R.string.detector_active else R.string.detector_cv))
+            if (failed || (current.present && !current.active)) Detail(stringResource(R.string.detector_error))
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                failed = false
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            if (current.present) DetectorModels.delete(root) else DetectorModels.install(root)
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed = true
+                    } finally {
+                        status = null
+                        busy = false
+                    }
+                }
+            }) {
+                Text(stringResource(if (current.present) R.string.detector_delete else R.string.detector_download))
+            }
+        }
+        if (busy || current == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
 internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -139,6 +182,7 @@ internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> 
             }
             Options(R.string.quality, labels, qualities.indexOf(state.quality)) { state.quality = qualities[it] }
         }
+        DetectorCard()
         Section(R.string.security_title, Icons.Default.Lock) {
             Toggle(R.string.protect, R.string.protect_desc, state.hide) { state.hide = it }
             Detail(stringResource(R.string.security_detail))

@@ -7,6 +7,30 @@ import org.junit.rules.TemporaryFolder
 
 class DocumentDetectorTest {
     @get:Rule val temp=TemporaryFolder()
+    @Test fun verifiedStagingRejectsCorruptTruncatedOversizeAndWrongHash() {
+        val file = temp.newFile().canonicalFile
+        val sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        fun stage(value:String, hash:String=sha) = stageVerified(value.byteInputStream(),file,hash,3L)
+        stage("abc")
+        assertTrue(verifiedModel(file,sha,3L))
+        for (bad in listOf("abd","ab","abcd")) {
+            assertThrows(IllegalStateException::class.java) { stage(bad) }
+        }
+        assertThrows(IllegalStateException::class.java) { stage("abc","0".repeat(64)) }
+    }
+
+    @Test fun deletingInvalidPairRefreshesCameraAndRestoresDefault() {
+        val root = temp.root.canonicalFile
+        val dir = temp.newFolder("models","detector")
+        for (ext in listOf("param","bin")) java.io.File(dir,"yolo11n_doc_seg.$ext").writeText("bad")
+        assertEquals(DetectorModels.Status(true,false),DetectorModels.status(root))
+        val before = DetectorModels.version.value
+        DetectorModels.delete(root)
+        assertTrue(DetectorModels.version.value > before)
+        assertEquals(DetectorModels.Status(false,false),DetectorModels.status(root))
+        assertEquals("opencv",documentDetector(root).id)
+    }
+
     @Test fun skipUniformChromaButKeepColoredCover(){
         val bytes=ByteArray(1024){128.toByte()}
         assertFalse(chromaVaries(bytes))

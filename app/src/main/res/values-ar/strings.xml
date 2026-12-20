@@ -240,4 +240,10 @@
     <string name="studio_ai_hero">استخراج وترميم ذكي</string>
     <string name="studio_scan_hint">قص تلقائي · عدة صفحات</string>
     <string name="studio_find">ابحث في المستندات والوسوم</string>
+    <string name="detector_title">كاشف الصفحات الذكي (‎YOLO11n-seg · 5.5 MB‎)</string>
+    <string name="detector_active">‎YOLO11-seg‎ نشط</string>
+    <string name="detector_cv">OpenCV</string>
+    <string name="detector_download">تنزيل</string>
+    <string name="detector_delete">حذف</string>
+    <string name="detector_error">تعذّر تحديث الكاشف أو تفعيله. تحقّق من الاتصال وتوافق الجهاز.</string>
 </resources>

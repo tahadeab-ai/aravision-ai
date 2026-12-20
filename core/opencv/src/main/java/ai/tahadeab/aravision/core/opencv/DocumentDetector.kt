@@ -59,10 +59,11 @@ class OpenCvDocumentDetector:DocumentDetector {
 
 // Supplied only by a trusted, independently authenticated edge-modelops-registry
 // revision. Hashes from the same writable directory as the weights are never trusted.
-data class DetectorPins(val param:String,val bin:String)
+data class DetectorPins(val param:String,val bin:String, val paramBytes:Long?=null, val binBytes:Long?=null)
 fun interface DetectorRegistry { fun approvedPins(model:String):DetectorPins? }
 
-internal fun verifiedModel(file:File,expected:String):Boolean {
+internal fun verifiedModel(file:File,expected:String, bytes:Long?=null):Boolean {
+    if(bytes!=null && file.length()!=bytes)return false
     if(!expected.matches(Regex("[a-f0-9]{64}")) || !file.isFile ||
         file.canonicalFile!=file.absoluteFile || file.length() !in 1..64000000L)return false
     val digest=MessageDigest.getInstance("SHA-256")
@@ -86,7 +87,7 @@ class NcnnYoloSegDetector(filesDir:File,registry:DetectorRegistry):DocumentDetec
             val dir=File(filesDir,"models/detector")
             val param=File(dir,"$id.param")
             val bin=File(dir,"$id.bin")
-            if(pins!=null && verifiedModel(param,pins.param) && verifiedModel(bin,pins.bin) &&
+            if(pins!=null && verifiedModel(param,pins.param,pins.paramBytes) && verifiedModel(bin,pins.bin,pins.binBytes) &&
                 OpenCVLoader.initLocal()){
                 System.loadLibrary("aradetector")
                 handle=create(param.path,bin.path)
@@ -137,7 +138,7 @@ internal class FallbackDetector(private val primary:DocumentDetector,private val
     override fun release(){ try { primary.release() } finally { fallback.release() } }
 }
 
-fun documentDetector(filesDir:File,registry:DetectorRegistry=DetectorRegistry { null }):DocumentDetector =
+fun documentDetector(filesDir:File,registry:DetectorRegistry=DetectorModels):DocumentDetector =
     FallbackDetector(NcnnYoloSegDetector(filesDir,registry),OpenCvDocumentDetector())
 
 fun DocumentDetector.detectBitmap(bitmap:Bitmap):Array<Geometry.Pt>? {

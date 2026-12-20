@@ -143,7 +143,8 @@ internal fun Live(modifier:Modifier,torch:Boolean,
         onDispose { manager.unregisterDisplayListener(listener) }
     }
     val geometry=viewport?:return
-    DisposableEffect(owner,v,geometry,compatible){
+    val modelVersion by DetectorModels.version.collectAsState()
+    DisposableEffect(owner,v,geometry,compatible,modelVersion){
         // Some Camera2 providers display SurfaceView frames but never report
         // STREAMING. Retry with TextureView once, without enabling a blind shutter.
         v.implementationMode=if(compatible) PreviewView.ImplementationMode.COMPATIBLE
