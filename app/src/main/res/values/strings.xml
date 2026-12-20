@@ -32,7 +32,7 @@
     <string name="light">Light</string>
     <string name="capture">Capture</string>
     <string name="automatic">Auto shutter</string>
-    <string name="auto_desc">Capture after 1.5 seconds of stability</string>
+    <string name="auto_desc">Capture after at least 0.6 seconds of stability</string>
     <string name="protect">Hide previews</string>
     <string name="protect_desc">Hide thumbnails on Home and in Library</string>
     <string name="about">App updates</string>

@@ -65,6 +65,15 @@ internal class CaptureGate(private val t:Thresholds=Thresholds()){
     private var locked=false
     private var missing:Long?=null
 
+    val progress:Float get() = when(phase) {
+        Phase.READY -> 1f
+        Phase.STABILIZING -> minOf(
+            count.toFloat()/t.frames.coerceAtLeast(1),
+            ((last ?: since)-since).toFloat()/t.holdMs.coerceAtLeast(1)
+        ).coerceIn(0f,1f)
+        else -> 0f
+    }
+
     private fun reset(next:Phase){
         phase=next
         count=0

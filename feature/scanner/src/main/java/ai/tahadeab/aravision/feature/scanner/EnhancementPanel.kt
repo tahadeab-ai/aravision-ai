@@ -51,7 +51,8 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
     val t=r.tune
     val values=listOf(t.light,t.contrast,t.saturation,t.sharp,t.noise,t.shadows,t.warmth)
     Surface(Modifier.fillMaxWidth().padding(horizontal=10.dp),shape=MaterialTheme.shapes.large,
-        tonalElevation=6.dp,shadowElevation=5.dp){
+        color=MaterialTheme.colorScheme.surface.copy(alpha=.58f),
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f))){
         Column {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 for(p in listOf(Preset.ORIGINAL,Preset.AUTO,Preset.MAGIC_COLOR,Preset.GRAYSCALE,Preset.BINARY,Preset.BW_HIGH_CONTRAST)){
@@ -59,6 +60,7 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
                     Surface(onClick={apply(r.copy(preset=p,tune=if(p==Preset.ORIGINAL) Tune() else t))},
                         enabled=enabled,shape=MaterialTheme.shapes.medium,
                         modifier=Modifier.semantics { selected=active },
+                        border=if(active) BorderStroke(1.dp,androidx.compose.ui.graphics.Color(0xFF38DDED)) else null,
                         color=if(active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface){
                         Column(Modifier.padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally){
                             Box(Modifier.size(74.dp,42.dp)){

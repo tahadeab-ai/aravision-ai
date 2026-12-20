@@ -32,7 +32,7 @@
     <string name="light">فاتح</string>
     <string name="capture">التصوير</string>
     <string name="automatic">التقاط تلقائي</string>
-    <string name="auto_desc">التقاط بعد ثبات الإطار لمدة ١٫٥ ثانية</string>
+    <string name="auto_desc">التقاط بعد ثبات الإطار لمدة ٠٫٦ ثانية على الأقل</string>
     <string name="protect">إخفاء المعاينات</string>
     <string name="protect_desc">إخفاء الصور المصغّرة في الرئيسية والمكتبة</string>
     <string name="about">تحديث التطبيق</string>

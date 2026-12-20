@@ -197,6 +197,8 @@ class DraftTest {
         assertEquals(1,saved.shots.first().edit!!.turns)
         assertEquals(2,store.pages(saved).size)
         restored.discard()
+        settle(restored)
+        assertNull(store.read())
     }
 
     @Test fun splitOrderAndRotation() {
@@ -226,7 +228,7 @@ class DraftTest {
         s.divide(.42,1,true)
         settle(s)
         s.adjust(s.review!!.copy(tune=Tune(light=12),turns=2))
-        val pair=store.read()!!.shots
+        val pair=kotlinx.coroutines.runBlocking { draftQueue.transaction { store.read()!!.shots } }
         assertEquals(listOf(true,false),pair.map { it.page!!.right })
         assertEquals(12,pair.first().edit!!.tune.light)
         assertEquals(Tune(),pair.last().edit!!.tune)

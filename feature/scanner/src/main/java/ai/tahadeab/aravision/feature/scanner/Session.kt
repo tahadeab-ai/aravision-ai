@@ -95,11 +95,16 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     val position get()=1+sources.take(cursor).sumOf { if(it.split) 2L else 1L }
     var confirm by mutableStateOf(false)
     val initialized get()=sources.isNotEmpty() || state.contains("mode")
-    private fun snapshot()=Draft(doc,mode,split,sources.toList(),cursor,review!=null)
+    private fun snapshot()=Draft(doc,mode,split,sources.map { it.copy() },cursor,review!=null)
     fun checkpoint() {
         state["mode"]=mode.name
         state["split"]=split
-        if(sources.isNotEmpty()) try { store.write(snapshot()) } catch(_:Exception){ failed=true }
+        if(sources.isNotEmpty()) {
+            val pending=snapshot()
+            draftQueue.edit({ store.write(pending) }) {
+                viewModelScope.launch { if(doc==pending.id) failed=true }
+            }
+        }
     }
     fun adjust(next:Review?,persist:Boolean=true) {
         review=next
@@ -107,10 +112,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         if(persist) checkpoint()
     }
     fun restore(dao:LibraryDao)=task {
-        val job=withContext(Dispatchers.IO){store.read()}
+        val job=draftQueue.transaction { store.read() }
         if(job!=null){
             if(dao.pages(job.id).isNotEmpty()){
-                withContext(Dispatchers.IO){store.retire(job.id)}
+                draftQueue.transaction { store.retire(job.id) }
             } else {
                 withContext(Dispatchers.IO){
                     job.shots.forEach(store::validate)
@@ -155,7 +160,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         if(replace) updated[cursor]=shot else updated.add(shot)
         val next=snapshot().copy(shots=updated,reviewing=mode.reviewingAfter(updated.size,replace))
         withContext(NonCancellable) {
-            withContext(Dispatchers.IO){store.write(next)}
+            draftQueue.transaction { store.write(next) }
             if(old!=null) {
                 sources[cursor]=shot
                 count-=if(old.split) 2 else 1
@@ -220,10 +225,11 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         if(sources.size==1) {
             val current=mode
             val spread=split
-            discard()
-            mode=current
-            split=spread
-            checkpoint()
+            discard {
+                mode=current
+                split=spread
+                checkpoint()
+            }
             return
         }
         task {
@@ -231,7 +237,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             val remaining=sources.dropLast(1)
             val next=snapshot().copy(shots=remaining,cursor=minOf(cursor,remaining.lastIndex),reviewing=false)
             withContext(NonCancellable) {
-                withContext(Dispatchers.IO){store.write(next)}
+                draftQueue.transaction { store.write(next) }
                 sources.removeAt(sources.lastIndex)
                 cursor=next.cursor
                 count-=if(removed.split) 2 else 1
@@ -250,7 +256,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         val updated=sources.take(cursor)+pair+sources.drop(cursor+1)
         val job=snapshot().copy(shots=updated)
         withContext(NonCancellable) {
-            withContext(Dispatchers.IO){ store.write(job) }
+            draftQueue.transaction { store.write(job) }
             sources.removeAt(cursor)
             sources.addAll(cursor,pair)
             val first=pair.first()
@@ -270,7 +276,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         require(mode==Mode.BATCH && !taking && !replacing)
         val next=snapshot().copy(shots=shots,cursor=index,reviewing=removed==null)
         withContext(NonCancellable){
-            withContext(Dispatchers.IO){ store.write(next) }
+            draftQueue.transaction { store.write(next) }
             sources.clear()
             sources.addAll(shots)
             cursor=index
@@ -330,13 +336,13 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         sources[cursor].edit=Edit(r.corners,r.preset,r.turns,r.editing,rtl,r.tune)
         val job=snapshot()
         if(!finalShot && mode!=Mode.BATCH){
-            withContext(Dispatchers.IO){store.write(job.copy(cursor=cursor+1))}
+            draftQueue.transaction { store.write(job.copy(cursor=cursor+1)) }
             cursor++
             review=null
             open()
             return@task
         }
-        withContext(Dispatchers.IO){store.write(job)}
+        draftQueue.transaction { store.write(job) }
         // A process may have died between the Room transaction and journal retirement.
         if(dao.pages(doc).isEmpty()){
             val pages=store.pages(job)
@@ -387,7 +393,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 throw error
             }
         }
-        withContext(NonCancellable+Dispatchers.IO){store.retire(doc)}
+        withContext(NonCancellable){ draftQueue.transaction { store.retire(doc) } }
         reset()
         done()
     }
@@ -404,9 +410,16 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         automatic=null
         state.remove<Boolean>("automatic")
     }
-    fun discard(){
+    fun discard(done:()->Unit={}) {
         if(busy)return
-        try { if(sources.isNotEmpty()) store.retire(doc); reset() }
-        catch(_:Exception){ failed=true }
+        if(sources.isEmpty()){ reset(); done(); return }
+        task {
+            val id=doc
+            withContext(NonCancellable) {
+                draftQueue.transaction { store.retire(id) }
+                reset()
+                done()
+            }
+        }
     }
 }

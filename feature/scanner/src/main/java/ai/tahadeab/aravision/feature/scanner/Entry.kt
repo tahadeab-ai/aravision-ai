@@ -64,7 +64,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
     BackHandler { exit() }
     if(session.confirm) AlertDialog(onDismissRequest={session.confirm=false;leaving=false},
         title={Text(stringResource(R.string.confirm_clear))},
-        confirmButton={TextButton(onClick={session.confirm=false;session.discard();if(leaving)close()}){Text(stringResource(R.string.clear))}},
+        confirmButton={TextButton(onClick={session.confirm=false;session.discard { if(leaving)close() }}){Text(stringResource(R.string.clear))}},
         dismissButton={
             if(leaving) TextButton(onClick={session.confirm=false;leaving=false;close()}){
                 Text(stringResource(R.string.keep_scan))
@@ -126,10 +126,12 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     var unavailable by remember { mutableStateOf(false) }
     val gate=s.gate
     val auto=s.automatic ?: defaultAuto
+    val stability=remember { mutableFloatStateOf(0f) }
     var phase by remember { mutableStateOf(gate.phase) }
     var requestId by remember { mutableStateOf<Long?>(null) }
     fun cancel(){
         gate.cancel()
+        stability.floatValue=0f
         requestId=null
         s.taking=false
         phase=gate.phase
@@ -230,6 +232,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                 { reading,time ->
                     if(auto && streaming && !s.busy && !s.taking && !s.confirm && !s.failed && !unavailable && resumed){
                         val fire=gate.frame(reading,time)
+                        stability.floatValue=gate.progress
                         phase=gate.phase
                         if(fire)shoot(false)
                     }
@@ -286,6 +289,10 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                     } else if(ready && auto && !taking && !s.busy){
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp)){
                             glass {
+                                Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=10.dp)){
+                                CircularProgressIndicator(progress={stability.floatValue},
+                                    modifier=Modifier.size(20.dp),strokeWidth=2.dp,
+                                    color=Color(0xFF38DDED),trackColor=MaterialTheme.colorScheme.onSurface.copy(alpha=.18f))
                                 Text(stringResource(when(phase){
                                     Phase.DETECTED -> R.string.detected_page
                                     Phase.STABILIZING -> R.string.hold_still
@@ -294,6 +301,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                                     Phase.RECOVERY -> R.string.manual_page
                                     else -> R.string.search_page
                                 }),Modifier.padding(10.dp).semantics { liveRegion=LiveRegionMode.Polite })
+                                }
                             }
                         }
                     } else if(!ready || taking || s.replacing) glass {
@@ -381,11 +389,13 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                     val label=stringResource(R.string.shutter)
                     val enabled=ready && available
                     Box(Modifier.size(76.dp).testTag("scanner-shutter").semantics {contentDescription=label}
-                        .background(Color(0xFF101828),CircleShape)
-                        .border(3.dp,if(enabled) Color(0xFF8298FF) else Color.Gray,CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xFF98F9FF),Color(0xFF103751))),CircleShape)
+                        .border(3.dp,if(enabled) Color(0xFF6BF6FF) else Color.Gray,CircleShape)
                         .clickable(enabled=enabled,role=Role.Button,onClick=capture),contentAlignment=Alignment.Center){
                         Box(Modifier.size(if(s.taking) 46.dp else 60.dp)
-                            .background(if(enabled) Color.White else Color.Gray,CircleShape))
+                            .background(Brush.linearGradient(if(enabled) listOf(Color.White,Color(0xFF94E9FF))
+                                else listOf(Color.LightGray,Color.Gray)),CircleShape)
+                            .border(2.dp,Color.White.copy(alpha=.75f),CircleShape))
                     }
                     if(s.count>0) TextButton(modifier=Modifier.weight(1f),enabled=available,onClick=s::begin,
                         contentPadding=PaddingValues(0.dp)){
@@ -457,6 +467,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         undo=null
         s.adjust(baseline)
     }
+    var divider by remember(r.shot.file) { mutableFloatStateOf(.5f) }
     var before by remember { mutableStateOf(false) }
     var base by remember(r.original,r.corners,r.turns,r.editing){mutableStateOf<Bitmap?>(null)}
     var rendered by remember(base){mutableStateOf<Pair<Review,Bitmap>?>(null)}
@@ -508,6 +519,42 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
             val width=minOf(maxWidth,maxHeight*ratio)
             Box(Modifier.size(width,width/ratio)){
                 Image(image.asImageBitmap(),null,Modifier.fillMaxSize())
+                val source=base
+                if(!before && source!=null && result!=null){
+                    val original=remember(source){source.asImageBitmap()}
+                    val label=stringResource(R.string.compare_images)
+                    Canvas(Modifier.matchParentSize().semantics {
+                        contentDescription=label
+                        progressBarRangeInfo=ProgressBarRangeInfo(divider,0f..1f)
+                        setProgress { divider=it.coerceIn(0f,1f); true }
+                    }.pointerInput(source){
+                        detectHorizontalDragGestures(onDragStart={ divider=(it.x/size.width).coerceIn(0f,1f) }) { change,_ ->
+                            change.consume()
+                            divider=(change.position.x/size.width).coerceIn(0f,1f)
+                        }
+                    }){
+                        val x=size.width*divider
+                        clipRect(right=x) {
+                            drawImage(original,dstSize=IntSize(size.width.toInt(),size.height.toInt()))
+                        }
+                        drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2.dp.toPx())
+                        val knob=Offset(x,center.y)
+                        drawCircle(Color(0xDC15263F),17.dp.toPx(),knob)
+                        for(sign in listOf(-1,1)){
+                            val tip=knob+Offset(sign*10.dp.toPx(),0f)
+                            for(vertical in listOf(-1,1))drawLine(Color.White,tip,
+                                knob+Offset(sign*4.dp.toPx(),vertical*6.dp.toPx()),2.dp.toPx())
+                        }
+                    }
+                    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp),
+                        horizontalArrangement=Arrangement.SpaceBetween){
+                        val labels=listOf(R.string.before_image,R.string.after_image)
+                        for(id in if(rtl) labels.reversed() else labels){
+                            Text(stringResource(id),Modifier.background(Color(0xCF142138),MaterialTheme.shapes.small)
+                                .padding(horizontal=8.dp,vertical=3.dp),color=Color.White,style=MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
     }

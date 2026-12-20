@@ -9,6 +9,17 @@ class CaptureGateTest {
     private val good=Reading(page(),.9,160,12.0,IntArray(256){160})
     private val gate=CaptureGate()
 
+    @Test fun progressTracksHoldAndResetsWhenPageDisappears(){
+        gate.frame(good,0)
+        gate.frame(good,150)
+        gate.frame(good,300)
+        assertEquals(.5f,gate.progress,.001f)
+        gate.frame(null,400)
+        assertEquals(0f,gate.progress,0f)
+        ready(500)
+        assertEquals(1f,gate.progress,0f)
+    }
+
     private fun ready(start:Long=0){
         for(i in 0..6){
             assertFalse(gate.frame(good,start+i*100L))

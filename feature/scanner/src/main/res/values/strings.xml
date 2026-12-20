@@ -59,7 +59,7 @@
     <string name="proceed">Continue</string>
     <string name="pages">Pages · %1$d</string>
     <string name="detected_page">Document detected</string>
-    <string name="hold_still">Hold still</string>
+    <string name="hold_still">Auto-capturing… Hold steady</string>
     <string name="ready_page">Ready</string>
     <string name="remove_page">Remove the page for the next scan</string>
     <string name="manual_page">Tap the shutter or reposition the page</string>
@@ -99,4 +99,7 @@
     <string name="delete_scan">Delete page</string>
     <string name="select_scans">Select all</string>
     <string name="unselect_scans">Clear selection</string>
+    <string name="before_image">Before</string>
+    <string name="after_image">After</string>
+    <string name="compare_images">Compare original and enhanced image</string>
 </resources>
