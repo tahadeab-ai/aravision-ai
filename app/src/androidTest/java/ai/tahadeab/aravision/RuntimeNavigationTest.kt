@@ -226,9 +226,20 @@ class RuntimeNavigationTest {
             tap("Split spread")
             waitText("Right page")
             screen("book-right")
-            tap("Preview")
-            ui.waitUntil(15000){ui.onAllNodes(hasText("Next page") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
-            tap("Next page")
+            try {
+                val preview = hasText("Preview") and isEnabled()
+                ui.waitUntil(10000) { ui.onAllNodes(preview).fetchSemanticsNodes().isNotEmpty() }
+                ui.onNode(preview).assertIsDisplayed().performSemanticsAction(
+                    androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                waitText("Next page")
+                ui.waitUntil(30000) {
+                    ui.onAllNodes(hasText("Next page") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                tap("Next page")
+            } catch (failure: Throwable) {
+                runCatching { screen("failure-book-preview", true) }
+                throw failure
+            }
             waitText("Left page")
             screen("book-left")
             ui.onNodeWithText("Discard all").performScrollTo().performClick()
