@@ -404,9 +404,9 @@ class RuntimeNavigationTest {
         // pumping Compose frames, without waiting for the analyzer to stop.
         val automation=instrumentation.uiAutomation
         fun find(node:AccessibilityNodeInfo?,label:String):AccessibilityNodeInfo? {
-            if(node==null)return null
+            if(node==null || !node.refresh())return null
             if(node.isVisibleToUser && (node.contentDescription?.toString()==label ||
-                node.text?.toString()==label))return node
+                (label!="Scan" && node.text?.toString()==label)))return node
             for(i in 0 until node.childCount) find(node.getChild(i),label)?.let { return it }
             return null
         }

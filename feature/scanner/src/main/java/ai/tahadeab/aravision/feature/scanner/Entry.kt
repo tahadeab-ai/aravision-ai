@@ -398,14 +398,21 @@ private fun Dock(s:Session,glass:ScannerGlass,available:Boolean,ready:Boolean,
                     }
                     val label=stringResource(R.string.shutter)
                     val enabled=ready && available
-                    Box(Modifier.size(76.dp).testTag("scanner-shutter").semantics {contentDescription=label}
-                        .background(remember { Brush.radialGradient(listOf(Color(0xFF98F9FF),Color(0xFF103751))) },CircleShape)
-                        .border(3.dp,if(enabled) Color(0xFF6BF6FF) else Color.Gray,CircleShape)
-                        .clickable(enabled=enabled,role=Role.Button,onClick=capture),contentAlignment=Alignment.Center){
-                        Box(Modifier.size(if(s.taking) 46.dp else 60.dp)
-                            .background(remember(enabled) { Brush.linearGradient(if(enabled) listOf(Color.White,Color(0xFF94E9FF))
-                                else listOf(Color.LightGray,Color.Gray)) },CircleShape)
-                            .border(2.dp,Color.White.copy(alpha=.75f),CircleShape))
+                    // Recreate the accessibility node when the preview becomes
+                    // interactive, so services never retain a disabled action.
+                    key(enabled) {
+                        Box(Modifier.size(76.dp).testTag("scanner-shutter").semantics {
+                            contentDescription=label
+                            if(!enabled) disabled()
+                        }
+                            .background(remember { Brush.radialGradient(listOf(Color(0xFF98F9FF),Color(0xFF103751))) },CircleShape)
+                            .border(3.dp,if(enabled) Color(0xFF6BF6FF) else Color.Gray,CircleShape)
+                            .clickable(enabled=enabled,role=Role.Button,onClick=capture),contentAlignment=Alignment.Center){
+                            Box(Modifier.size(if(s.taking) 46.dp else 60.dp)
+                                .background(remember(enabled) { Brush.linearGradient(if(enabled) listOf(Color.White,Color(0xFF94E9FF))
+                                    else listOf(Color.LightGray,Color.Gray)) },CircleShape)
+                                .border(2.dp,Color.White.copy(alpha=.75f),CircleShape))
+                        }
                     }
                     if(s.count>0) TextButton(modifier=Modifier.weight(1f),enabled=available,onClick=s::begin,
                         contentPadding=PaddingValues(0.dp)){
