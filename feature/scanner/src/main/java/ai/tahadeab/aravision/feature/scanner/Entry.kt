@@ -146,7 +146,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     val gallery=rememberLauncherForActivityResult(PickMultipleVisualMedia()){ if(it.isNotEmpty())s.import(it) }
     LaunchedEffect(Unit){ if(!started){
         started=true
-        if(s.count==0 && !s.busy && !s.initialized)s.mode=Mode.entries[initialMode.coerceIn(0,3)]
+        if(s.count==0 && !s.busy && !s.initialized)s.mode=Mode.entries[initialMode.coerceIn(0,Mode.entries.lastIndex)]
         if(!s.busy)s.checkpoint()
     }}
     var camera by remember { mutableStateOf<ImageCapture?>(null) }

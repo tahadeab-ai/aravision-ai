@@ -63,7 +63,7 @@ class RuntimeNavigationTest {
     private fun trace(step:String) { android.util.Log.i("AraUiTest",step) }
     private fun screen(name:String, dialog:Boolean=false) {
         trace(name)
-        if(name!="08-granted" && name!="scanner-landscape") ui.waitForIdle()
+        if(name!="08-granted" && name!="scanner-landscape" && name!="live-failure") ui.waitForIdle()
         // PixelCopy of the Compose root omits camera SurfaceView and can
         // invalidate a live backdrop layer. Capture the complete display.
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -418,7 +418,11 @@ class RuntimeNavigationTest {
                 Thread.sleep(65)
                 if(condition())return
             } while(android.os.SystemClock.elapsedRealtime()<deadline)
-            error("Live camera did not reach $label")
+            screen("live-failure")
+            val controls=listOf("Scan","Gallery","Close","Starting camera","Retry","Allow camera","Flash").joinToString { name ->
+                "$name=${visible(name)?.isEnabled}"
+            }
+            error("Live camera did not reach $label ($controls)")
         }
         fun control(label:String):AccessibilityNodeInfo {
             var node=requireNotNull(visible(label)) { "Missing $label" }

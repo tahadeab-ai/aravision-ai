@@ -81,6 +81,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,
     observe:(Reading?,Long)->Unit,ready:(ImageCapture?,Boolean,Boolean)->Unit,fail:()->Unit){
     val latest by rememberUpdatedState(observe)
     val owner=LocalLifecycleOwner.current
+    var compatible by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<PreviewView?>(null) }
     var viewport by remember { mutableStateOf<CameraViewport?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -89,7 +90,8 @@ internal fun Live(modifier:Modifier,torch:Boolean,
       Box(modifier,propagateMinConstraints=true){
         AndroidView(factory={ ctx ->
             PreviewView(ctx).apply {
-                implementationMode=PreviewView.ImplementationMode.PERFORMANCE
+                implementationMode=if(compatible) PreviewView.ImplementationMode.COMPATIBLE
+                    else PreviewView.ImplementationMode.PERFORMANCE
                 scaleType=PreviewView.ScaleType.FILL_CENTER
                 addOnLayoutChangeListener { target,left,top,right,bottom,_,_,_,_ ->
                     viewport=target.display?.let { cameraViewport(right-left,bottom-top,it.rotation) }
@@ -141,7 +143,11 @@ internal fun Live(modifier:Modifier,torch:Boolean,
         onDispose { manager.unregisterDisplayListener(listener) }
     }
     val geometry=viewport?:return
-    DisposableEffect(owner,v,geometry){
+    DisposableEffect(owner,v,geometry,compatible){
+        // Some Camera2 providers display SurfaceView frames but never report
+        // STREAMING. Retry with TextureView once, without enabling a blind shutter.
+        v.implementationMode=if(compatible) PreviewView.ImplementationMode.COMPATIBLE
+            else PreviewView.ImplementationMode.PERFORMANCE
         val main=ContextCompat.getMainExecutor(v.context)
         val provider=try { ProcessCameraProvider.getInstance(v.context) }
         catch(_:Exception) { fail(); return@DisposableEffect onDispose {} }
@@ -156,13 +162,22 @@ internal fun Live(modifier:Modifier,torch:Boolean,
         val detector=lazy { documentDetector(v.context.applicationContext.filesDir) }
         var nextFrame=0L
         var active=true
+        var streaming=false
+        val retryPreview=Runnable {
+            if(active && !streaming && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+                if(!compatible) compatible=true else fail()
+            }
+        }
         val observer=androidx.lifecycle.Observer<CameraState> { state ->
             if(active && state.error!=null) fail()
         }
         val stream=androidx.lifecycle.Observer<PreviewView.StreamState> { state ->
             val current=camera
             if(active && current!=null){
-                ready(capture,current.cameraInfo.hasFlashUnit(),state==PreviewView.StreamState.STREAMING)
+                streaming=state==PreviewView.StreamState.STREAMING
+                v.removeCallbacks(retryPreview)
+                if(!streaming) v.postDelayed(retryPreview,if(compatible) 8000L else 3500L)
+                ready(capture,current.cameraInfo.hasFlashUnit(),streaming)
             }
         }
         var bound:ProcessCameraProvider?=null
@@ -176,6 +191,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                 val cam=p.bindToLifecycle(owner,CameraSelector.DEFAULT_BACK_CAMERA,group)
                 camera=cam
                 cam.cameraInfo.cameraState.observe(owner,observer)
+                v.postDelayed(retryPreview,if(compatible) 8000L else 3500L)
                 v.previewStreamState.observe(owner,stream)
                 analysis.setAnalyzer(executor){ frame ->
                     try {
@@ -205,6 +221,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,
         },main)
         onDispose {
             active=false
+            v.removeCallbacks(retryPreview)
             v.previewStreamState.removeObserver(stream)
             camera?.cameraInfo?.cameraState?.removeObserver(observer)
             corners=null
