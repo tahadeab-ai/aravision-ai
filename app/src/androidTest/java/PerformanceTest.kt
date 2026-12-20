@@ -38,8 +38,24 @@ class PerformanceTest {
                         peak=maxOf(peak,Debug.getPss())
                     }
                     val hit=reader.image(0,144)===thumb
+                    check(hit && reader.cachedBytes()<=16*1024*1024)
                     val hwm=File("/proc/self/status").useLines { rows -> rows.firstOrNull { it.startsWith("VmHWM") } }
                     Log.i("AraPerf","pages=$n generateMs=$generate renderMs=$render thumbHit=$hit startPssKiB=$start sampledMaxPssKiB=$peak bytes=${pdf.length()} $hwm")
+                }
+                if(n==32) {
+                    val small=ReadingSession(pdf,lowRam=true)
+                    small.use {
+                        val first=it.image(0,144)
+                        for(i in 0 until 8) {
+                            it.image(i,1080)
+                            check(it.cachedBytes()<=8*1024*1024)
+                        }
+                        check(it.image(0,144)===first)
+                        val before=it.cachedBytes()
+                        val cancelled=runCatching { it.image(1,720){ throw java.util.concurrent.CancellationException() } }
+                        check(cancelled.exceptionOrNull() is java.util.concurrent.CancellationException && it.cachedBytes()==before)
+                    }
+                    check(small.cachedBytes()==0)
                 }
                 check(pdf.delete() && dir.listFiles()?.size==1)
             }

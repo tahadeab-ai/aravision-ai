@@ -27,16 +27,22 @@ import java.io.File
 
 internal fun pageIndex(text:String,count:Int)=text.toIntOrNull()?.takeIf { it in 1..count }?.minus(1)
 
-internal class ReadingSession(file:File):java.io.Closeable {
+internal class ReadingSession(file:File,lowRam:Boolean=false):java.io.Closeable {
     private val renderer=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).let {
         try { PdfRenderer(it) } catch(e:Throwable){ it.close(); throw e }
     }
     val count=renderer.pageCount
     init { if(count<=0){ renderer.close(); error("Empty PDF") } }
-    private val cache=object:LruCache<Pair<Int,Int>,Bitmap>(16*1024*1024){
-        override fun sizeOf(key:Pair<Int,Int>,value:Bitmap)=value.byteCount
+    private fun bitmapCache(bytes:Int)=object:LruCache<Pair<Int,Int>,Bitmap>(bytes){
+        override fun sizeOf(key:Pair<Int,Int>,value:Bitmap)=value.allocationByteCount
     }
-    @Synchronized fun image(index:Int,width:Int):Bitmap {
+    private val slice=if(lowRam) 512*1024 else 1024*1024
+    private val thumbs=bitmapCache(slice)
+    private val pages=bitmapCache(15*slice)
+    @Synchronized internal fun cachedBytes()=thumbs.size()+pages.size()
+    @Synchronized fun image(index:Int,width:Int,checkActive:()->Unit={}):Bitmap {
+        checkActive()
+        val cache=if(width<=160) thumbs else pages
         require(index in 0 until count)
         val key=index to width
         cache.get(key)?.let { return it }
@@ -47,12 +53,18 @@ internal class ReadingSession(file:File):java.io.Closeable {
             val bitmap=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),
                 (page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.WHITE)
-            page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            try {
+                page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                checkActive()
+            } catch(e:Throwable){
+                bitmap.recycle()
+                throw e
+            }
             cache.put(key,bitmap)
             bitmap
         }
     }
-    @Synchronized override fun close(){ cache.evictAll(); renderer.close() }
+    @Synchronized override fun close(){ thumbs.evictAll(); pages.evictAll(); renderer.close() }
 }
 
 @Composable internal fun OpenPdf(){
@@ -101,7 +113,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
     LaunchedEffect(file){
         withContext(Dispatchers.IO){
             try {
-                ReadingSession(file).use {
+                ReadingSession(file,ctx.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice==true).use {
                     session=it
                     awaitCancellation()
                 }
@@ -232,7 +244,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
 @Composable internal fun PdfTile(pdf:ReadingSession,i:Int,width:Int,modifier:Modifier,thumb:Boolean=false,fit:Boolean=false){
     var failed by remember(pdf,i,width){mutableStateOf(false)}
     val bitmap by produceState<Bitmap?>(null,pdf,i,width){
-        try {value=withContext(Dispatchers.IO){pdf.image(i,width)}}
+        try {value=withContext(Dispatchers.IO){pdf.image(i,width){ensureActive()}}}
         catch(e:CancellationException){throw e}
         catch(_:Exception){failed=true}
         catch(_:OutOfMemoryError){failed=true}

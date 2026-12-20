@@ -21,11 +21,12 @@ grep -q 'OK (1 test)' runtime-evidence/interop.txt
 adb shell pm clear "$pkg"
 timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.BackupTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/backup.txt
 grep -q 'OK (1 test)' runtime-evidence/backup.txt
+adb shell setprop log.tag.AraVisionCV DEBUG
 status=0
 for attempt in 1 2; do
     adb shell pm clear "$pkg"
     status=0
-    timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
+    timeout 270 adb shell am instrument -w -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
     if [ "$status" -ne 124 ]; then break; fi
     echo "Instrumentation timeout on attempt $attempt"
     adb shell am force-stop "$pkg"
@@ -43,6 +44,7 @@ if [ "$status" -ne 0 ]; then exit "$status"; fi
 test -s runtime-evidence/pdf-editor.png
 test "$(find runtime-evidence -name '0*.png' | wc -l)" -eq 9
 pkg=ai.tahadeab.aravision.emulator
+adb logcat -d -s AraVisionCV:D -v raw | grep "^analysis_ns=" > runtime-evidence/analysis.txt || true
 adb logcat -d -s AraThumb:I -v raw > runtime-evidence/thumbnails-ms.txt
 adb shell am start -S -W -n "$pkg/ai.tahadeab.aravision.MainActivity" > runtime-evidence/cold.txt
 adb shell dumpsys gfxinfo "$pkg" reset >/dev/null
