@@ -1,14 +1,14 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T23, CI_VERIFIED. Room v2 nested folders, move, tag replacement, indexed prefix search, Home and Library metadata, safe copies and startup recovery.
-- Latest verified product commit: 073106302ed6d0b19769cfd02f2c1fdb0bed4dcb.
+- Current and last completed task: T24, CI_VERIFIED. SAF, Photo Picker, incoming content grants, mixed import, original PDF retention, staged image/PDF saves and read-only single/multiple sharing.
+- Latest verified product commit: 65668c396871f771348904e1eb60ed6d84dd1257.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50537486454) passed crop, build, lint and runtime. API 31: OrganizationTest (1) passed migration, rollback, search, copy and recovery. Navigation (2) passed including folder creation, move and reopen. Evidence: runtime-evidence/library-folder.png.
-- T23 limits: see [storage and search](LIBRARY.md). Prefix search uses ^ and B-trees. Ordinary substring search is linear. Legacy AVB does not export tags or folders. Trash retains files.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50581748625) passed crop, unit tests, Debug, lint, Release and runtime. API 31: InteropTest passed mixed import, rejection, cancellation, read grants and scoped output byte comparison. OrganizationTest and two navigation tests passed. Evidence: runtime-evidence/interop.txt.
+- T24 limits: 20 files, 32 MiB each, 64 MiB and 100 pages per library import. See [interoperability](INTEROPERABILITY.md) for provider limits. Legacy backup scope and search limitations remain in [Library](LIBRARY.md).
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
-- T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Imported files use a temporary private cache copy. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes. Check stylus, mixed Arabic/English shaping, watermarks, zoom alignment and saved copies on hardware.
-- Next task ID: T24, NOT_STARTED.
+- T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Verify inbound VIEW/SEND grants, picker cancellation, revoked permissions, offline providers, partial writes, and multi-PDF recipients. Library imports retain private originals. Reader-only imports use cache. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes. Check stylus, mixed Arabic/English shaping, watermarks, zoom alignment and saved copies on hardware.
+- Next task ID: T25, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
 
