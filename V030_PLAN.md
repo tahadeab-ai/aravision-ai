@@ -18,3 +18,4 @@ Tier 2 · baseline 4aa8937 · nine modules, no Room schema changes, original sca
 
 - 5af3725 passed 81 unit tests, lint, crop and ARM64 assembly (22,360,469 bytes unsigned). Navigation timed out after Home. Added bounded pre-timeout diagnostics and a direct visible Merge tap. The next run must still pass all navigation, screenshot and upgrade assertions.
 - 6c4e487 confirmed the Home card bounds. Both emulator probes reached the merge action after the Home screenshot, without opening the chooser. Removed nested backdrop effects and switched the screenshot collector to the complete display, including SurfaceView.
+- 858b888 passed the PDF and bilingual navigation stages. The live camera blocked in Espresso.onIdle while querying the shutter. Live-only probes now use bounded Android accessibility queries, require an enabled shutter, and verify rotation, controls and return to Home.

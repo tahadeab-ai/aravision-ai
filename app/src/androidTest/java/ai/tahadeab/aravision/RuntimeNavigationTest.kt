@@ -1,6 +1,7 @@
 package ai.tahadeab.aravision
 
 import androidx.activity.compose.setContent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.app.Activity
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
@@ -62,7 +63,7 @@ class RuntimeNavigationTest {
     private fun trace(step:String) { android.util.Log.i("AraUiTest",step) }
     private fun screen(name:String, dialog:Boolean=false) {
         trace(name)
-        ui.waitForIdle()
+        if(name!="08-granted" && name!="scanner-landscape") ui.waitForIdle()
         // PixelCopy of the Compose root omits camera SurfaceView and can
         // invalidate a live backdrop layer. Capture the complete display.
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -398,33 +399,67 @@ class RuntimeNavigationTest {
         scenario.moveToState(Lifecycle.State.CREATED)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName,android.Manifest.permission.CAMERA)
         scenario.moveToState(Lifecycle.State.RESUMED)
-        ui.waitUntil(10000){ui.onAllNodesWithText("Allow camera").fetchSemanticsNodes().isEmpty()}
-        ui.onNodeWithText("Gallery").assertIsDisplayed().assertHasClickAction()
-        ui.waitUntil(20000){
-            ui.onAllNodes(hasTestTag("scanner-shutter") and isEnabled()).fetchSemanticsNodes().isNotEmpty() ||
-                ui.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty()
+        // Live CameraX never becomes an idle Espresso resource on some
+        // SurfaceView devices. Inspect the actual accessibility tree while
+        // pumping Compose frames, without waiting for the analyzer to stop.
+        val automation=instrumentation.uiAutomation
+        fun find(node:AccessibilityNodeInfo?,label:String):AccessibilityNodeInfo? {
+            if(node==null)return null
+            if(node.isVisibleToUser && (node.contentDescription?.toString()==label ||
+                node.text?.toString()==label))return node
+            for(i in 0 until node.childCount) find(node.getChild(i),label)?.let { return it }
+            return null
         }
-        val shutter=ui.onNodeWithTag("scanner-shutter")
-        if(ui.onAllNodesWithContentDescription("Flash").fetchSemanticsNodes().isNotEmpty()){
-            val flash=ui.onNodeWithContentDescription("Flash")
-            val torch=ui.onNodeWithContentDescription("Torch")
-            flash.performClick().assertIsOn()
-            torch.performClick().assertIsOn()
-            flash.assertIsOff()
-            torch.performClick().assertIsOff()
+        fun visible(label:String)=find(automation.rootInActiveWindow,label)
+        fun liveWait(label:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+20000
+            do {
+                ui.mainClock.advanceTimeBy(48)
+                Thread.sleep(65)
+                if(condition())return
+            } while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error("Live camera did not reach $label")
+        }
+        fun control(label:String):AccessibilityNodeInfo {
+            var node=requireNotNull(visible(label)) { "Missing $label" }
+            while(!node.isClickable)node=node.parent ?: break
+            return node
+        }
+        fun click(label:String){
+            check(control(label).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        }
+        fun ready()=visible("Scan")?.isEnabled==true && visible("Gallery")!=null &&
+            visible("Close")!=null && visible("Allow camera")==null
+        trace("live-start")
+        liveWait("streaming shutter"){ready()}
+        check(control("Gallery").isClickable)
+        if(visible("Flash")!=null){
+            click("Flash")
+            liveWait("flash on"){control("Flash").isChecked}
+            click("Torch")
+            liveWait("torch on, flash off"){control("Torch").isChecked && !control("Flash").isChecked}
+            click("Torch")
+            liveWait("torch off"){!control("Torch").isChecked}
         }
         screen("08-granted")
         try {
-            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
-            ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
-            shutter.assertIsDisplayed()
-            separate(shutter,ui.onNodeWithText("Gallery"),ui.onNodeWithText("Close"))
+            automation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+            liveWait("landscape preview"){
+                context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE && ready()
+            }
+            val bounds=listOf("Scan","Gallery","Close").map { name ->
+                android.graphics.Rect().also { control(name).getBoundsInScreen(it); check(!it.isEmpty) }
+            }
+            for(i in bounds.indices)for(j in 0 until i)check(!android.graphics.Rect.intersects(bounds[i],bounds[j]))
             screen("scanner-landscape")
         } finally {
-            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+            automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
         }
-        ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
-        back()
+        liveWait("portrait preview"){
+            context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT && ready()
+        }
+        check(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+        liveWait("home after camera"){visible("AraVision AI")!=null}
         ui.onNodeWithText("AraVision AI").assertIsDisplayed()
         for (rtl in listOf(false, true)) {
             scenario.onActivity { it.setContent { AraShowcase(rtl, rtl, false) } }

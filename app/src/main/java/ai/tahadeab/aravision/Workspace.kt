@@ -127,7 +127,9 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                             ScannerEntry(dao,settings.auto,mode,gallery,{
                                 settings.language=if(rtl)2 else 1
                             },back,glass={ content ->
-                                AraGlassSurface(shape=Ara.capsule,raised=true,content=content)
+                                // CameraX owns a separate SurfaceView. Blurring the app mesh
+                                // here would obscure the preview with an unrelated background.
+                                AraGlassSurface(shape=Ara.panel,raised=false,content=content)
                             }){tab=2}
                         }
                         tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
