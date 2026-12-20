@@ -9,6 +9,10 @@ adb shell wm dismiss-keyguard
 adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
 adb install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm clear "$pkg"
+timeout 150 adb shell am instrument -w -e class ai.tahadeab.aravision.PerformanceTest ai.tahadeab.aravision.emulator.test/androidx.test.runner.AndroidJUnitRunner | tee runtime-evidence/performance.txt
+grep -q 'OK (1 test)' runtime-evidence/performance.txt
+adb logcat -d -s AraPerf:I -v raw | tee runtime-evidence/metrics.txt
+adb shell pm clear ai.tahadeab.aravision.emulator
 timeout 90 adb shell am instrument -w -e class ai.tahadeab.aravision.OrganizationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/organization.txt
 grep -q 'OK (1 test)' runtime-evidence/organization.txt
 adb shell pm clear "$pkg"
