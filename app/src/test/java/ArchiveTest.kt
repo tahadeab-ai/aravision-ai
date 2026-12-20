@@ -28,4 +28,28 @@ class ArchiveTest {
             Assert.assertThrows(Exception::class.java){ Archive.read(bad.inputStream(),tmp.newFolder()) }
         }
     }
+
+    @Test fun authenticatedRecords() {
+        val pass="test-only-كلمة".toCharArray()
+        val plain=ByteArray(600000) { (it%251).toByte() }
+        fun encode()=ByteArrayOutputStream().also { out ->
+            EncryptedBackup.write(out,pass,{}) { it.write(plain,0,200000); it.write(plain,200000,200000); it.write(plain,400000,200000) }
+        }.toByteArray()
+        fun decode(bytes:ByteArray,password:CharArray=pass)=
+            EncryptedBackup.open(bytes.inputStream(),password,{}).readBytes()
+        val bytes=encode()
+        Assert.assertArrayEquals(plain,decode(bytes))
+        Assert.assertFalse(bytes.contentEquals(encode()))
+        Assert.assertThrows(javax.crypto.BadPaddingException::class.java){ decode(bytes,"wrong-password".toCharArray()) }
+        Assert.assertThrows(UnsupportedBackup::class.java){ decode(bytes.clone().apply { this[3]=49 }) }
+        for(i in listOf(5,22,100,bytes.lastIndex)){
+            Assert.assertThrows(javax.crypto.BadPaddingException::class.java){
+                decode(bytes.clone().apply { this[i]=(this[i].toInt() xor 1).toByte() })
+            }
+        }
+        for(bad in listOf(bytes.copyOf(bytes.size-20),bytes+1.toByte(),bytes.copyOf(13),
+            bytes.clone().apply { this[28]=127 })){
+            Assert.assertThrows(Exception::class.java){ decode(bad) }
+        }
+    }
 }

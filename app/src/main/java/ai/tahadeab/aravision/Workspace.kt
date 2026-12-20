@@ -144,7 +144,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                                 AraGlassSurface(raised=false,content=content)
                             }){tab=2}
                         }
-                        tab==3->SettingsScreen(settings) { BackupControls(dao,prefs) }
+                        tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
                         tab==4->ToolsScreen(scan,importFiles) { tab=2 }
                         tab==0->Dashboard(importFiles,catalog,dao,docs,rows==null,dbError,{retry++},hide,prefs,
                             homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
@@ -350,43 +350,90 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
 private val backupLock=kotlinx.coroutines.sync.Mutex()
 
 @Composable
-private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences){
+private fun BackupControls(dao:LibraryDao,org:OrganizationDao,prefs:SharedPreferences){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var selection by remember { mutableStateOf<android.net.Uri?>(null) }
+    var preview by remember { mutableStateOf<Preview?>(null) }
+    var settings by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var bytes by remember { mutableLongStateOf(0L) }
     var result by remember { mutableIntStateOf(0) }
-    fun runBackup(uri:android.net.Uri?,importing:Boolean){
+    fun clear(){
+        password=""
+        selection=null
+        preview=null
+        settings=false
+    }
+    fun runBackup(uri:android.net.Uri?,importing:Boolean,approved:Preview?=null){
         if(uri==null || !backupLock.tryLock()) return
-        busy=true
         result=0
-        scope.launch(start=CoroutineStart.UNDISPATCHED){
+        bytes=0
+        val pass=password.toCharArray()
+        val replace=settings
+        job=scope.launch(start=CoroutineStart.UNDISPATCHED){
             try {
                 val root=File(ctx.filesDir,"scans")
                 val resolver=ctx.contentResolver
-                withContext(Dispatchers.IO+NonCancellable){
+                val owner=currentCoroutineContext()
+                val progress:(Long)->Unit={ n -> owner.ensureActive(); bytes=n }
+                val info=withContext(Dispatchers.IO){
                     require(uri.scheme=="content" && !uri.authority.isNullOrBlank())
                     require(uri.authority?.substringAfterLast('@') != ctx.packageName+".files")
                     if(importing) requireNotNull(resolver.openInputStream(uri)).buffered().use {
-                        restoreBackup(dao,prefs,root,it)
+                        importBackup(dao,org,prefs,root,it,pass,approved,replace,progress)
                     } else {
-                        val current=snapshot(dao,prefs)
                         requireNotNull(resolver.openOutputStream(uri,"wt")).buffered().use {
-                            Archive.write(current,root,it)
+                            exportBackup(dao,org,prefs,root,File(ctx.noBackupFilesDir,"drafts"),
+                                ctx.getString(R.string.backup_draft),it,pass,progress)
                         }
                         null
                     }
                 }
-                result=R.string.backup_success
-            } catch(e:BackupConflict){ result=R.string.backup_conflict }
+                if(info!=null && approved==null){
+                    selection=uri
+                    preview=info
+                } else result=R.string.backup_success
+            } catch(e:CancellationException){ result=R.string.backup_cancelled }
+            catch(e:UnsupportedBackup){ result=R.string.backup_version }
+            catch(e:javax.crypto.BadPaddingException){ result=R.string.backup_password_error }
+            catch(e:SettingsFailure){ result=R.string.backup_partial }
             catch(e:Exception){ result=R.string.backup_failed }
-            finally { busy=false; backupLock.unlock() }
+            finally {
+                pass.fill('\u0000')
+                if(result!=0) clear()
+                job=null
+                backupLock.unlock()
+            }
         }
     }
     val export=rememberLauncherForActivityResult(CreateDocument("application/octet-stream")){runBackup(it,false)}
     val restore=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){runBackup(it,true)}
     Text(stringResource(R.string.backup_privacy))
-    Button(enabled=!busy,onClick={export.launch("AraVision.avb")}){ Text(stringResource(R.string.backup_export)) }
-    OutlinedButton(enabled=!busy,onClick={restore.launch(arrayOf("*/*"))}){ Text(stringResource(R.string.backup_import)) }
-    if(busy) LinearProgressIndicator()
+    val info=preview
+    if(job!=null){
+        LinearProgressIndicator()
+        Text(stringResource(R.string.backup_progress,bytes.coerceAtLeast(0)/1024))
+        TextButton(enabled=bytes>=0,onClick={job?.cancel()}){ Text(stringResource(R.string.backup_cancel)) }
+    } else if(info!=null){
+        Text(stringResource(R.string.backup_preview,info.documents,info.pages,info.folders,info.conflicts))
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Checkbox(settings,{settings=it})
+            Text(stringResource(R.string.backup_settings))
+        }
+        Button({runBackup(selection,true,info)}){ Text(stringResource(R.string.backup_confirm)) }
+        TextButton({clear()}){ Text(stringResource(R.string.backup_cancel)) }
+    } else {
+        OutlinedTextField(password,{if(it.length<=256) password=it},singleLine=true,
+            visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),
+            label={Text(stringResource(R.string.backup_password))})
+        Button(enabled=password.length>=12,onClick={runCatching { export.launch("AraVision.avb") }
+            .onFailure { result=R.string.backup_failed }}){ Text(stringResource(R.string.backup_export)) }
+        OutlinedButton(enabled=password.length>=12,onClick={runCatching { restore.launch(arrayOf("*/*")) }
+            .onFailure { result=R.string.backup_failed }}){ Text(stringResource(R.string.backup_import)) }
+    }
     if(result!=0) Text(stringResource(result))
 }

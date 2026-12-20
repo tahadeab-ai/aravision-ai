@@ -16,6 +16,7 @@ class UpgradeTest {
         val dao=db.library()
         val p=c.getSharedPreferences("workspace",0)
         val root=File(c.filesDir,"scans").apply { mkdirs() }
+        val pass="fixture-only-123".toCharArray()
         val archive=File(c.filesDir,"bridge.avb")
         val draft=File(c.noBackupFilesDir,"drafts/probe").apply { parentFile!!.mkdirs() }
         val id=UUID.nameUUIDFromBytes("test".toByteArray()).toString()
@@ -26,10 +27,11 @@ class UpgradeTest {
                     val page=PageEntity(UUID.randomUUID().toString(),id,0,file.path)
                     dao.save(DocumentEntity(id,"probe",10),listOf(page))
                     check(p.edit().putInt("theme",2).commit())
-                    archive.outputStream().use { Archive.write(snapshot(dao,p),root,it) }
+                    archive.outputStream().use { exportBackup(dao,db.organization(),p,root,c.noBackupFilesDir,"draft",it,pass){} }
                 }
                 if(step=="restore"){
-                    archive.inputStream().use { restoreBackup(dao,p,root,it) }
+                    val preview=archive.inputStream().use { importBackup(dao,db.organization(),p,root,it,pass,null,true){} }
+                    archive.inputStream().use { importBackup(dao,db.organization(),p,root,it,pass,preview,true){} }
                     draft.writeText("draft")
                 }
                 check(File(dao.pages(id).single().originalPath).digest()=="original".toByteArray().sha())

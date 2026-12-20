@@ -57,6 +57,18 @@ interface LibraryDao {
         documents.forEach { insertDocument(it) }
         pages.forEach { insertPage(it) }
     }
+    @Insert suspend fun addFolders(rows: List<Folder>)
+    @Insert suspend fun addPlacements(rows: List<Placement>)
+    @Insert suspend fun addLabels(rows: List<Label>)
+
+    @Transaction
+    suspend fun importLibrary(documents: List<DocumentEntity>, pages: List<PageEntity>,
+                              folders: List<Folder>, placements: List<Placement>, labels: List<Label>) {
+        restore(documents, pages)
+        addFolders(folders)
+        addPlacements(placements)
+        addLabels(labels)
+    }
     @Insert suspend fun insertDocument(document: DocumentEntity)
     @Insert suspend fun insertPage(page: PageEntity)
     @Query("SELECT * FROM pages ORDER BY documentId, position") fun allPages(): Flow<List<PageEntity>>

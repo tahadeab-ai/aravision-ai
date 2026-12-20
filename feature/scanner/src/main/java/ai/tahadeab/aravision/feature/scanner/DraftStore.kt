@@ -170,3 +170,10 @@ internal class DraftStore(root:File, scans:File,
         dir.delete()
     }
 }
+
+// Export only validated source images. Never serialize scanner state or device paths.
+fun recoverableSources(root:File, scans:File):List<File> {
+    val store=DraftStore(root,scans)
+    val draft=store.read() ?: return emptyList()
+    return draft.shots.distinctBy { it.file }.map { store.validate(it); it.file }
+}

@@ -6,12 +6,14 @@ import java.io.*
 import java.security.*
 import java.util.UUID
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 
-internal class BackupConflict : IOException()
 internal data class Snapshot(val docs: List<DocumentEntity>, val pages: List<PageEntity>,
     val theme: Int, val language: Int, val auto: Boolean, val hide: Boolean, val stars: Set<String>,
     val mode:Int=0,val quality:Int=95,val grid:Boolean=false,
-    val trash:Set<String> = emptySet(), val archived:Set<String> = emptySet()) {
+    val trash:Set<String> = emptySet(), val archived:Set<String> = emptySet(),
+    val folders:List<Folder> = emptyList(), val placements:List<Placement> = emptyList(),
+    val labels:List<Label> = emptyList()) {
     fun applyTo(p: SharedPreferences) = p.edit().putInt("theme",theme).putInt("language",language)
         .putBoolean("auto",auto).putBoolean("hide",hide).putStringSet("stars",stars)
         .putInt("mode",mode).putInt("quality",quality).putBoolean("grid",grid)
@@ -28,7 +30,7 @@ internal suspend fun snapshot(dao: LibraryDao,p: SharedPreferences): Snapshot {
 }
 
 internal object Archive {
-    private const val VERSION = "AraVision/1"
+    private const val VERSION = "AraVision/2"
     private const val MAX = 536870912L
     private fun id(s:String) = s.also { require(UUID.fromString(it).toString()==it) }
     private fun transfer(input:InputStream,out:OutputStream,size:Long) {
@@ -42,7 +44,7 @@ internal object Archive {
             left-=n
         }
     }
-    fun write(s:Snapshot,root:File,output:OutputStream) {
+    fun write(s:Snapshot,root:File,output:OutputStream, sources:Set<File> = emptySet()) {
         val hash=MessageDigest.getInstance("SHA-256")
         val data=DataOutputStream(DigestOutputStream(output,hash))
         val groups=s.pages.groupBy { it.documentId }
@@ -56,7 +58,7 @@ internal object Archive {
             writeInt(s.docs.size)
             fun blob(path:String){
                 val f=File(path).canonicalFile
-                require(f.toPath().startsWith(root.canonicalFile.toPath()))
+                require(f in sources || f.toPath().startsWith(root.canonicalFile.toPath()))
                 val length=f.length()
                 require(size()+length<=MAX)
                 payload+=length
@@ -82,6 +84,16 @@ internal object Archive {
                     require(size()<=MAX && size()-payload<=8388608)
                 }
             }
+            require(s.folders.size<=5000 && s.placements.size<=5000 && s.labels.size<=160000)
+            writeInt(s.folders.size)
+            for(f in s.folders){
+                writeUTF(id(f.id)); writeUTF(f.parent); writeUTF(libraryName(f.name))
+            }
+            writeInt(s.placements.size)
+            for(row in s.placements){ writeUTF(id(row.documentId)); writeUTF(id(row.folderId)) }
+            writeInt(s.labels.size)
+            for(row in s.labels){ writeUTF(id(row.documentId)); writeUTF(libraryName(row.tag)) }
+            require(size()<=MAX && size()-payload<=8388608)
             flush()
         }
         output.write(hash.digest())
@@ -104,7 +116,7 @@ internal object Archive {
         val stars=mutableSetOf<String>()
         val seen=mutableSetOf<String>()
         with(data){
-            require(readUTF()==VERSION)
+            if(readUTF()!=VERSION) throw UnsupportedBackup()
             val theme=readInt(); val language=readInt()
             require(theme in 0..2 && language in 0..2)
             val auto=readBoolean(); val hide=readBoolean()
@@ -141,33 +153,114 @@ internal object Archive {
                         ocr,confidence,json,caption,status,model))
                 }
             }
+            val remaining=limited.left
+            fun budget(){ require(metadata+remaining-limited.left<=8388608) }
+            val folders=List(readInt().also { require(it in 0..5000) }){
+                budget()
+                val uid=nextId()
+                val parent=readUTF()
+                val name=libraryName(readUTF())
+                Folder(uid,parent,name,name.lowercase())
+            }
+            val parents=folders.associate { it.id to it.parent }
+            val valid=mutableSetOf("")
+            for(f in folders){
+                var node=f.id
+                val chain=mutableSetOf<String>()
+                while(node !in valid){
+                    require(chain.add(node))
+                    node=parents.getValue(node)
+                }
+                valid.addAll(chain)
+            }
+            require(folders.distinctBy { it.parent to it.normalized }.size==folders.size)
+            val ids=docs.map { it.id }.toSet()
+            fun document()=readUTF().also { require(it in ids) }
+            val placements=List(readInt().also { require(it in 0..docs.size) }){
+                budget()
+                Placement(document(),readUTF().also { require(it in parents) })
+            }
+            require(placements.distinctBy { it.documentId }.size==placements.size)
+            val labels=List(readInt().also { require(it in 0..32*docs.size) }){
+                budget()
+                Label(document(),libraryName(readUTF()).lowercase())
+            }
+            budget()
+            require(labels.toSet().size==labels.size && labels.groupingBy { it.documentId }.eachCount().values.all { it<=32 })
             val expected=ByteArray(32)
             DataInputStream(input).readFully(expected)
             require(input.read()==-1 && MessageDigest.isEqual(hash.digest(),expected))
-            return Snapshot(docs,pages,theme,language,auto,hide,stars,mode,quality,grid,trash,archived)
+            return Snapshot(docs,pages,theme,language,auto,hide,stars,mode,quality,grid,trash,archived,folders,placements,labels)
         }
     }
 }
 
-internal suspend fun restoreBackup(dao:LibraryDao,p:SharedPreferences,root:File,input:InputStream):Snapshot {
-    root.mkdirs()
-    val stage=java.nio.file.Files.createTempDirectory(root.toPath(),"restore").toFile()
-    var done=false
-    try {
-        val s=Archive.read(input,stage)
-        val old=snapshot(dao,p)
-        val ids=old.docs.map { it.id }.toSet()
-        val pageIds=old.pages.map { it.id }.toSet()
-        if(s.docs.any { it.id in ids } || s.pages.any { it.id in pageIds }) throw BackupConflict()
-        try {
-            check(s.copy(stars=old.stars+s.stars,trash=old.trash+s.trash,archived=old.archived+s.archived).applyTo(p))
-            dao.restore(s.docs,s.pages)
-            done=true
-            return s
-        } finally {
-            if(!done) check(old.applyTo(p))
-        }
-    } finally {
-        if(!done) stage.deleteRecursively()
+internal data class Preview(val hash:List<Byte>,val documents:Int,val pages:Int,val folders:Int,val conflicts:Int)
+
+internal suspend fun exportBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPreferences,root:File,
+    drafts:File,title:String,out:OutputStream,password:CharArray,progress:(Long)->Unit) {
+    val sources=ai.tahadeab.aravision.feature.scanner.recoverableSources(drafts,root)
+    var s=snapshot(dao,p).copy(folders=org.folders().first(),placements=org.placements().first(),
+        labels=org.labels().first())
+    if(sources.isNotEmpty()){
+        val doc=DocumentEntity(UUID.randomUUID().toString(),title,System.currentTimeMillis())
+        s=s.copy(docs=s.docs+doc,pages=s.pages+sources.mapIndexed { index,file ->
+            PageEntity(UUID.randomUUID().toString(),doc.id,index,file.path)
+        })
     }
+    EncryptedBackup.write(out,password,progress){ Archive.write(s,root,it,sources.toSet()) }
 }
+
+// Preview and confirmation both authenticate the complete stream. Bind consent to
+// the exact selected bytes, even if a document provider changes between opens.
+internal suspend fun importBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPreferences,root:File,
+    input:InputStream,password:CharArray,approved:Preview?,settings:Boolean,progress:(Long)->Unit):Preview =
+    copyLock.withLock {
+        root.mkdirs()
+        val stage=File(root,"batch-"+UUID.randomUUID())
+        check(stage.mkdir())
+        var submitted=false
+        try {
+            val digest=MessageDigest.getInstance("SHA-256")
+            val stream=EncryptedBackup.open(DigestInputStream(input,digest),password,progress)
+            val s=Archive.read(stream,stage)
+            val old=snapshot(dao,p)
+            val ids=old.docs.map { it.id }.toSet()
+            val titles=old.docs.map { it.title }.toSet()
+            val preview=Preview(digest.digest().toList(),s.docs.size,s.pages.size,s.folders.size,
+                s.docs.count { it.id in ids || it.title in titles })
+            if(approved==null) return@withLock preview
+            require(approved==preview)
+            fun fresh()=UUID.randomUUID().toString()
+            val documents=s.docs.associate { it.id to if(it.id in ids) fresh() else it.id }
+            fun doc(id:String)=documents.getValue(id)
+            val folders=s.folders.associate { it.id to fresh() } + ("" to "")
+            val names=org.folders().first().filter { it.parent.isEmpty() }.map { it.normalized }.toMutableSet()
+            val rows=s.folders.map { f ->
+                var name=f.name
+                if(f.parent.isEmpty() && !names.add(f.normalized)){
+                    name=f.name.take(116).trimEnd()+" ("+fresh()+")"
+                    names.add(name)
+                }
+                Folder(folders.getValue(f.id),folders.getValue(f.parent),name,name.lowercase())
+            }
+            val docs=s.docs.map { it.copy(id=doc(it.id)) }
+            val pages=s.pages.map { it.copy(id=fresh(),documentId=doc(it.documentId)) }
+            val placements=s.placements.map { Placement(doc(it.documentId),folders.getValue(it.folderId)) }
+            val labels=s.labels.map { Label(doc(it.documentId),it.tag) }
+            progress(-1)
+            // After submission only recovery may delete files, even on a lost commit reply.
+            submitted=true
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                dao.importLibrary(docs,pages,rows,placements,labels)
+                val merged=(if(settings) s else old).copy(stars=old.stars+s.stars.map(::doc),
+                trash=old.trash+s.trash.map(::doc),archived=old.archived+s.archived.map(::doc))
+                if(!merged.applyTo(p)) throw SettingsFailure()
+            }
+            preview
+        } finally {
+            if(!submitted || stage.list()?.isEmpty()==true) stage.deleteRecursively()
+        }
+    }
+
+internal class SettingsFailure : IOException()

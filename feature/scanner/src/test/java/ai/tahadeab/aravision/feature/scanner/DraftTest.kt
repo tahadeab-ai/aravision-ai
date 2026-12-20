@@ -41,6 +41,9 @@ class DraftTest {
         override suspend fun pages(id:String)=rows.filter { it.documentId==id }
         override suspend fun rename(id:String,title:String)=Unit
         override suspend fun insertDocument(document:DocumentEntity)=Unit
+        override suspend fun addFolders(rows:List<Folder>)=Unit
+        override suspend fun addPlacements(rows:List<Placement>)=Unit
+        override suspend fun addLabels(rows:List<Label>)=Unit
         override suspend fun insertPage(page:PageEntity)=Unit
         override suspend fun save(document:DocumentEntity,pages:List<PageEntity>){
             failure?.let { throw it }

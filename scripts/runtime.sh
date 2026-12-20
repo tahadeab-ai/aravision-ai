@@ -14,6 +14,9 @@ grep -q 'OK (1 test)' runtime-evidence/organization.txt
 adb shell pm clear "$pkg"
 timeout 90 adb shell am instrument -w -e class ai.tahadeab.aravision.InteropTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/interop.txt
 grep -q 'OK (1 test)' runtime-evidence/interop.txt
+adb shell pm clear "$pkg"
+timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.BackupTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/backup.txt
+grep -q 'OK (1 test)' runtime-evidence/backup.txt
 status=0
 for attempt in 1 2; do
     adb shell pm clear "$pkg"

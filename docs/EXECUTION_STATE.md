@@ -1,6 +1,6 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T24, CI_VERIFIED. SAF, Photo Picker, incoming content grants, mixed import, original PDF retention, staged image/PDF saves and read-only single/multiple sharing.
+- Current task: T25 IMPLEMENTED. Encrypted archive, preview, atomic library import and regression tests ready for Actions. Last completed: T24, CI_VERIFIED. SAF, Photo Picker, incoming content grants, mixed import, original PDF retention, staged image/PDF saves and read-only single/multiple sharing.
 - Latest verified product commit: 65668c396871f771348904e1eb60ed6d84dd1257.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.

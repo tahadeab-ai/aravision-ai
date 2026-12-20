@@ -32,6 +32,9 @@ class WorkspaceTest {
         override suspend fun pages(id:String)=emptyList<PageEntity>()
         override suspend fun rename(id:String,title:String)=Unit
         override suspend fun insertDocument(document:DocumentEntity)=Unit
+        override suspend fun addFolders(rows:List<Folder>)=Unit
+        override suspend fun addPlacements(rows:List<Placement>)=Unit
+        override suspend fun addLabels(rows:List<Label>)=Unit
         override suspend fun insertPage(page:PageEntity){ saved.add(page) }
     }
     @Test @Config(qualifiers="en-rUS-w800dp-h1000dp")
