@@ -223,4 +223,21 @@
     <string name="import_failed">تعذر الاستيراد. تحقق من الإذن والتنسيق والمساحة. الحد 20 ملفًا و32 ميبيبايت للملف و64 ميبيبايت و100 صفحة إجمالًا.</string>
     <string name="share_pdfs">مشاركة بصيغة PDF</string>
     <string name="original_pdf">فتح PDF الأصلي</string>
+    <string name="studio_title">الأدوات واستوديو الذكاء الاصطناعي</string>
+    <string name="studio_ai">استوديو الذكاء الاصطناعي · AraDocKit</string>
+    <string name="studio_restore">ترميم ذكي</string>
+    <string name="studio_ocr">استخراج النص</string>
+    <string name="studio_translation">ترجمة</string>
+    <string name="studio_table">جدول إلى CSV</string>
+    <string name="studio_soon">قريبًا في الإصدار 0.4.0</string>
+    <string name="studio_capture">التقاط ذكي</string>
+    <string name="studio_id">وجها البطاقة</string>
+    <string name="studio_board">سبورة</string>
+    <string name="studio_pdf">استوديو PDF</string>
+    <string name="studio_sign">توقيع وعلامة مائية</string>
+    <string name="studio_compress">ضغط</string>
+    <string name="studio_local">على الجهاز</string>
+    <string name="studio_ai_hero">استخراج وترميم ذكي</string>
+    <string name="studio_scan_hint">قص تلقائي · عدة صفحات</string>
+    <string name="studio_find">ابحث في المستندات والوسوم</string>
 </resources>

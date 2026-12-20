@@ -67,14 +67,11 @@ internal class ReadingSession(file:File,lowRam:Boolean=false):java.io.Closeable 
     @Synchronized override fun close(){ thumbs.evictAll(); pages.evictAll(); renderer.close() }
 }
 
-@Composable internal fun OpenPdf(){
+@Composable internal fun rememberPdfPicker(edit:Boolean=false):()->Unit {
     val ctx=LocalContext.current
     var uri by rememberSaveable { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     val picker=rememberLauncherForActivityResult(OpenDocument()){ uri=it?.toString() }
-    Button({ try { picker.launch(arrayOf("application/pdf")) } catch(_:Exception){failed=true} }){
-        Text(stringResource(R.string.read_pdf))
-    }
     if(failed) Text(stringResource(R.string.unavailable))
     uri?.let { source ->
         var copy by remember(source){mutableStateOf<File?>(null)}
@@ -97,14 +94,15 @@ internal class ReadingSession(file:File,lowRam:Boolean=false):java.io.Closeable 
         }
         copy?.let {
             DisposableEffect(it) { onDispose { it.delete() } }
-            PdfReader(it,name,source){uri=null}
+            PdfReader(it,name,source,edit){uri=null}
         } ?: Dialog({uri=null}){
             CircularProgressIndicator()
         }
     }
+    return { try { picker.launch(arrayOf("application/pdf")) } catch(_:Exception){failed=true} }
 }
 
-@Composable internal fun PdfReader(file:File,name:String,id:String,exit:()->Unit){
+@Composable internal fun PdfReader(file:File,name:String,id:String,edit:Boolean=false,exit:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var session by remember(file){ mutableStateOf<ReadingSession?>(null) }
@@ -170,7 +168,7 @@ internal class ReadingSession(file:File,lowRam:Boolean=false):java.io.Closeable 
                 when {
                     error!=0 -> Text(stringResource(error))
                     pdf==null -> CircularProgressIndicator()
-                    else -> ReadingPages(pdf,id,name,file)
+                    else -> ReadingPages(pdf,id,name,file,edit)
                 }
             }
         }
@@ -178,9 +176,9 @@ internal class ReadingSession(file:File,lowRam:Boolean=false):java.io.Closeable 
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ColumnScope.ReadingPages(pdf:ReadingSession,id:String,name:String,file:File){
+@Composable private fun ColumnScope.ReadingPages(pdf:ReadingSession,id:String,name:String,file:File,edit:Boolean){
     val bytes=file.length()
-    var editing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(edit) }
     val ctx=LocalContext.current
     val prefs=remember {ctx.getSharedPreferences("pdf-pages",0)}
     val list=rememberLazyListState(prefs.getInt(id,0).coerceIn(0,pdf.count-1))

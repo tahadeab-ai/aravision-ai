@@ -26,6 +26,12 @@ private enum class Mode(val title:Int) {
     PDF(R.string.cv_pdf), PAGE(R.string.cv_page), IMAGE(R.string.cv_image), OPT(R.string.cv_opt)
 }
 
+@Composable internal fun rememberCompression():()->Unit {
+    var show by remember { mutableStateOf(false) }
+    if(show) Converter(Mode.OPT){show=false}
+    return { show=true }
+}
+
 @Composable internal fun ConversionTools() {
     var mode by remember { mutableStateOf<Mode?>(null) }
     ToolGroup(R.string.cv_title,*Mode.values().map {

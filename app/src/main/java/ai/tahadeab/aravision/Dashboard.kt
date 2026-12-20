@@ -29,10 +29,11 @@ internal fun Dashboard(
     importFiles: () -> Unit, catalog: Catalog,
     dao: LibraryDao, documents: List<DocumentEntity>, loading: Boolean, failed: Boolean,
     retry: () -> Unit, privateMode: Boolean, prefs: SharedPreferences,
-    scroll: LazyGridState, search: String, onSearch: (String) -> Unit,
+    scroll: LazyGridState, query: MutableState<String>,
     startScan: () -> Unit, scan: (Int, Boolean) -> Unit, tools: () -> Unit,
     library: () -> Unit, open: (String) -> Unit
 ) {
+    val search by query
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val locale = config.locales[0]
@@ -54,6 +55,8 @@ internal fun Dashboard(
     val columns = if (config.screenWidthDp >= 600 && scale < 1.5f) 2 else 1
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     val editor = rememberOrganizer()
+    val sign=rememberPdfPicker(true)
+    val compress=rememberCompression()
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), state = scroll,
         contentPadding = PaddingValues(Ara.margin), horizontalArrangement = Arrangement.spacedBy(Ara.gap),
         verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
@@ -61,18 +64,24 @@ internal fun Dashboard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                 Image(painterResource(R.drawable.mark), null, Modifier.size(Ara.badge).background(Ara.ink, Ara.field))
                 Column {
-                    Text(stringResource(R.string.product_name), style = MaterialTheme.typography.labelLarge,
+                    Text(stringResource(R.string.product_name), style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.home_documents), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.home_documents), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
-        item(span = full) { AraSearchField(search, stringResource(R.string.find), onChange = onSearch) }
+        item(span = full) { AraSearchField(search, stringResource(R.string.studio_find), onChange = { query.value=it }) }
         item(span = full) {
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                 val tile = Modifier.weight(1f).fillMaxHeight()
-                AraActionCard(stringResource(R.string.home_scan), scanIcon, tile, onClick = startScan)
-                AraActionCard(stringResource(R.string.import_photos), photoIcon, tile) { scan(0, true) }
+                AraActionCard(stringResource(R.string.home_scan), scanIcon, tile, detail=stringResource(R.string.studio_scan_hint), onClick = startScan)
+                AraActionCard(stringResource(R.string.studio_ai_hero), Icons.Default.Star, tile, detail=stringResource(R.string.studio_soon), onClick=tools)
+            }
+        }
+        item(span=full) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                TextButton(onClick={scan(0,true)}) { Text(stringResource(R.string.import_photos)) }
+                TextButton(onClick=importFiles) { Text(stringResource(R.string.import_files)) }
             }
         }
         if (draft) item(span = full) {
@@ -80,18 +89,20 @@ internal fun Dashboard(
         }
         item(span = full) {
             Column(verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
-                AraSectionHeader(stringResource(R.string.home_quick))
+                AraSectionHeader(stringResource(R.string.home_quick)) {
+                    TextButton(onClick=tools){Text(stringResource(R.string.home_more))}
+                }
                 val shortcuts = listOf(
                     Triple(R.string.book, bookIcon, { scan(1, false) }),
                     Triple(R.string.batch, batchIcon, { scan(3, false) }),
-                    Triple(R.string.home_enhance, Icons.Default.Edit, { scan(0, true) }),
-                    Triple(R.string.home_more, Icons.Default.Build, tools),
+                    Triple(R.string.studio_id, Icons.Default.Person, { scan(5, false) }),
+                    Triple(R.string.studio_restore, Icons.Default.Star, tools),
                     Triple(R.string.merge_docs, batchIcon, { editor(true) }),
-                    Triple(R.string.organize_docs, bookIcon, { editor(false) }),
-                    Triple(R.string.import_files, photoIcon, importFiles),
-                    Triple(R.string.open_library, Icons.Default.List, library)
+                    Triple(R.string.studio_sign, Icons.Default.Edit, sign),
+                    Triple(R.string.studio_compress, receiptIcon, compress),
+                    Triple(R.string.studio_translation, Icons.Default.Build, tools)
                 )
-                val count = if (config.screenWidthDp / scale < 380) 2 else 4
+                val count = if (config.screenWidthDp / scale < 330) 2 else 4
                 shortcuts.chunked(count).forEach { group ->
                     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
                         group.forEach { (title, icon, action) ->
@@ -131,7 +142,11 @@ internal fun Dashboard(
                 }
                 val timestamp = date.format(Date(doc.updatedAt))
                 AraDocumentCard(doc.title, listOfNotNull(catalog.summary(doc.id), if (type == null) timestamp else
-                    stringResource(R.string.home_metadata, "\u2066$type\u2069", "\u2068$timestamp\u2069")).joinToString(" · "), modifier = Modifier.testTag("recent-document"), thumbnail = {
+                    stringResource(R.string.home_metadata, "\u2066$type\u2069", "\u2068$timestamp\u2069")).joinToString(" · "), modifier = Modifier.testTag("recent-document"), action={
+                        Surface(shape=Ara.capsule,color=MaterialTheme.colorScheme.primaryContainer){
+                            Text(stringResource(R.string.studio_local),Modifier.padding(6.dp),style=MaterialTheme.typography.labelSmall)
+                        }
+                    }, thumbnail = {
                     when {
                         privateMode -> Icon(Icons.Default.Lock, null)
                         path != null -> Picture(path, 160)

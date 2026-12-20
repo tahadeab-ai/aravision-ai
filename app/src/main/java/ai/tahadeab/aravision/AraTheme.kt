@@ -29,7 +29,7 @@ object Ara {
     val panel = RoundedCornerShape(inset)
     val sheet = RoundedCornerShape(icon)
     val capsule = RoundedCornerShape(section)
-    val indigo = Color(0xFF6366F1)
+    val indigo = Color(0xFF4F46E5)
     val violet = Color(0xFF8B5CF6)
     val cyan = Color(0xFF38BDF8)
     val success = Color(0xFF16A34A)
@@ -45,10 +45,10 @@ private val shapes = Shapes(Ara.small, Ara.field, Ara.card, Ara.panel, Ara.sheet
 
 private fun palette(dark: Boolean): ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    val primary = if (dark) Color(0xFF8298FF) else Color(0xFF315BE8)
+    val primary = if (dark) Color(0xFF8298FF) else Ara.indigo
     val onPrimary = if (dark) Ara.ink else Color.White
     val paper = if (dark) Color(0xFF171D2B) else Color.White
-    val canvas = if (dark) Color(0xFF0D111C) else Color(0xFFF4F6FA)
+    val canvas = if (dark) Color(0xFF0B1020) else Color(0xFFF4F6FA)
     val layer = if (dark) Color(0xFF222A3A) else Color(0xFFEDF1F7)
     val text = if (dark) Color(0xFFF4F6FC) else Ara.ink
     val muted = if (dark) Color(0xFFA6B0C3) else Color(0xFF515E75)
@@ -56,8 +56,8 @@ private fun palette(dark: Boolean): ColorScheme {
     val wash = if (dark) Color(0xFF24335A) else Color(0xFFE4EAFF)
     return base.copy(
         primary = primary, onPrimary = onPrimary, primaryContainer = wash, onPrimaryContainer = accent,
-        secondary = accent, onSecondary = onPrimary, secondaryContainer = wash, onSecondaryContainer = accent,
-        tertiary = if (dark) Color(0xFFC2BBFF) else Color(0xFF5045B9), onTertiary = onPrimary,
+        secondary = Ara.cyan, onSecondary = Ara.ink, secondaryContainer = wash, onSecondaryContainer = accent,
+        tertiary = Ara.violet, onTertiary = onPrimary,
         tertiaryContainer = wash, onTertiaryContainer = accent, surfaceTint = primary,
         background = canvas, onBackground = text, surface = paper, onSurface = text,
         surfaceVariant = layer, onSurfaceVariant = muted, surfaceContainerLowest = paper,
@@ -65,7 +65,7 @@ private fun palette(dark: Boolean): ColorScheme {
         surfaceContainerHighest = layer, surfaceBright = paper, surfaceDim = canvas,
         outline = muted, outlineVariant = if (dark) Color(0xFF343E52) else Color(0xFFDCE3ED),
         error = if (dark) Color(0xFFFFB4AB) else Color(0xFFB42318),
-        inversePrimary = if (dark) Color(0xFF315BE8) else Color(0xFFB3C1FF),
+        inversePrimary = if (dark) Ara.indigo else Color(0xFFB3C1FF),
         inverseSurface = text, inverseOnSurface = canvas
     )
 }
@@ -97,6 +97,6 @@ fun AraTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
     MaterialTheme(
         colorScheme = if (dark) araDark else araLight,
         typography = if (LocalLayoutDirection.current == LayoutDirection.Rtl) arabic else english,
-        shapes = shapes, content = content
+        shapes = shapes, content = { AmbientMeshBackground(dark,content) }
     )
 }

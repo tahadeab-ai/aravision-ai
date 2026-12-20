@@ -22,8 +22,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 import androidx.compose.ui.graphics.drawscope.rotate
+import dev.chrisbanes.haze.*
+import androidx.compose.ui.geometry.Offset
 import android.app.ActivityManager
 import android.os.Build
+
+private val LocalGlass = staticCompositionLocalOf<HazeState?> { null }
+
+@Composable
+internal fun AmbientMeshBackground(dark:Boolean,content:@Composable ()->Unit) {
+    val context=LocalContext.current
+    val enabled=remember(context.applicationContext) {
+        Build.VERSION.SDK_INT>=31 && context.getSystemService(ActivityManager::class.java)?.isLowRamDevice==false
+    }
+    val haze=rememberHazeState(blurEnabled=enabled)
+    val canvas=MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().background(canvas),propagateMinConstraints=true) {
+        Box(Modifier.matchParentSize().then(if(enabled) Modifier.hazeSource(haze) else Modifier)
+            .drawWithCache {
+                fun glow(x:Float,y:Float,color:Color)=Brush.radialGradient(
+                    listOf(color.copy(alpha=if(dark) .22f else .24f),color.copy(alpha=0f)),
+                    Offset(size.width*x,size.height*y),size.maxDimension*.56f)
+                val lights=listOf(glow(.02f,.02f,Ara.violet),glow(.95f,.2f,Ara.cyan),
+                    glow(.12f,.85f,Ara.indigo),glow(.98f,.94f,Ara.cyan))
+                onDrawBehind { drawRect(canvas); lights.forEach { drawRect(it) } }
+            })
+        CompositionLocalProvider(LocalGlass provides if(enabled) haze else null) { content() }
+    }
+}
 
 @Composable
 fun AraGlassSurface(
@@ -34,24 +60,28 @@ fun AraGlassSurface(
     backdrop: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val capable = remember(context) {
-        Build.VERSION.SDK_INT >= 31 && context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == false
+    val haze=LocalGlass.current
+    val c=MaterialTheme.colorScheme
+    val dark=c.background.luminance()<.4f
+    val base=if(selected)c.primaryContainer else c.surface
+    val edge=if(selected)c.primary else Ara.cyan
+    val sheen=remember(edge,dark) {
+        Brush.linearGradient(listOf(Color.White.copy(alpha=if(dark).32f else .65f),
+            Color.Transparent,edge.copy(alpha=.25f)))
     }
-    val c = MaterialTheme.colorScheme
-    val base = if (selected) c.primaryContainer else c.surface
-    val edge = if (selected) c.primary else c.outlineVariant
-    val sheen = remember(edge) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = .32f), edge.copy(alpha = .85f)))
+    val tint=remember(base,dark,haze) {
+        val opacity=if(dark) .42f else .70f
+        Brush.linearGradient(listOf(base.copy(alpha=opacity),base.copy(alpha=opacity-.12f)))
     }
-    Box(modifier.shadow(if (raised) Ara.lift else 0.dp, shape).clip(shape)
-        .border(Ara.hairline, sheen, shape)) {
-        // Only a caller-provided static background is blurred. Children stay sharp.
-        if (capable && backdrop != null) Box(Modifier.matchParentSize().blur(Ara.gap), content = backdrop)
-        val finish = if (capable) Modifier.background(Brush.linearGradient(listOf(
-            androidx.compose.ui.graphics.lerp(base, c.primary, .075f).copy(alpha = .94f),
-            base.copy(alpha = .98f), base.copy(alpha = .90f)
-        ))) else Modifier.background(base)
+    Box(modifier.shadow(if(raised) Ara.lift else 0.dp,shape,ambientColor=Ara.indigo,
+        spotColor=Ara.indigo).clip(shape).border(1.dp,sheen,shape)) {
+        if(backdrop!=null) Box(Modifier.matchParentSize(),content=backdrop)
+        val blur=if(haze!=null && raised) Modifier.hazeEffect(state=haze) {
+            backgroundColor=c.background
+            blurRadius=18.dp
+            noiseFactor=0f
+        } else Modifier
+        val finish=blur.background(tint)
         Box(finish) {
             CompositionLocalProvider(LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
                 content()
@@ -99,18 +129,20 @@ fun AraFloatingActionButton(label: String, enabled: Boolean = true, onClick: () 
     val source = remember { MutableInteractionSource() }
     val c = MaterialTheme.colorScheme
     AraGlassSurface(shape = CircleShape) {
-        FilledIconButton(onClick, Modifier.size(Ara.scan).feedback(source, CircleShape),
+        FilledIconButton(onClick, Modifier.size(Ara.scan).background(remember {
+                Brush.linearGradient(listOf(Ara.cyan,Ara.indigo,Ara.violet)) },CircleShape).feedback(source, CircleShape),
+            colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Transparent),
             enabled = enabled, interactionSource = source) {
             Canvas(Modifier.size(Ara.icon).semantics { contentDescription = label }) {
                 val unit = size.width / 24
                 val stroke = 2 * unit
                 for (i in 0..3) rotate(i * 90f) {
-                    drawLine(c.onPrimary, androidx.compose.ui.geometry.Offset(2*unit, 8*unit),
+                    drawLine(Color.White, androidx.compose.ui.geometry.Offset(2*unit, 8*unit),
                         androidx.compose.ui.geometry.Offset(2*unit, 2*unit), stroke, StrokeCap.Round)
-                    drawLine(c.onPrimary, androidx.compose.ui.geometry.Offset(2*unit, 2*unit),
+                    drawLine(Color.White, androidx.compose.ui.geometry.Offset(2*unit, 2*unit),
                         androidx.compose.ui.geometry.Offset(8*unit, 2*unit), stroke, StrokeCap.Round)
                 }
-                drawLine(c.onPrimary, androidx.compose.ui.geometry.Offset(4*unit, 12*unit),
+                drawLine(Color.White, androidx.compose.ui.geometry.Offset(4*unit, 12*unit),
                     androidx.compose.ui.geometry.Offset(20*unit, 12*unit), stroke, StrokeCap.Round)
             }
         }

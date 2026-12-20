@@ -164,7 +164,7 @@ class RuntimeNavigationTest {
         tap("العربية")
         screen("settings-ar-dark")
         destination("Tools")
-        ui.onNodeWithText("معالجة الصور").assertIsDisplayed()
+        ui.onNodeWithText("استوديو الذكاء الاصطناعي · AraDocKit").assertIsDisplayed()
         screen("tools-ar-dark")
         destination("Library")
         library("04-rtl")

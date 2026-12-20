@@ -67,6 +67,8 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("dev.chrisbanes.haze:haze:1.6.1")
+    implementation("dev.chrisbanes.haze:haze-materials:1.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

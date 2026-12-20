@@ -223,4 +223,21 @@
     <string name="import_failed">Cannot import these files. Check access, format and available space. Select up to 20 files, 32 MiB each, 64 MiB and 100 pages total.</string>
     <string name="share_pdfs">Share as PDFs</string>
     <string name="original_pdf">Open original PDF</string>
+    <string name="studio_title">Tools &amp; AI Studio</string>
+    <string name="studio_ai">AI Studio · AraDocKit</string>
+    <string name="studio_restore">AI Restore</string>
+    <string name="studio_ocr">Extract text</string>
+    <string name="studio_translation">Translate</string>
+    <string name="studio_table">Table to CSV</string>
+    <string name="studio_soon">Coming in v0.4.0</string>
+    <string name="studio_capture">Smart Capture</string>
+    <string name="studio_id">ID 2-in-1</string>
+    <string name="studio_board">Whiteboard</string>
+    <string name="studio_pdf">PDF Studio</string>
+    <string name="studio_sign">Sign &amp; watermark</string>
+    <string name="studio_compress">Compress</string>
+    <string name="studio_local">On device</string>
+    <string name="studio_ai_hero">AI OCR &amp; Restore</string>
+    <string name="studio_scan_hint">Auto-crop · Multi-page</string>
+    <string name="studio_find">Search documents and tags</string>
 </resources>

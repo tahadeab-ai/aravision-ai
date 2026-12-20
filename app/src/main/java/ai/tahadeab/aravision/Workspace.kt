@@ -96,6 +96,58 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
             }
         }
     }
+    val homeScroll=rememberLazyGridState()
+    val search = rememberSaveable { mutableStateOf("") }
+    val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
+    val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
+    BackHandler(tab!=0 || opened!=null){back()}
+    CompositionLocalProvider(LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
+        LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
+        AraTheme(dark) {
+            val importFiles=rememberImport(dao,incoming) { opened=null; tab=2 }
+            val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
+            val showNav=tab!=1 && opened==null
+            val routes=mapOf(AraDestination.Home to 0, AraDestination.Library to 2,
+                AraDestination.Tools to 4, AraDestination.Settings to 3)
+            val active=routes.entries.firstOrNull { it.value==tab }?.key ?: AraDestination.Home
+            val labels=AraDestination.entries.zip(listOf(R.string.home,R.string.library,R.string.tools,R.string.settings))
+                .associate { (item,res)->item to stringResource(res) }
+            val label:(AraDestination)->String={ labels.getValue(it) }
+            val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
+            val startScan:()->Unit={ scan(settings.mode,false) }
+            val scanLabel=stringResource(R.string.scan)
+            Scaffold(containerColor=Color.Transparent,bottomBar={
+                if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
+            }){ padding ->
+                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()){
+                    if(showNav && wide) AraNavigationRail(active,label,scanLabel,startScan,navigate)
+                    Box(Modifier.weight(1f).fillMaxHeight()){
+                    when {
+                        tab==1->Column {
+                            ScannerEntry(dao,settings.auto,mode,gallery,{
+                                settings.language=if(rtl)2 else 1
+                            },back,glass={ content ->
+                                AraGlassSurface(raised=false,content=content)
+                            }){tab=2}
+                        }
+                        tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
+                        tab==4->ToolsScreen(scan,importFiles) { tab=2 }
+                        else->DocumentRoute(dao,organization,tab,opened,back) { catalog,docs,loading,dbError,retry ->
+                            if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
+                                homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it})
+                            else Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,loading,dbError,retry) { opened=it }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,opened:String?,back:()->Unit,
+    content:@Composable (Catalog,List<DocumentEntity>,Boolean,Boolean,()->Unit)->Unit){
     var retry by remember { mutableIntStateOf(0) }
     var dbError by remember(dao,retry) { mutableStateOf(false) }
     val rows by key(dao,retry) {
@@ -107,54 +159,14 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
         remember { catalogFlow(organization).catch { dbError=true } }
             .collectAsStateWithLifecycle(Catalog())
     }
-    val homeScroll=rememberLazyGridState()
-    var search by rememberSaveable { mutableStateOf("") }
     val selected=docs.find { it.id==opened }
-    val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
-    val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
-    BackHandler(tab!=0 || opened!=null){back()}
-    CompositionLocalProvider(LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
-        LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
-        AraTheme(dark) {
-            val importFiles=rememberImport(dao,incoming) { opened=null; tab=2 }
-            val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
-            val showNav=tab!=1 && selected==null
-            val routes=mapOf(AraDestination.Home to 0, AraDestination.Library to 2,
-                AraDestination.Tools to 4, AraDestination.Settings to 3)
-            val active=routes.entries.firstOrNull { it.value==tab }?.key ?: AraDestination.Home
-            val labels=AraDestination.entries.zip(listOf(R.string.home,R.string.library,R.string.tools,R.string.settings))
-                .associate { (item,res)->item to stringResource(res) }
-            val label:(AraDestination)->String={ labels.getValue(it) }
-            val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
-            val startScan:()->Unit={ scan(settings.mode,false) }
-            val scanLabel=stringResource(R.string.scan)
-            Scaffold(bottomBar={
-                if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
-            }){ padding ->
-                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()){
-                    if(showNav && wide) AraNavigationRail(active,label,scanLabel,startScan,navigate)
-                    Box(Modifier.weight(1f).fillMaxHeight()){
-                    when {
-                        dbError && tab==2->AraErrorState(stringResource(R.string.error_db),
-                            stringResource(R.string.home_retry)){retry++}
-                        selected!=null->Viewer(dao,selected,back)
-                        tab==1->Column {
-                            ScannerEntry(dao,settings.auto,mode,gallery,{
-                                settings.language=if(rtl)2 else 1
-                            },back,glass={ content ->
-                                AraGlassSurface(raised=false,content=content)
-                            }){tab=2}
-                        }
-                        tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
-                        tab==4->ToolsScreen(scan,importFiles) { tab=2 }
-                        tab==0->Dashboard(importFiles,catalog,dao,docs,rows==null,dbError,{retry++},hide,prefs,
-                            homeScroll,search,{search=it},startScan,scan,{tab=4},{tab=2},{opened=it})
-                        else->Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,rows==null,dbError,{retry++}) { opened=it }
-                    }
-                    }
-                }
-            }
-        }
+    when {
+        dbError && (tab==2 || opened!=null)->AraErrorState(stringResource(R.string.error_db),
+            stringResource(R.string.home_retry)){retry++}
+        selected!=null->Viewer(dao,selected,back)
+        opened!=null && rows==null->AraLoadingState(stringResource(R.string.loading))
+        opened!=null->LaunchedEffect(opened){ back() }
+        else->content(catalog,docs,rows==null,dbError){ retry++ }
     }
 }
 

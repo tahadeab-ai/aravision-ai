@@ -2,6 +2,7 @@ package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.workspaceString as stringResource
 import android.content.SharedPreferences
+import ai.tahadeab.aravision.core.inference.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -194,16 +195,14 @@ internal data class Tool(val name: Int, val icon: ImageVector, val action: () ->
 internal fun ToolGroup(title: Int, vararg tools: Tool) {
     AraSectionHeader(stringResource(title))
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val capacity = ((maxWidth.value + 12) / (110 * LocalDensity.current.fontScale.coerceAtLeast(1f)))
-            .toInt().coerceIn(1, 4)
-        val rows = (tools.size + capacity - 1) / capacity
-        val columns = (tools.size + rows - 1) / rows
+        val columns=if(maxWidth.value/LocalDensity.current.fontScale<235) 1 else 2
         Column(verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
             tools.toList().chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                     row.forEach { tool ->
-                        AraToolCard(stringResource(tool.name), tool.icon, Modifier.weight(1f).fillMaxHeight(), tool.action)
+                        StudioCard(tool,Modifier.weight(1f).fillMaxHeight())
                     }
+                    if(row.size<columns) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -211,21 +210,53 @@ internal fun ToolGroup(title: Int, vararg tools: Tool) {
 }
 
 @Composable
+private fun StudioCard(tool:Tool,modifier:Modifier,available:Boolean=true){
+    AraGlassSurface(modifier,shape=Ara.card,raised=false) {
+        Surface(onClick=tool.action,enabled=available,color=androidx.compose.ui.graphics.Color.Transparent) {
+            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Icon(tool.icon,null,tint=MaterialTheme.colorScheme.primary)
+                Text(stringResource(tool.name),style=MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, library: () -> Unit) {
-    Page(R.string.tools) {
-        ToolGroup(R.string.tools_scan,
-            Tool(R.string.home_scan, scanIcon) { scan(0, false) },
-            Tool(R.string.book, bookIcon) { scan(1, false) },
-            Tool(R.string.receipt, receiptIcon) { scan(2, false) },
-            Tool(R.string.batch, batchIcon) { scan(3, false) })
-        ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
-        AraSectionHeader(stringResource(R.string.tools_pdf))
-        OpenPdf()
-        val editor = rememberOrganizer()
-        Button({ editor(true) }) { Text(stringResource(R.string.merge_docs)) }
-        Button({ editor(false) }) { Text(stringResource(R.string.organize_docs)) }
+    Page(R.string.studio_title) {
+        val kit=AraDocKit.unavailable
+        AraSectionHeader(stringResource(R.string.studio_ai))
+        Text(stringResource(R.string.studio_soon),style=MaterialTheme.typography.labelMedium,
+            color=MaterialTheme.colorScheme.primary)
+        val names=listOf(R.string.studio_ocr,R.string.studio_restore,R.string.studio_translation,R.string.studio_table)
+        val icons=listOf(Icons.Default.Search,Icons.Default.Star,Icons.Default.Edit,Icons.Default.List)
+        DocumentTask.entries.chunked(2).forEach { group ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(Ara.gap)){
+                group.forEach { task ->
+                    StudioCard(Tool(names[task.ordinal],icons[task.ordinal]) {},
+                        Modifier.weight(1f).fillMaxHeight(),kit.supports(task))
+                }
+            }
+        }
+        ToolGroup(R.string.studio_capture,
+            Tool(R.string.book, bookIcon) { scan(1,false) },
+            Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },
+            Tool(R.string.receipt, receiptIcon) { scan(2,false) },
+            Tool(R.string.studio_board, Icons.Default.Edit) { scan(7,false) },
+            Tool(R.string.home_scan, scanIcon) { scan(0,false) },
+            Tool(R.string.batch, batchIcon) { scan(3,false) })
+        val editor=rememberOrganizer()
+        val open=rememberPdfPicker()
+        val sign=rememberPdfPicker(true)
+        ToolGroup(R.string.studio_pdf,
+            Tool(R.string.read_pdf,bookIcon,open),
+            Tool(R.string.merge_docs,batchIcon){editor(true)},
+            Tool(R.string.organize_docs,Icons.Default.List){editor(false)},
+            Tool(R.string.studio_sign,Icons.Default.Edit,sign))
         Detail(stringResource(R.string.pdf_instructions))
         ConversionTools()
+        ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
         ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library, Icons.Default.List, library))
     }
 }

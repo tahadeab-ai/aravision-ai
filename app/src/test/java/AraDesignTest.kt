@@ -23,6 +23,12 @@ import org.robolectric.annotation.Config
 class AraDesignTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun glassPalette(){
+        check(araLight.primary==Color(0xFF4F46E5))
+        check(araDark.background==Color(0xFF0B1020))
+        check(araDark.secondary==Ara.cyan && araLight.tertiary==Ara.violet)
+    }
+
     @Test fun readableColors() {
         fun contrast(a: Color, b: Color): Float {
             val x = a.luminance()

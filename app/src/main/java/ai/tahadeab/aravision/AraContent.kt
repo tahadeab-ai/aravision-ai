@@ -35,7 +35,7 @@ fun AraActionCard(
             .padding(horizontal = Ara.margin, vertical = Ara.gap), verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(Ara.badge)
-                    .background(Brush.linearGradient(listOf(c.primaryContainer, c.surfaceVariant)), Ara.field)
+                    .background(remember(c.primaryContainer,c.surfaceVariant) { Brush.linearGradient(listOf(c.primaryContainer, c.surfaceVariant)) }, Ara.field)
                     .padding(Ara.sm), tint = c.onPrimaryContainer)
                 if (selected) {
                     Spacer(Modifier.weight(1f))
@@ -54,8 +54,8 @@ fun AraFolderCard(title: String, metadata: String, icon: ImageVector, modifier: 
 
 @Composable
 fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick, modifier, shape = Ara.card) {
-        Column(Modifier.sizeIn(minWidth = Ara.target, minHeight = Ara.target).padding(Ara.gap),
+    AraGlassSurface(modifier, shape=Ara.card,raised=false) {
+        Column(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).sizeIn(minWidth = Ara.target, minHeight = Ara.target).padding(horizontal=4.dp,vertical=10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
             Icon(icon, null, Modifier.size(Ara.icon), tint = MaterialTheme.colorScheme.primary)
             Text(title, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -71,7 +71,7 @@ fun AraDocumentCard(title: String, metadata: String, thumbnail: @Composable () -
                     action: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick, modifier.fillMaxWidth().semantics { this.selected = selected }, shape = Ara.card,
-        color = if (selected) colors.primaryContainer else colors.surface) {
+        color = if (selected) colors.primaryContainer else colors.surface.copy(alpha=.68f)) {
         val preview: @Composable () -> Unit = {
             Box((if (grid) Modifier.fillMaxWidth().height(128.dp) else Modifier.size(Ara.target, Ara.scan))
                 .clip(Ara.small).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
@@ -102,7 +102,7 @@ fun AraSearchField(value: String, label: String, enabled: Boolean = true, error:
                    fieldModifier: Modifier = Modifier, onSearch: (() -> Unit)? = null,
                    onChange: (String) -> Unit) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
+    AraGlassSurface(Modifier.fillMaxWidth(), shape=Ara.capsule) {
         OutlinedTextField(value, onChange, fieldModifier.fillMaxWidth(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() ?: focus.clearFocus() }), enabled = enabled, singleLine = true,
