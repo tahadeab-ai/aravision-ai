@@ -100,7 +100,7 @@ internal fun Dashboard(
                     Triple(R.string.merge_docs, batchIcon, { editor(true) }),
                     Triple(R.string.studio_sign, Icons.Default.Edit, sign),
                     Triple(R.string.studio_compress, receiptIcon, compress),
-                    Triple(R.string.studio_translation, Icons.Default.Build, tools)
+                    Triple(R.string.studio_translation, translateIcon, tools)
                 )
                 val count = if (config.screenWidthDp / scale < 330) 2 else 4
                 shortcuts.chunked(count).forEach { group ->
@@ -198,4 +198,12 @@ internal val receiptIcon = glyph("Receipt") {
     lineTo(15.5f, 18f); lineTo(12f, 21f); lineTo(8.5f, 18f); lineTo(5f, 21f); close()
     moveTo(9f, 8f); horizontalLineTo(15f)
     moveTo(9f, 12f); horizontalLineTo(13f)
+}
+
+private val translateIcon = glyph("Translate") {
+    moveTo(2f,5f); lineTo(14f,5f); moveTo(8f,2f); lineTo(8f,5f)
+    moveTo(12f,5f); lineTo(9f,11f); lineTo(3f,16f)
+    moveTo(5f,8f); lineTo(7f,11f); lineTo(11f,14f)
+    moveTo(12f,21f); lineTo(17f,9f); lineTo(22f,21f)
+    moveTo(14f,17f); lineTo(20f,17f)
 }

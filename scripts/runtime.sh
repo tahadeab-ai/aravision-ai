@@ -26,7 +26,18 @@ status=0
 for attempt in 1 2; do
     adb shell pm clear "$pkg"
     status=0
+    (
+        sleep 110
+        adb logcat -d -v raw -s AraUiTest:I | tail -30 > "runtime-evidence/navigation-$attempt.txt"
+        adb exec-out screencap -p > "runtime-evidence/navigation-$attempt.png"
+        adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true
+        adb logcat -d -v raw -s AndroidRuntime:E TestRunner:E | grep -E 'Exception|Error|RuntimeNavigationTest.kt' | tail -18 || true
+    ) &
+    probe=$!
     timeout 270 adb shell am instrument -w -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
+    kill "$probe" 2>/dev/null || true
+    wait "$probe" 2>/dev/null || true
+    adb logcat -d -v raw -s AraUiTest:I | tail -35
     if [ "$status" -ne 124 ]; then break; fi
     echo "Instrumentation timeout on attempt $attempt"
     adb shell am force-stop "$pkg"

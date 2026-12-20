@@ -60,7 +60,9 @@ class RuntimeNavigationTest {
             screen("$name-ar-dark", dialog)
         } finally { applySettings(language, theme) }
     }
+    private fun trace(step:String) { android.util.Log.i("AraUiTest",step) }
     private fun screen(name:String, dialog:Boolean=false) {
+        trace(name)
         ui.waitForIdle()
         val bitmap=if(dialog) requireNotNull(instrumentation.uiAutomation.takeScreenshot())
             else ui.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
@@ -132,8 +134,11 @@ class RuntimeNavigationTest {
         separate(*buttons.toTypedArray())
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
-        ui.onNodeWithText("Merge PDFs").performScrollTo().performClick()
+        trace("merge-click")
+        tap("Merge PDFs")
+        trace("merge-dialog")
         waitText("Add PDF")
+        trace("merge-fixture")
         val vector=File(context.cacheDir,"exports/pages.pdf")
         vector.parentFile!!.mkdirs()
         val doc=android.graphics.pdf.PdfDocument()
@@ -148,7 +153,9 @@ class RuntimeNavigationTest {
         try {
             Intents.intending(IntentMatchers.hasAction(Intent.ACTION_OPEN_DOCUMENT))
                 .respondWith(ActivityResult(Activity.RESULT_OK,Intent().setDataAndType(pdfUri,"application/pdf")))
+            trace("merge-picker")
             tap("Add PDF")
+            trace("merge-await-thumb")
             ui.waitUntil(15000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
             paired("merge-pdf",true)
         } finally { Intents.release(); vector.delete() }

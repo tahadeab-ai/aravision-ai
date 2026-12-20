@@ -74,7 +74,7 @@ fun AraGlassSurface(
         Brush.linearGradient(listOf(base.copy(alpha=opacity),base.copy(alpha=opacity-.12f)))
     }
     Box(modifier.shadow(if(raised) Ara.lift else 0.dp,shape,ambientColor=Ara.indigo,
-        spotColor=Ara.indigo).clip(shape).border(1.dp,sheen,shape)) {
+        spotColor=Ara.indigo).clip(shape).border(1.dp,sheen,shape),propagateMinConstraints=true) {
         if(backdrop!=null) Box(Modifier.matchParentSize(),content=backdrop)
         val blur=if(haze!=null && raised) Modifier.hazeEffect(state=haze) {
             backgroundColor=c.background
@@ -82,7 +82,7 @@ fun AraGlassSurface(
             noiseFactor=0f
         } else Modifier
         val finish=blur.background(tint)
-        Box(finish) {
+        Box(finish,propagateMinConstraints=true) {
             CompositionLocalProvider(LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
                 content()
             }
