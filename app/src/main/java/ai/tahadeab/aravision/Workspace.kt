@@ -116,7 +116,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
             val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
             val startScan:()->Unit={ scan(settings.mode,false) }
             val scanLabel=stringResource(R.string.scan)
-            Scaffold(containerColor=Color.Transparent,bottomBar={
+            Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,bottomBar={
                 if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
             }){ padding ->
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()){

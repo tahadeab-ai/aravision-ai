@@ -420,7 +420,9 @@ class RuntimeNavigationTest {
             } while(android.os.SystemClock.elapsedRealtime()<deadline)
             screen("live-failure")
             val controls=listOf("Scan","Gallery","Close","Starting camera","Retry","Allow camera","Flash").joinToString { name ->
-                "$name=${visible(name)?.isEnabled}"
+                val node=visible(name)
+                val state=if(android.os.Build.VERSION.SDK_INT>=30)node?.stateDescription else null
+                "$name=${node?.isEnabled}/$state/${node?.isChecked}"
             }
             error("Live camera did not reach $label ($controls)")
         }
@@ -432,6 +434,14 @@ class RuntimeNavigationTest {
         fun click(label:String){
             check(control(label).performAction(AccessibilityNodeInfo.ACTION_CLICK))
         }
+        fun toggled(label:String,on:Boolean):Boolean {
+            val node=control(label)
+            // Compose publishes the localized stateDescription on this toggle.
+            // Some API 31 services do not also expose the checkable bit.
+            val description=if(android.os.Build.VERSION.SDK_INT>=30) node.stateDescription?.toString() else null
+            return if(description!=null) description==(if(on) "On" else "Off")
+                else node.isCheckable && node.isChecked==on
+        }
         fun ready()=visible("Scan")?.isEnabled==true && visible("Gallery")!=null &&
             visible("Close")!=null && visible("Allow camera")==null
         trace("live-start")
@@ -439,11 +449,11 @@ class RuntimeNavigationTest {
         check(control("Gallery").isClickable)
         if(visible("Flash")!=null){
             click("Flash")
-            liveWait("flash on"){control("Flash").isChecked}
+            liveWait("flash on"){toggled("Flash",true)}
             click("Torch")
-            liveWait("torch on, flash off"){control("Torch").isChecked && !control("Flash").isChecked}
+            liveWait("torch on, flash off"){toggled("Torch",true) && toggled("Flash",false)}
             click("Torch")
-            liveWait("torch off"){!control("Torch").isChecked}
+            liveWait("torch off"){toggled("Torch",false)}
         }
         screen("08-granted")
         try {

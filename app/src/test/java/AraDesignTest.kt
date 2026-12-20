@@ -54,6 +54,7 @@ class AraDesignTest {
             CompositionLocalProvider(LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
                 AraTheme(rtl.value) {
+                    check(androidx.compose.material3.LocalContentColor.current==MaterialTheme.colorScheme.onBackground)
                     check(MaterialTheme.colorScheme.background == (if (rtl.value) araDark else araLight).background)
                     Box(Modifier.width(320.dp)) {
                         AraFloatingNavigation(active, { it.name }, "Scan", { scans++ }) { active = it }

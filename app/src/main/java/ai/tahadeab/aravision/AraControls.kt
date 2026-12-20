@@ -47,7 +47,8 @@ internal fun AmbientMeshBackground(dark:Boolean,content:@Composable ()->Unit) {
                     glow(.12f,.85f,Ara.indigo),glow(.98f,.94f,Ara.cyan))
                 onDrawBehind { drawRect(canvas); lights.forEach { drawRect(it) } }
             })
-        CompositionLocalProvider(LocalGlass provides if(enabled) haze else null) { content() }
+        CompositionLocalProvider(LocalGlass provides if(enabled) haze else null,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content() }
     }
 }
 

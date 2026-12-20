@@ -328,9 +328,13 @@ private fun Toggle(label:Int,checked:Boolean,enabled:Boolean,change:()->Unit){
         else -> R.drawable.scanner_auto
     }
     val state=stringResource(if(checked) R.string.control_on else R.string.control_off)
+    val description=stringResource(label)
     FilledTonalIconToggleButton(checked, {change()},enabled=enabled,
-        modifier=Modifier.size(48.dp).semantics { stateDescription=state }){
-        Icon(androidx.compose.ui.res.painterResource(icon),stringResource(label))
+        modifier=Modifier.size(48.dp).semantics {
+            contentDescription=description
+            stateDescription=state
+        }){
+        Icon(androidx.compose.ui.res.painterResource(icon),null)
     }
 }
 

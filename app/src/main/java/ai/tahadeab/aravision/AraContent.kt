@@ -72,7 +72,8 @@ fun AraDocumentCard(title: String, metadata: String, thumbnail: @Composable () -
                     action: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick, modifier.fillMaxWidth().semantics { this.selected = selected }, shape = Ara.card,
-        color = if (selected) colors.primaryContainer else colors.surface.copy(alpha=.68f)) {
+        color = if (selected) colors.primaryContainer else colors.surface.copy(alpha=.68f),
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface) {
         val preview: @Composable () -> Unit = {
             Box((if (grid) Modifier.fillMaxWidth().height(128.dp) else Modifier.size(Ara.target, Ara.scan))
                 .clip(Ara.small).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
