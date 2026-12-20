@@ -1,17 +1,18 @@
 # AraVision AI execution checkpoint
 
-- Current task: T25 IMPLEMENTED. Encrypted archive, preview, atomic library import and regression tests ready for Actions. Last completed: T24, CI_VERIFIED. SAF, Photo Picker, incoming content grants, mixed import, original PDF retention, staged image/PDF saves and read-only single/multiple sharing.
-- Latest verified product commit: 65668c396871f771348904e1eb60ed6d84dd1257.
+- Current and last completed task: T25, CI_VERIFIED. Offline [AVB2](BACKUP.md), authenticated preview, additive restore, recovery and optional workspace preferences.
+- Latest verified product commit: f18154b6269e9b1d9ff87764f454192145a1e325.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50581748625) passed crop, unit tests, Debug, lint, Release and runtime. API 31: InteropTest passed mixed import, rejection, cancellation, read grants and scoped output byte comparison. OrganizationTest and two navigation tests passed. Evidence: runtime-evidence/interop.txt.
-- T24 limits: 20 files, 32 MiB each, 64 MiB and 100 pages per library import. See [interoperability](INTEROPERABILITY.md) for provider limits. Legacy backup scope and search limitations remain in [Library](LIBRARY.md).
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50583551166) passed crop, unit, Debug, lint, Release, test signing and API 31 runtime. Build-only retry passed after a Robolectric picker timeout. BackupTest verified preview, interrupted staging, conflicts, folder/tag copies and orphan recovery. Evidence: runtime-evidence/backup.txt and settings-about-light.png.
+- Limits: encrypted AVB2 only. Draft originals become a document. Settings and flags follow the Room transaction. See [backup limits](BACKUP.md), [interoperability](INTEROPERABILITY.md) and [library search](LIBRARY.md).
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
 - T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Verify inbound VIEW/SEND grants, picker cancellation, revoked permissions, offline providers, partial writes, and multi-PDF recipients. Library imports retain private originals. Reader-only imports use cache. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes. Check stylus, mixed Arabic/English shaping, watermarks, zoom alignment and saved copies on hardware.
-- Next task ID: T25, NOT_STARTED.
+- Next task ID: T26, NOT_STARTED.
 
 ## Pending physical-device checks — final integrated QA
 
+- T28: verify AVB2 cross-device passwords including Arabic, SAF cancellation, full disk, process death around commit, draft sources, preference opt-in and conflicting libraries on hardware.
 - T28: exercise T21 Tools in both locales, real SAF saves, peak memory, oversized images, searchable text and vector fidelity, no savings, cancellation during external writes and process death.
 - At T28 verify long PDF batches under memory and disk pressure, interruption, SAF provider failures, sharing, print scale and EXIF orientation on physical devices.
 - At T28 verify prolonged manual/auto batches, removal lockout, thumbnail order, selective filters, retakes, interruption and low-storage recovery on real cameras.

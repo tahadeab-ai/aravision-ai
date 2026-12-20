@@ -8,7 +8,7 @@ renaming never derive or move a file path from display text. Existing preference
 retain favorites, archive and trash. Restore preserves the prior placement and
 archive flag. Trash has no automatic purge. Independent duplicates start at root
 with a numbered display title and new document, page and file IDs. Display titles
-are not keys. Legacy AVB exports include pages and flags but omit folders and tags.
+are not keys. [AVB2](BACKUP.md) includes folders, placements, flags and tags.
 
 ## Search
 
