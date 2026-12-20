@@ -364,6 +364,8 @@ private fun BackupControls(dao:LibraryDao,prefs:SharedPreferences){
                 val root=File(ctx.filesDir,"scans")
                 val resolver=ctx.contentResolver
                 withContext(Dispatchers.IO+NonCancellable){
+                    require(uri.scheme=="content" && !uri.authority.isNullOrBlank())
+                    require(uri.authority?.substringAfterLast('@') != ctx.packageName+".files")
                     if(importing) requireNotNull(resolver.openInputStream(uri)).buffered().use {
                         restoreBackup(dao,prefs,root,it)
                     } else {

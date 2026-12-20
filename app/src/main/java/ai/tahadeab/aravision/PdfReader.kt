@@ -66,7 +66,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
     if(failed) Text(stringResource(R.string.unavailable))
     uri?.let { source ->
         var copy by remember(source){mutableStateOf<File?>(null)}
-        var name by remember(source){mutableStateOf("document.pdf")}
+        val name="document.pdf"
         LaunchedEffect(source){
             try {
                 val u=android.net.Uri.parse(source)
@@ -179,7 +179,7 @@ internal class ReadingSession(file:File):java.io.Closeable {
     var jumping by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     val current by remember { derivedStateOf { list.firstVisibleItemIndex.coerceAtMost(pdf.count-1) } }
-    if(editing) PdfEditor(pdf,file,current){editing=false}
+    if(editing) PdfEditor(pdf,file,current,id){editing=false}
     LaunchedEffect(current){prefs.edit().putInt(id,current).apply()}
     fun go(i:Int){scope.launch {list.scrollToItem(i)}}
     if(jumping){

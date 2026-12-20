@@ -28,21 +28,27 @@ class InteropTest {
             image.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
             bitmap.recycle()
             val pdf = File(dir,"sample.pdf")
-            PdfDocument().use { doc ->
+            val doc = PdfDocument()
+            try {
                 repeat(2) {
                     val page = doc.startPage(PdfDocument.PageInfo.Builder(96,128,it+1).create())
                     page.canvas.drawColor(android.graphics.Color.WHITE)
                     doc.finishPage(page)
                 }
                 pdf.outputStream().use { doc.writeTo(it) }
-            }
+            } finally { doc.close() }
             val malformed = File(dir,"bad.pdf").apply { writeText("%PDF-1.7 broken data") }
             assertTrue(runCatching { importBatch(ctx,dao,listOf(uri(image),uri(malformed))) }.isFailure)
             assertTrue(dao.recent().first().isEmpty())
             assertTrue(runCatching { importBatch(ctx,dao,listOf(uri(image)),PDF_TYPE) }.isFailure)
             assertTrue(runCatching { readMedia(ctx.contentResolver,uri(image),File(ctx.cacheDir,"small"),8) }.isFailure)
-            val cancelled = launch(start=CoroutineStart.LAZY) { importBatch(ctx,dao,listOf(uri(image))) }
-            cancelled.cancelAndJoin()
+            val cancelled = launch(start=CoroutineStart.UNDISPATCHED) {
+                coroutineContext.cancel()
+                readMedia(ctx.contentResolver,uri(image),File(ctx.cacheDir,"cancelled"))
+            }
+            cancelled.join()
+            assertTrue(cancelled.isCancelled)
+            assertFalse(File(ctx.cacheDir,"cancelled").exists())
             assertTrue(dao.recent().first().isEmpty())
             importBatch(ctx,dao,listOf(uri(pdf),uri(image),uri(image)))
             val docs = dao.recent().first()
@@ -64,6 +70,21 @@ class InteropTest {
             val denied = Intent(Intent.ACTION_VIEW,Uri.parse("content://ungranted.invalid/private"))
             assertTrue(externalInput(ctx,denied)!!.items.isEmpty())
             assertEquals(Intent.ACTION_SEND,shareRequest(ctx,listOf(pdf),PDF_TYPE).action)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val resolver = ctx.contentResolver
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,"AraVision-test.pdf")
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE,PDF_TYPE)
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING,1)
+                }
+                val destination = requireNotNull(resolver.insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values))
+                try {
+                    saveDocument(ctx,destination,pdf)
+                    val saved = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+                    assertArrayEquals(pdf.readBytes(),saved)
+                } finally { resolver.delete(destination,null,null) }
+            }
             Unit
         } finally { db.close() }
     }

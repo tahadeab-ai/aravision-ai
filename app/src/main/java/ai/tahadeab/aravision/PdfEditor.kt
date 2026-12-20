@@ -26,7 +26,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.*
 
-@Composable internal fun PdfEditor(pdf:ReadingSession,file:File,start:Int,exit:()->Unit){
+@Composable internal fun PdfEditor(pdf:ReadingSession,file:File,start:Int,sourceId:String = "",exit:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val labels=ctx.getString(R.string.edit_tools).split('|')
@@ -85,6 +85,7 @@ import kotlinx.coroutines.*
     val save=rememberLauncherForActivityResult(CreateDocument("application/pdf")){ uri ->
         if(uri!=null) work {
             withContext(Dispatchers.IO){
+                require(uri.toString()!=sourceId)
                 val tmp=File(ctx.cacheDir,"edited-"+UUID.randomUUID()+".pdf")
                 try {
                     val job=currentCoroutineContext()

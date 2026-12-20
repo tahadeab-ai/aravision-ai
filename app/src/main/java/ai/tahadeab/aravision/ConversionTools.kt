@@ -161,7 +161,10 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
                     if(mode==Mode.PAGE) OutlinedTextField(page,{page=it.take(5)},
                         label={Text(stringResource(R.string.cv_number))},singleLine=true)
                     Text(stringResource(if(mode==Mode.PDF) R.string.cv_many else R.string.cv_one))
-                    Button({pick.launch(arrayOf(if(mode==Mode.PAGE || mode==Mode.OPT) "application/pdf" else "image/*"))},
+                    Button({
+                        try { pick.launch(arrayOf(if(mode==Mode.PAGE || mode==Mode.OPT) "application/pdf" else "image/*")) }
+                        catch(_:Exception){ status=R.string.cv_fail }
+                    },
                         enabled=(!raster || (edge.toIntOrNull() ?: 0) in 1..3200) &&
                             (mode!=Mode.PAGE || (page.toIntOrNull() ?: 0)>0)){
                         Text(stringResource(R.string.cv_pick))
@@ -170,7 +173,7 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
                 if(job!=null){ LinearProgressIndicator(); Text(progress) }
                 sizes?.let { Text(stringResource(R.string.cv_sizes,it.first,it.second)) }
                 if(status!=0) Text(stringResource(status))
-                if(ready!=null && job==null) Button({save.launch("AraVision.$ext")}) {
+                if(ready!=null && job==null) Button({try { save.launch("AraVision.$ext") } catch(_:Exception){ status=R.string.cv_fail }}) {
                     Text(stringResource(R.string.cv_save))
                 }
                 TextButton(::dismiss){Text(stringResource(if(job==null) R.string.close else R.string.pdf_cancel))}
