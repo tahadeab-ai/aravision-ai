@@ -1,14 +1,14 @@
 # AraVision AI execution checkpoint
 
-- Current and last completed task: T26, CI_VERIFIED. [Performance measurements and limitations](PERFORMANCE.md).
-- Latest verified product commit: 24ca9d507ccdad5f9a42124505a7637e853b6b74.
+- Current and last completed task: T27, CI_VERIFIED. [Security and privacy review](../SECURITY.md).
+- Latest verified product commit: 155cb62089aa14da7add765f2480cfcbe4c30d2f.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50586257019) passed crop, unit, Debug, lint, Release, test signing and API 31 runtime including cache, cancellation and cleanup checks. Thumbnail reuse improved. Larger render sweeps were slower in single samples.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50587735474) passed security regressions, schema, crop, unit, Debug and Release APK checks, lint, test signing and API 31 runtime. Earlier Compose hierarchy failure did not recur. GitHub secret scanning disabled. Dependency and credential checks are partial.
 - Limits: encrypted AVB2 only. Draft originals become a document. Settings and flags follow the Room transaction. See [backup limits](BACKUP.md), [interoperability](INTEROPERABILITY.md) and [library search](LIBRARY.md).
 - Blockers: production signing and RC1 upgrade remain unverified. Keep binaryRepo and metadataPin unset pending approval of a separate binary repository and trust key.
 - T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Verify inbound VIEW/SEND grants, picker cancellation, revoked permissions, offline providers, partial writes, and multi-PDF recipients. Library imports retain private originals. Reader-only imports use cache. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes. Check stylus, mixed Arabic/English shaping, watermarks, zoom alignment and saved copies on hardware.
-- Next task ID: T27, NOT_STARTED.
+- Next task ID: T28, NOT_STARTED. Also check release logging, provider grant expiry and interrupted restore on physical hardware.
 
 ## Pending physical-device checks — final integrated QA
 
