@@ -1,5 +1,6 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.workspaceString as stringResource
 import ai.tahadeab.aravision.core.database.LibraryDao
 import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
 import android.content.*
@@ -9,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDoc
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.*
 

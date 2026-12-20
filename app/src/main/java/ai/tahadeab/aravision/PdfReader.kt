@@ -1,5 +1,6 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.workspaceString as stringResource
 import ai.tahadeab.aravision.feature.scanner.readMedia
 import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
 
@@ -19,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.*
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import kotlinx.coroutines.*

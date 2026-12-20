@@ -1,5 +1,6 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.workspaceString as stringResource
 import ai.tahadeab.aravision.core.database.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -7,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch

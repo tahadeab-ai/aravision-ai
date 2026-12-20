@@ -1,5 +1,6 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.workspaceString as stringResource
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -14,7 +15,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.feature.scanner.decode

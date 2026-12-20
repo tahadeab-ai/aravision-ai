@@ -48,6 +48,15 @@ class RuntimeNavigationTest {
             applySettings(2, 1)
             screen(name, dialog)
             applySettings(1, 2)
+            val expected = when (name) {
+                "merge-pdf" -> "دمج ملفات PDF"
+                "pdf-settings" -> "إنشاء PDF"
+                "pdf-ready", "pdf-viewer", "pdf-thumbnails" -> "مشاركة"
+                else -> null
+            }
+            if (expected != null) {
+                ui.onAllNodes(hasText(expected) and hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
+            }
             screen("$name-ar-dark", dialog)
         } finally { applySettings(language, theme) }
     }
@@ -299,7 +308,7 @@ class RuntimeNavigationTest {
         ui.waitUntil(15000) {
             ui.onAllNodes(hasText("Save") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
         }
-        screen("pdf-ready",dialog=true)
+        paired("pdf-ready",dialog=true)
         tap("Open PDF")
         ui.waitUntil(15000) { ui.onAllNodesWithTag("pdf-page-0").fetchSemanticsNodes().isNotEmpty() }
         paired("pdf-viewer",dialog=true)

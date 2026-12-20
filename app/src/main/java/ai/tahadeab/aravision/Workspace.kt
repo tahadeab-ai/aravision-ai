@@ -1,5 +1,6 @@
 package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.workspaceString as stringResource
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -112,7 +113,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
     val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
     BackHandler(tab!=0 || opened!=null){back()}
-    CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides config,
+    CompositionLocalProvider(LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
         AraTheme(dark) {
             val importFiles=rememberImport(dao,incoming) { opened=null; tab=2 }
@@ -436,4 +437,14 @@ private fun BackupControls(dao:LibraryDao,org:OrganizationDao,prefs:SharedPrefer
             .onFailure { result=R.string.backup_failed }}){ Text(stringResource(R.string.backup_import)) }
     }
     if(result!=0) Text(stringResource(result))
+}
+
+// Android dialogs install their own LocalContext. Keep the selected app locale
+// across that boundary without changing the Activity or the system locale.
+private val LocalWorkspaceResources = staticCompositionLocalOf<android.content.res.Resources?> { null }
+
+@Composable
+internal fun workspaceString(@androidx.annotation.StringRes id: Int, vararg args: Any): String {
+    val resources = LocalWorkspaceResources.current ?: LocalContext.current.resources
+    return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
 }
