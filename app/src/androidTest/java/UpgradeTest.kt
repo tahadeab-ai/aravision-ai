@@ -37,7 +37,7 @@ class UpgradeTest {
                 check(File(dao.pages(id).single().originalPath).digest()=="original".toByteArray().sha())
                 check(p.getInt("theme",0)==2)
                 if(step=="upgrade"){
-                    check(c.installedCode==6 && draft.readText()=="draft")
+                    check(c.installedCode==7 && draft.readText()=="draft")
                     check(c.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_DENIED)
                 }
             }
