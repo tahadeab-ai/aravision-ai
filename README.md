@@ -1,37 +1,35 @@
-# AraVision AI · 0.2.1 (3)
+# AraVision AI · 0.2.4 (6) · Release candidate
 
-[![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg?branch=feat%2Fm2-1-scanner-experience)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
+ماسح مستندات محلي لنظام Android 8 فأحدث على أجهزة ARM64. صوّر الصفحات أو استوردها، واضبط الحواف وحسّن الصورة، ثم رتّب المستندات وصدّر نسخة PDF. تعمل أدوات المستندات دون اتصال. لا يتضمن التطبيق تعرّفًا على النصوص أو نماذج ذكاء اصطناعي.
 
-ماسح ضوئي يعمل محليًا على Android 8 فأحدث بمعمارية ARM64. اختر الكاميرا أو استورد صورًا، ثم صحّح الزوايا واحفظ الصفحات. يتيح وضع الكتاب تقسيم الصفحتين حسب اتجاه القراءة. تعرض المكتبة الصور الأصلية والمعالجة وتتيح البحث والتسمية والمشاركة. يمكنك إخفاء المصغرات في الإعدادات.
+**نسخة اختبار غير نهائية.** لا تحذف النسخة السابقة أو تمسح بياناتها عند اختلاف التوقيع. ملف الإصدار غير موقّع. [نتائج الاختبار](VERIFICATION.md) · [ملاحظات الإصدار](docs/RELEASE.md)
 
-Offline ARM64 scanner for Android 8+. Choose Document, Book, Receipt, ID card, Business card, Whiteboard, Photo, Auto or Batch. Capture receipt sections in order as separate pages. Review the card front alone or capture the back second. Photos start at full frame in original color. Drag corners, compare by holding the preview, and save after reviewing the last shot. Search, favorite, rename and page through scans. JPEG exports use the system picker or a temporary share grant.
+## Scan, organize and export
 
-## Privacy and recovery / الخصوصية والاستعادة
+1. Choose a scan mode, or import photos for editing. Use manual capture if automatic capture struggles. Adjust corners and enhancement before saving. Check the book gutter and reading order for spreads. Capture receipt sections as separate pages.
+2. Find saved documents by title or tags, switch list/grid views and organize nested folders. Review the [library rules](docs/LIBRARY.md) before restoring trashed items.
+3. Create a PDF from ordered pages, browse thumbnails, merge files or split ranges. Check text and image quality after conversion or compression. Save annotations to a copy. A drawn signature provides no identity verification. An overlay cannot securely redact underlying content.
+4. Use the [Android picker and sharing guide](docs/INTEROPERABILITY.md) to import PDFs or export copies. Reopen the destination before deleting any source.
 
-Original bytes remain in private storage. Render and export inputs are sampled to 2560 px on the long side. Room v1 commits ordered pages together. Android may restore cached inputs after interruption, restarting review. Cache eviction can lose unsaved work. Hide previews affects Home and Library only. Shared JPEGs leave the app. No OTA, inference, OCR or PDF tools.
+| Library · English | Library grid · العربية |
+| --- | --- |
+| ![Library list with test documents](docs/screens/library-list.png) | ![شبكة المكتبة بالوضع الداكن](docs/screens/library-grid-ar-dark.png) |
 
-لا تحذف تطبيق M2 أو بياناته عند اختلاف التوقيع. استخدم جهاز اختبار منفصلًا. قد تفقد الصور غير المحفوظة إذا مسح النظام الذاكرة المؤقتة. لا توجد تحديثات تلقائية.
+Actual app screens from the API 31 emulator with synthetic documents. See the [verification report](VERIFICATION.md) for provenance and hardware limits.
 
-## Build and contribute / البناء والمساهمة
+## Installation
 
-Use GitHub Actions with JDK 17, SDK 35 and the checked-in Gradle 8.11.1 wrapper. The workflow defines all commands. Debug APKs use temporary test keys. Unsigned release builds validate R8 and resource shrinking only. Submit reviewed PRs with synthetic fixtures, both locales, passing checks and device notes. Never attach private scans.
+Use an ARM64 device on Android 8.0+ and the [Android M2 run](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50614142467). Extract ARM64-candidate and compare the APK with SHA256SUMS using PowerShell `Get-FileHash .\app-debug.apk -Algorithm SHA256`. Verify the run and source commit independently.
 
-Compose and Hilt host the workspace. CameraX sends cropped luma frames to OpenCV. Room stores paths and metadata. See [verification](VERIFICATION.md) and [architecture](ARCHITECTURE.md).
+For testing only, install with `adb install app-debug.apk` on a separate test device. The debug package ends in `.preview23` and uses a temporary signer. Stop on any signature conflict. Keep the existing installation and its data. The unsigned release APK cannot be installed. No approved production upgrade is available.
 
-## Attribution / التراخيص
+## Privacy and recovery
 
-AndroidX, CameraX, Room, Hilt and [OpenCV 4.12](https://opencv.org/license/) use Apache-2.0 compatible terms. Preserve upstream notices and check bundled third-party notices before redistribution. GRADLE-LICENSE applies to the wrapper. No license for the application source is granted here.
-
-## Device matrix / الأجهزة
-
-| Device | Status |
-|---|---|
-| Galaxy Note10 · Android 12 | Pending physical verification / بانتظار الاختبار |
-| Galaxy Tab S8 | Pending tablet verification / بانتظار الاختبار |
+Camera processing, library search and PDF tools work locally without an account. No OCR or model inference is included. Imports and saved documents can contain sensitive originals. Hiding thumbnails does not encrypt files. Temporary inputs can be evicted. External viewers, share recipients and cloud-backed picker providers may retain or upload copies. The direct build includes network and installation permissions for updates. The feed is unconfigured.
 
 ### Backup between installations
 In Settings, enter a unique passphrase of 12–256 characters and create an [encrypted AVB2 backup](docs/BACKUP.md) in local storage. Keep the passphrase separately. Reopen the file and verify the preview before relying on it. Restore adds copies and can optionally apply workspace settings. Keep the old installation until you have compared the restored pages. Legacy plaintext files cannot be opened here. Export from the updated source installation where possible.
 
-Production signing requires protected main and environment production with owner approval, restricted branches and environment-only signing secrets. Keep an independent encrypted offline keystore backup and verify recovery before setting SIGNING_BACKUP_CONFIRMED=yes. Pin ANDROID_CERT_SHA256 and advance LAST_RELEASE_CODE after each approved publication. No publication is automatic.
+## Engineering
 
-For direct builds set binaryRepo to an approved public binary-only owner/repo and metadataPin to the Base64 DER RSA public key. Keep the private key offline and separate from the APK key. Run scripts/metadata.py with signed APK, repository, stable or beta, Unix expiry seconds, bilingual notes JSON and RSA PEM path in a private output directory. Attach AraVision.apk, manifest.json and manifest.sig to android-CODE only after approval. Rotate the pin with an APK signed by the existing app key and advertised under the previous metadata key before switching feeds. Use a trusted manual APK if the old metadata key is compromised.
+See [architecture](ARCHITECTURE.md), [build and test instructions](VERIFICATION.md), [release gates and acknowledgments](docs/RELEASE.md) and [changes](CHANGELOG.md).

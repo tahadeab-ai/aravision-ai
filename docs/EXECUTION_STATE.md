@@ -1,14 +1,14 @@
 # AraVision AI execution checkpoint
 
-- Current task: T28 IN_PROGRESS, automated scope CI_VERIFIED. Last completed: T27. [Acceptance matrix and manual checks](T28_QA.md).
-- Latest verified product commit: 21d266e0bbd0295e53df51d040c9730f0b25d99c.
+- Current task: T29 CI_VERIFIED · final approval gate, production BLOCKED. Last completed: T28 by user acceptance for preparation. Physical checks remain open. [Acceptance matrix and manual checks](T28_QA.md).
+- Latest verified product commit: f8046c8645fffdf7108e869badac35d49b54ed2d.
 - Development branch: `codex/product-recovery`.
 - Tier 2 standards revision: `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
-- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50590643664) passed crop, build, 72 JVM tests, lint (75 warnings), packaging, test signing and API 31 runtime. 51 screenshots. Secret scanning disabled. Dependency and credential checks partial.
+- CI: [Android M2](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50614142467) passed crop, build, 72 JVM tests, lint (75 warnings), packaging, test signing and API 31 runtime. 51 screenshots. Secret scanning disabled. 0.2.4 (6) ARM64 APKs and metadata matched downloaded checksums. [Test report](../VERIFICATION.md) · [release procedure](RELEASE.md).
 - Limits: encrypted AVB2 only. Draft originals become a document. Settings and flags follow the Room transaction. See [backup limits](BACKUP.md), [interoperability](INTEROPERABILITY.md) and [library search](LIBRARY.md).
-- Blockers: Samsung phone and tablet NOT VERIFIED. ARM64 preview signer differs from RC1. Production signing and backed-up upgrade unverified. Keep binaryRepo and metadataPin unset pending approval of separate distribution and trust key.
+- Blockers: Phone and tablet NOT VERIFIED. License notices, dependency security and performance review open. ARM64 preview signer differs from RC1. Production signing and backed-up upgrade unverified. Keep binaryRepo and metadataPin unset pending approval of separate distribution and trust key.
 - T28: verify SAF providers, sharing, large and encrypted documents, page restore, gestures, rotation and theme/locale matrix on hardware. Verify inbound VIEW/SEND grants, picker cancellation, revoked permissions, offline providers, partial writes, and multi-PDF recipients. Library imports retain private originals. Reader-only imports use cache. Password entry is unsupported. Check multi-file selection, split saves, searchable text, signed inputs and interrupted writes. Check stylus, mixed Arabic/English shaping, watermarks, zoom alignment and saved copies on hardware.
-- Next task ID: T29 NOT_STARTED, only after user acceptance of T28. No release.
+- Next task ID: T29 final gate. No merge or publication.
 
 ## Pending physical-device checks — final integrated QA
 

@@ -1,6 +1,6 @@
 # T28 integrated acceptance • 2026-12-20
 
-**OPEN — user acceptance pending.** No release or T29. Evidence applies only to the tested build and fixtures.
+**User accepted progression to T29 on 2026-12-20.** Physical results remain unverified. No release authorization. Evidence applies only to the tested build and fixtures.
 Plan: [x] confirm branch and design references · [x] refine shared components · [x] dispatch Android M2 · [x] review artifacts · [ ] physical acceptance.
 
 ## Final Android M2 evidence
