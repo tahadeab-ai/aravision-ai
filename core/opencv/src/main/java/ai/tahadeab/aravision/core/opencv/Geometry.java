@@ -35,6 +35,30 @@ public final class Geometry {
         }
         return sum/2;
     }
+    public static boolean validCrop(Pt[] q) {
+        if (!(area(q) > .005)) return false;
+        for (int i=0;i<4;i++) {
+            Pt a=q[i], b=q[(i+1)%4], c=q[(i+2)%4];
+            if (a.distance(b)<.01 ||
+                (b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x)<.0001) return false;
+        }
+        return true;
+    }
+
+    // Measure in source pixels, including the two endpoint pixels.
+    public static int[] outputSize(Pt[] q,int width,int height) {
+        return outputSize(q,width,height,2560);
+    }
+    public static int[] outputSize(Pt[] q,int width,int height,int limit) {
+        if (limit<1 || !validCrop(q) || width<2 || height<2) throw new IllegalArgumentException();
+        Pt[] p=new Pt[4];
+        for(int i=0;i<4;i++) p[i]=new Pt(q[i].x*(width-1),q[i].y*(height-1));
+        double w=1+Math.max(p[0].distance(p[1]),p[2].distance(p[3]));
+        double h=1+Math.max(p[0].distance(p[3]),p[1].distance(p[2]));
+        double scale=Math.min(1,limit/Math.max(w,h));
+        return new int[]{(int)Math.round(w*scale),(int)Math.round(h*scale)};
+    }
+
     public static Pt rotate(Pt p,int degrees){
         switch(degrees){
             case 0:return p;

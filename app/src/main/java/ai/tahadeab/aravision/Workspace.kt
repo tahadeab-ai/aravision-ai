@@ -1,0 +1,464 @@
+package ai.tahadeab.aravision
+
+import ai.tahadeab.aravision.workspaceString as stringResource
+import android.content.*
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.activity.compose.*
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ai.tahadeab.aravision.core.database.*
+import ai.tahadeab.aravision.feature.scanner.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.catch
+import java.util.*
+import java.io.File
+import java.text.DateFormat
+
+private val Gutter = Ara.margin
+
+@Composable
+internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, incoming:Incoming? = null){
+    val contextForRecovery = LocalContext.current
+    LaunchedEffect(dao) {
+        withContext(Dispatchers.IO) {
+            try { recoverCopies(File(contextForRecovery.filesDir,"scans"),dao) }
+            catch(e:CancellationException){ throw e }
+            catch(_:Exception){ /* Keep journal for the next open. */ }
+        }
+    }
+    val base=LocalContext.current
+    val prefs=remember { base.getSharedPreferences("workspace",Context.MODE_PRIVATE) }
+    val settings=remember(prefs) { WorkspaceSettings(prefs) }
+    DisposableEffect(settings) {
+        settings.observe()
+        onDispose { settings.dispose() }
+    }
+    val language=settings.language
+    val theme=settings.theme
+    val hide=settings.hide
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var previous by rememberSaveable { mutableIntStateOf(0) }
+    val system=LocalConfiguration.current
+    val config=remember(system,language) { Configuration(system).apply {
+        val selectedLocale=when(language){
+            1->Locale("ar")
+            2->Locale.ENGLISH
+            else->system.locales.get(0).takeIf { it.language in setOf("ar","en") } ?: Locale.ENGLISH
+        }
+        setLocale(selectedLocale)
+    } }
+    val ctx=remember(config,base) {
+        // Launcher and Back dispatchers resolve their owners through the Activity context chain.
+        android.view.ContextThemeWrapper(base,0).apply { applyOverrideConfiguration(config) }
+    }
+    val rtl=config.layoutDirection==1
+    val dark=theme==2 || (theme==0 && isSystemInDarkTheme())
+    val view=LocalView.current
+    DisposableEffect(base,hide){
+        val window=(base as? android.app.Activity)?.window
+        val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if(hide) window?.addFlags(flag)
+        onDispose { if(hide) window?.clearFlags(flag) }
+    }
+    LaunchedEffect(base,view,dark) {
+        (base as? android.app.Activity)?.let {
+            WindowCompat.getInsetsController(it.window,view).apply {
+                isAppearanceLightStatusBars=!dark
+                isAppearanceLightNavigationBars=!dark
+            }
+        }
+    }
+    val homeScroll=rememberLazyGridState()
+    val search = rememberSaveable { mutableStateOf("") }
+    val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
+    val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
+    BackHandler(tab!=0 || opened!=null){back()}
+    CompositionLocalProvider(LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
+        LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
+        AraTheme(dark) {
+            val importFiles=rememberImport(dao,incoming) { opened=null; tab=2 }
+            val wide=config.screenWidthDp>=600 && config.screenHeightDp>=480
+            val showNav=tab!=1 && opened==null
+            val routes=mapOf(AraDestination.Home to 0, AraDestination.Library to 2,
+                AraDestination.Tools to 4, AraDestination.Settings to 3)
+            val active=routes.entries.firstOrNull { it.value==tab }?.key ?: AraDestination.Home
+            val labels=AraDestination.entries.zip(listOf(R.string.home,R.string.library,R.string.tools,R.string.settings))
+                .associate { (item,res)->item to stringResource(res) }
+            val label:(AraDestination)->String={ labels.getValue(it) }
+            val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
+            val startScan:()->Unit={ scan(settings.mode,false) }
+            val scanLabel=stringResource(R.string.scan)
+            Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,bottomBar={
+                if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
+            }){ padding ->
+                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()){
+                    if(showNav && wide) AraNavigationRail(active,label,scanLabel,startScan,navigate)
+                    Box(Modifier.weight(1f).fillMaxHeight()){
+                    when {
+                        tab==1->Column {
+                            ScannerEntry(dao,settings.auto,mode,gallery,{
+                                settings.language=if(rtl)2 else 1
+                            },back,glass={ content ->
+                                // CameraX owns a separate SurfaceView. Blurring the app mesh
+                                // here would obscure the preview with an unrelated background.
+                                AraGlassSurface(shape=Ara.panel,raised=false,content=content)
+                            }){tab=2}
+                        }
+                        tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
+                        tab==4->ToolsScreen(scan,importFiles) { tab=2 }
+                        else->DocumentRoute(dao,organization,tab,opened,back) { catalog,docs,loading,dbError,retry ->
+                            if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
+                                homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it})
+                            else Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,loading,dbError,retry) { opened=it }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,opened:String?,back:()->Unit,
+    content:@Composable (Catalog,List<DocumentEntity>,Boolean,Boolean,()->Unit)->Unit){
+    var retry by remember { mutableIntStateOf(0) }
+    var dbError by remember(dao,retry) { mutableStateOf(false) }
+    val rows by key(dao,retry) {
+        remember { dao.recent().catch { dbError=true; emit(emptyList()) } }
+            .collectAsStateWithLifecycle(initialValue=null as List<DocumentEntity>?)
+    }
+    val docs=rows.orEmpty()
+    val catalog by key(organization,retry) {
+        remember { catalogFlow(organization).catch { dbError=true } }
+            .collectAsStateWithLifecycle(Catalog())
+    }
+    val selected=docs.find { it.id==opened }
+    when {
+        dbError && (tab==2 || opened!=null)->AraErrorState(stringResource(R.string.error_db),
+            stringResource(R.string.home_retry)){retry++}
+        selected!=null->Viewer(dao,selected,back)
+        opened!=null && rows==null->AraLoadingState(stringResource(R.string.loading))
+        opened!=null->LaunchedEffect(opened){ back() }
+        else->content(catalog,docs,rows==null,dbError){ retry++ }
+    }
+}
+
+@Composable private fun Shelf(importFiles:()->Unit,organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
+    prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,open:(String)->Unit){
+    var query by rememberSaveable { mutableStateOf("") }
+    var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
+    var onlyStars by rememberSaveable { mutableStateOf(false) }
+    var order by rememberSaveable { mutableStateOf(LibraryOrder.DATE) }
+    var format by rememberSaveable { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var pageError by remember(attempt) { mutableStateOf(false) }
+    val pages by key(dao,attempt) {
+        remember { dao.allPages().catch { pageError=true; emit(emptyList()) } }
+            .collectAsStateWithLifecycle(initialValue=null as List<PageEntity>?)
+    }
+    val groups=remember(pages){pages.orEmpty().groupBy { it.documentId }}
+    val scope=rememberCoroutineScope()
+    val ctx=LocalContext.current
+    var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
+
+    var folder by rememberSaveable{mutableIntStateOf(0)}
+    var trash by remember { mutableStateOf(prefs.getStringSet("trash",emptySet()).orEmpty().toSet()) }
+    var archived by remember { mutableStateOf(prefs.getStringSet("archived",emptySet()).orEmpty().toSet()) }
+    var selection by remember { mutableStateOf(emptySet<String>()) }
+    var selecting by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val info by produceState<Map<String,LibraryInfo>>(emptyMap(),groups,attempt) {
+        try { value=withContext(Dispatchers.IO) { inspectPages(groups) } }
+        catch(e:CancellationException){ throw e }
+        catch(_:Exception){ pageError=true }
+    }
+    val locations=remember(docs,trash,archived) {
+        docs.groupBy { when(it.id) { in trash->2; in archived->1; else->0 } }
+    }
+    var branch by rememberSaveable { mutableStateOf("") }
+    val prefix = query.trim().removePrefix("^").trim()
+    val indexed by key(organization,query,attempt) {
+        remember {
+            if (organization != null && prefix.isNotEmpty() && query.trim().startsWith("^"))
+                organization.prefixes(globPrefix(prefix),globPrefix(prefix.lowercase()))
+                    .catch { pageError=true; emit(emptyList()) }
+            else kotlinx.coroutines.flow.flowOf<List<String>?>(null)
+        }.collectAsStateWithLifecycle(null)
+    }
+    val current=remember(locations,folder,branch,catalog,query,indexed) {
+        val hits=indexed?.toSet()
+        locations[folder].orEmpty().filter {
+            (folder!=0 || branch.isEmpty() || catalog.location[it.id]==branch) &&
+                (hits==null || it.id in hits)
+        }
+    }
+    val types=remember(current,info){ current.flatMap { info[it.id]?.formats.orEmpty() }.toSortedSet() }
+    val shown=remember(current,info,query,format,order,stars,onlyStars,catalog,indexed) {
+        libraryResults(if(onlyStars) current.filter { it.id in stars } else current,
+            info,if(indexed!=null) "" else query,format,order,catalog.tags)
+    }
+    fun finishSelection(){ selection=emptySet(); selecting=false }
+    fun move(destination:Int){
+        trash=if(destination==2)trash+selection else trash-selection
+        if(destination!=2 && folder!=2) archived=if(destination==1) archived+selection else archived-selection
+        prefs.edit().putStringSet("trash",trash).putStringSet("archived",archived).apply()
+        finishSelection()
+    }
+    val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
+    val columns=if(grid && LocalDensity.current.fontScale<1.5f) GridCells.Adaptive(148.dp) else GridCells.Fixed(1)
+    val locale=LocalConfiguration.current.locales[0]
+    val dateFormat=remember(locale){ DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
+    BackHandler(selecting || folder!=0 || branch.isNotEmpty()) {
+        if(selecting) finishSelection()
+        else if(folder!=0) { folder=0; format=null }
+        else { branch=catalog.byId[branch]?.parent.orEmpty(); format=null }
+    }
+    if(confirm) AlertDialog(onDismissRequest={confirm=false},
+        title={Text(stringResource(R.string.confirm_trash,selection.size))},
+        confirmButton={TextButton(modifier=Modifier.testTag("confirm-trash"),onClick={confirm=false;move(2)}) {
+            Text(stringResource(R.string.trash_docs))
+        }},
+        dismissButton={TextButton(onClick={confirm=false}) { Text(stringResource(R.string.close)) }})
+    LazyVerticalGrid(columns,Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
+        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item(span={GridItemSpan(maxLineSpan)}) {
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(Ara.sm)) {
+                Text(stringResource(R.string.library),Modifier.testTag("library-title"),
+                    style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                Text(stringResource(R.string.count,shown.size),Modifier.testTag("library-count"),
+                    color=MaterialTheme.colorScheme.primary)
+                val filters=remember { androidx.compose.ui.focus.FocusRequester() }
+                AraSearchField(query,stringResource(R.string.find),fieldModifier=Modifier.testTag("library-search"),
+                    onSearch={filters.requestFocus()}) {
+                    query=it; finishSelection()
+                }
+                if(query.isNotEmpty() && organization!=null) Text(stringResource(R.string.org_search),style=MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
+                    AraFilterChip(stringResource(R.string.select_docs),selecting,modifier=Modifier.focusRequester(filters)){ selecting=!selecting;selection=emptySet() }
+                    AraFilterChip(stringResource(if(grid)R.string.list_view else R.string.grid_view),false){
+                        grid=!grid;prefs.edit().putBoolean("grid",grid).apply()
+                    }
+                    AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
+                    AraFilterChip(stringResource(R.string.import_files),false,onClick=importFiles)
+                    types.forEach { type ->
+                        AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
+                    for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs)) {
+                        AraFolderCard(stringResource(label),stringResource(R.string.count,locations[i].orEmpty().size),
+                            if(i==1) Icons.Default.List else Icons.Default.Delete,Modifier.width(158.dp),
+                            selected=folder==i) {
+                            folder=if(folder==i)0 else i;format=null;finishSelection()
+                        }
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
+                    for((mode,label) in listOf(LibraryOrder.DATE to R.string.sort_new,
+                        LibraryOrder.NAME to R.string.sort_az,LibraryOrder.SIZE to R.string.sort_size)){
+                        AraFilterChip(stringResource(label),order==mode){order=mode}
+                    }
+                }
+                if(folder==0 && organization!=null) {
+                    FolderControls(organization,catalog,branch,selection,copying,
+                        { branch=it; format=null; query=""; finishSelection() }, { finishSelection() })
+                }
+                if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
+                    Text(selection.size.toString())
+                    if(folder!=2) TextButton(enabled=!copying && selection.size<=20,onClick={
+                        val targets=docs.filter { it.id in selection }
+                        copying=true
+                        scope.launch {
+                            try { shareDocuments(ctx,targets,groups); finishSelection() }
+                            catch(e:CancellationException){ throw e }
+                            catch(_:Exception){ Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
+                            catch(_:OutOfMemoryError){ Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
+                            finally { copying=false }
+                        }
+                    }) { Text(stringResource(R.string.share_pdfs)) }
+                    if(folder!=0) TextButton(enabled=!copying,onClick={move(0);branch=""}){Text(stringResource(R.string.restore_docs))}
+                    if(folder==0) TextButton(enabled=!copying,onClick={move(1)}){Text(stringResource(R.string.move_docs))}
+                    if(folder!=2) TextButton(enabled=!copying,onClick={confirm=true}){Text(stringResource(R.string.trash_docs))}
+                    TextButton(enabled=!copying,onClick={
+                        val targets=docs.filter { it.id in selection }
+                        copying=true
+                        scope.launch {
+                            try {
+                                withContext(NonCancellable+Dispatchers.IO){ copyDocuments(ctx,dao,targets,groups) }
+                                finishSelection()
+                            } catch(_:Exception){Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show()}
+                            finally {copying=false}
+                        }
+                    }){Text(stringResource(R.string.duplicate_docs))}
+                }
+            }
+        }
+        if(failed || pageError || loading || pages==null || shown.isEmpty()) {
+            item(span={GridItemSpan(maxLineSpan)}) {
+                when {
+                    failed || pageError -> AraErrorState(stringResource(R.string.error_db),
+                        stringResource(R.string.home_retry)){ attempt++;retry() }
+                    loading || pages==null -> AraLoadingState(stringResource(R.string.loading))
+                    docs.isEmpty() -> AraEmptyState(stringResource(R.string.empty),stringResource(R.string.home_hint))
+                    else -> Text(stringResource(R.string.nothing))
+                }
+            }
+        } else items(shown,key={it.id}) { doc ->
+            val details=info[doc.id]
+            val metadata=listOfNotNull(
+                catalog.summary(doc.id),
+                details?.formats?.joinToString("/")?.takeIf { it.isNotEmpty() },
+                details?.bytes?.let { android.text.format.Formatter.formatShortFileSize(ctx,it) },
+                dateFormat.format(Date(doc.updatedAt))
+            ).joinToString(" · ")
+            val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
+            AraDocumentCard(doc.title,metadata,grid=grid,selected=doc.id in selection,thumbnail={
+                if(hide) Icon(Icons.Default.Lock,null)
+                else if(cover!=null) Picture(cover,if(grid)384 else 160)
+                else Icon(Icons.Default.List,null)
+            },action={
+                if(selecting) Checkbox(doc.id in selection,null)
+                else IconToggleButton(doc.id in stars,{on->
+                    stars=if(on)stars+doc.id else stars-doc.id
+                    prefs.edit().putStringSet("stars",stars).apply()
+                }) {Icon(Icons.Default.Star,stringResource(R.string.starred),
+                    tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
+            }) {
+                if(!selecting) open(doc.id)
+                else selection=if(doc.id in selection) selection-doc.id else selection+doc.id
+            }
+        }
+    }
+}
+
+private val backupLock=kotlinx.coroutines.sync.Mutex()
+
+@Composable
+private fun BackupControls(dao:LibraryDao,org:OrganizationDao,prefs:SharedPreferences){
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var selection by remember { mutableStateOf<android.net.Uri?>(null) }
+    var preview by remember { mutableStateOf<Preview?>(null) }
+    var settings by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var bytes by remember { mutableLongStateOf(0L) }
+    var result by remember { mutableIntStateOf(0) }
+    fun clear(){
+        password=""
+        selection=null
+        preview=null
+        settings=false
+    }
+    fun runBackup(uri:android.net.Uri?,importing:Boolean,approved:Preview?=null){
+        if(uri==null || !backupLock.tryLock()) return
+        result=0
+        bytes=0
+        val pass=password.toCharArray()
+        val replace=settings
+        job=scope.launch(start=CoroutineStart.UNDISPATCHED){
+            try {
+                val root=File(ctx.filesDir,"scans")
+                val resolver=ctx.contentResolver
+                val owner=currentCoroutineContext()
+                val progress:(Long)->Unit={ n -> owner.ensureActive(); bytes=n }
+                val info=withContext(Dispatchers.IO){
+                    require(uri.scheme=="content" && !uri.authority.isNullOrBlank())
+                    require(uri.authority?.substringAfterLast('@') != ctx.packageName+".files")
+                    if(importing) requireNotNull(resolver.openInputStream(uri)).buffered().use {
+                        importBackup(dao,org,prefs,root,it,pass,approved,replace,progress)
+                    } else {
+                        requireNotNull(resolver.openOutputStream(uri,"wt")).buffered().use {
+                            exportBackup(dao,org,prefs,root,File(ctx.noBackupFilesDir,"drafts"),
+                                ctx.getString(R.string.backup_draft),it,pass,progress)
+                        }
+                        null
+                    }
+                }
+                if(info!=null && approved==null){
+                    selection=uri
+                    preview=info
+                } else result=R.string.backup_success
+            } catch(e:CancellationException){ result=R.string.backup_cancelled }
+            catch(e:UnsupportedBackup){ result=R.string.backup_version }
+            catch(e:javax.crypto.BadPaddingException){ result=R.string.backup_password_error }
+            catch(e:SettingsFailure){ result=R.string.backup_partial }
+            catch(e:Exception){ result=R.string.backup_failed }
+            finally {
+                pass.fill('\u0000')
+                if(result!=0) clear()
+                job=null
+                backupLock.unlock()
+            }
+        }
+    }
+    val export=rememberLauncherForActivityResult(CreateDocument("application/octet-stream")){runBackup(it,false)}
+    val restore=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){runBackup(it,true)}
+    Text(stringResource(R.string.backup_privacy))
+    val info=preview
+    if(job!=null){
+        LinearProgressIndicator()
+        Text(stringResource(R.string.backup_progress,bytes.coerceAtLeast(0)/1024))
+        TextButton(enabled=bytes>=0,onClick={job?.cancel()}){ Text(stringResource(R.string.backup_cancel)) }
+    } else if(info!=null){
+        Text(stringResource(R.string.backup_preview,info.documents,info.pages,info.folders,info.conflicts))
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Checkbox(settings,{settings=it})
+            Text(stringResource(R.string.backup_settings))
+        }
+        Button({runBackup(selection,true,info)}){ Text(stringResource(R.string.backup_confirm)) }
+        TextButton({clear()}){ Text(stringResource(R.string.backup_cancel)) }
+    } else {
+        OutlinedTextField(password,{if(it.length<=256) password=it},singleLine=true,
+            visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),
+            label={Text(stringResource(R.string.backup_password))})
+        Button(enabled=password.length>=12,onClick={runCatching { export.launch("AraVision.avb") }
+            .onFailure { result=R.string.backup_failed }}){ Text(stringResource(R.string.backup_export)) }
+        OutlinedButton(enabled=password.length>=12,onClick={runCatching { restore.launch(arrayOf("*/*")) }
+            .onFailure { result=R.string.backup_failed }}){ Text(stringResource(R.string.backup_import)) }
+    }
+    if(result!=0) Text(stringResource(result))
+}
+
+// Android dialogs install their own LocalContext. Keep the selected app locale
+// across that boundary without changing the Activity or the system locale.
+private val LocalWorkspaceResources = staticCompositionLocalOf<android.content.res.Resources?> { null }
+
+@Composable
+internal fun workspaceString(@androidx.annotation.StringRes id: Int, vararg args: Any): String {
+    val resources = LocalWorkspaceResources.current ?: LocalContext.current.resources
+    return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+}

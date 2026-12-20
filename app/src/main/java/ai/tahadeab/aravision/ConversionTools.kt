@@ -1,0 +1,189 @@
+package ai.tahadeab.aravision
+
+import ai.tahadeab.aravision.workspaceString as stringResource
+import ai.tahadeab.aravision.feature.scanner.readMedia
+import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
+
+import ai.tahadeab.aravision.core.pdf.*
+import ai.tahadeab.aravision.feature.scanner.decode
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.coroutines.*
+
+private enum class Mode(val title:Int) {
+    PDF(R.string.cv_pdf), PAGE(R.string.cv_page), IMAGE(R.string.cv_image), OPT(R.string.cv_opt)
+}
+
+@Composable internal fun rememberCompression():()->Unit {
+    var show by remember { mutableStateOf(false) }
+    if(show) Converter(Mode.OPT){show=false}
+    return { show=true }
+}
+
+@Composable internal fun ConversionTools() {
+    var mode by remember { mutableStateOf<Mode?>(null) }
+    ToolGroup(R.string.cv_title,*Mode.values().map {
+        Tool(it.title,if(it==Mode.IMAGE || it==Mode.PAGE) photoIcon else batchIcon){ mode=it }
+    }.toTypedArray())
+    mode?.let { Converter(it){mode=null} }
+}
+
+internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:()->Unit):Long {
+    val buffer=ByteArray(65536)
+    var total=0L
+    while(true) {
+        active()
+        val n=input.read(buffer)
+        if(n<0) break
+        require(n>0)
+        total+=n
+        require(total<=limit)
+        out.write(buffer,0,n)
+    }
+    require(total>0)
+    return total
+}
+
+@Composable private fun Converter(mode:Mode,close:()->Unit) {
+    val context=LocalContext.current
+    val resolver=context.contentResolver
+    val scope=rememberCoroutineScope()
+    val raster=mode==Mode.IMAGE || mode==Mode.PAGE
+    var png by remember { mutableStateOf(false) }
+    var quality by remember { mutableStateOf(Quality.STANDARD) }
+    var edge by remember { mutableStateOf("2048") }
+    var page by remember { mutableStateOf("1") }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var status by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableStateOf("") }
+    var sizes by remember { mutableStateOf<Pair<Long,Long>?>(null) }
+    var ready by remember { mutableStateOf<File?>(null) }
+    var sources by remember { mutableStateOf(emptyList<Uri>()) }
+    val ext=if(!raster) "pdf" else if(png) "png" else "jpg"
+    val mime=if(!raster) "application/pdf" else if(png) "image/png" else "image/jpeg"
+    DisposableEffect(Unit) {
+        onDispose {
+            val file=ready
+            val running=job
+            if(running==null) file?.delete() else running.invokeOnCompletion { file?.delete() }
+        }
+    }
+    fun runTask(action:suspend CoroutineScope.()->Unit) {
+        status=0
+        progress=""
+        job=scope.launch {
+            try { withContext(Dispatchers.IO,action) }
+            catch(e:CancellationException){ status=R.string.cv_cancelled; throw e }
+            catch(e:Exception){ status=R.string.cv_fail }
+            finally { job=null }
+        }
+    }
+    val save=rememberLauncherForActivityResult(CreateDocument(mime)){ uri ->
+        val file=ready
+        if(uri!=null && file!=null) runTask {
+            require(uri !in sources)
+            saveDocument(context,uri,file)
+            status=R.string.cv_done
+        }
+    }
+    val pick=rememberLauncherForActivityResult(OpenMultipleDocuments()){ uris ->
+        if(uris.isNotEmpty()) runTask {
+            sizes=null
+            require(uris.size<=20 && (mode==Mode.PDF || uris.size==1))
+            sources=uris
+            val dir=java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(),"convert-").toFile()
+            val result=File(context.cacheDir,"converted-"+java.util.UUID.randomUUID()+"."+ext)
+            try {
+                var total=0L
+                val files=uris.mapIndexed { i,uri ->
+                    progress="${i+1} / ${uris.size}"
+                    File(dir,i.toString()).also { f ->
+                        val type=readMedia(resolver,uri,f,33554432L-total)
+                        require((type==PDF_TYPE)==(mode==Mode.OPT || mode==Mode.PAGE))
+                        total+=f.length()
+                    }
+                }
+                val first=files.first()
+                val active:()->Unit={ensureActive()}
+                progress=""
+                when(mode) {
+                    Mode.PDF -> createPdf(result,files,PdfOptions(quality=quality),::decode,active){
+                        progress="$it / ${files.size}"
+                    }
+                    Mode.OPT -> {
+                        val bytes=optimizePdf(context,first,result){ i,n -> active(); progress="$i / $n" }
+                        if(bytes>=total) {
+                            sizes=total to bytes
+                            status=R.string.cv_same
+                            return@runTask
+                        }
+                        ReadingSession(result).use { pdf ->
+                            repeat(pdf.count){ active(); pdf.image(it,64) }
+                        }
+                    }
+                    else -> convertImage(first,result,if(mode==Mode.PAGE) page.toInt() else null,
+                        png,quality,edge.toInt(),active)
+                }
+                active()
+                sizes=total to result.length()
+                ready=result
+            } finally {
+                dir.deleteRecursively()
+                if(ready!=result) result.delete()
+            }
+        }
+    }
+    fun dismiss(){ if(job==null) close() else job?.cancel() }
+    Dialog(::dismiss) {
+        Surface(shape=MaterialTheme.shapes.large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(mode.title),style=MaterialTheme.typography.titleLarge)
+                if(mode==Mode.OPT) Text(stringResource(R.string.cv_lossless))
+                if(job==null && ready==null) {
+                    if(mode!=Mode.OPT) {
+                        Text(stringResource(R.string.cv_quality))
+                        PdfChoice(stringResource(R.string.cv_presets).split('|'),quality.ordinal){
+                            quality=Quality.values()[it]
+                            edge=quality.edge.toString()
+                        }
+                    }
+                    if(raster) {
+                        PdfChoice(listOf("JPEG","PNG"),if(png) 1 else 0){png=it==1}
+                        OutlinedTextField(edge,{edge=it.take(4)},label={Text(stringResource(R.string.cv_edge))},singleLine=true)
+                    }
+                    if(mode==Mode.PAGE) OutlinedTextField(page,{page=it.take(5)},
+                        label={Text(stringResource(R.string.cv_number))},singleLine=true)
+                    Text(stringResource(if(mode==Mode.PDF) R.string.cv_many else R.string.cv_one))
+                    Button({
+                        try { pick.launch(arrayOf(if(mode==Mode.PAGE || mode==Mode.OPT) "application/pdf" else "image/*")) }
+                        catch(_:Exception){ status=R.string.cv_fail }
+                    },
+                        enabled=(!raster || (edge.toIntOrNull() ?: 0) in 1..3200) &&
+                            (mode!=Mode.PAGE || (page.toIntOrNull() ?: 0)>0)){
+                        Text(stringResource(R.string.cv_pick))
+                    }
+                }
+                if(job!=null){ LinearProgressIndicator(); Text(progress) }
+                sizes?.let { Text(stringResource(R.string.cv_sizes,it.first,it.second)) }
+                if(status!=0) Text(stringResource(status))
+                if(ready!=null && job==null) Button({try { save.launch("AraVision.$ext") } catch(_:Exception){ status=R.string.cv_fail }}) {
+                    Text(stringResource(R.string.cv_save))
+                }
+                TextButton(::dismiss){Text(stringResource(if(job==null) R.string.close else R.string.pdf_cancel))}
+            }
+        }
+    }
+}

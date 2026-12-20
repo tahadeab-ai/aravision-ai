@@ -19,3 +19,17 @@ except sqlite3.IntegrityError:
 db.execute("DELETE FROM documents")
 assert db.execute('SELECT COUNT(*) FROM pages').fetchone()[0]==0
 print('Room v1 SQL: order, AI defaults, unique position, cascade OK')
+
+# Exercise the exported v2 schema and the actual prefix query plan.
+v2 = json.loads(next(Path("core/database/schemas").glob("*/2.json")).read_text())["database"]
+current = sqlite3.connect(":memory:")
+current.execute("PRAGMA foreign_keys=ON")
+for entity in v2["entities"]:
+    for statement in [entity, *entity.get("indices", [])]:
+        current.execute(statement["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
+sql = ("SELECT id FROM documents WHERE title GLOB ? "
+       "UNION SELECT documentId FROM Label WHERE tag GLOB ?")
+plan = [row[-1] for row in current.execute("EXPLAIN QUERY PLAN " + sql, ("Tax*", "tax*"))]
+for index in ("index_documents_title", "index_Label_tag"):
+    assert any("SEARCH" in row and index in row for row in plan), plan
+print("Room v2: indexed title and tag prefix ranges OK")

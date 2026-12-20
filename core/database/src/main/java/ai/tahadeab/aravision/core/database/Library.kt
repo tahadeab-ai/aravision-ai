@@ -5,7 +5,7 @@ import androidx.room.*
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "documents")
+@Entity(tableName = "documents", indices = [Index("updatedAt"), Index("title")])
 data class DocumentEntity(@PrimaryKey val id: String, val title: String, val updatedAt: Long)
 
 @Entity(
@@ -36,6 +36,10 @@ data class PageEntity(
 
 @Dao
 interface LibraryDao {
+    @Query("UPDATE documents SET title=:title WHERE id=:id")
+    suspend fun rename(id:String,title:String)
+    @Query("SELECT * FROM pages WHERE documentId=:id ORDER BY position LIMIT 1")
+    suspend fun cover(id:String):PageEntity?
     @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
     fun recent(): Flow<List<DocumentEntity>>
 
@@ -48,15 +52,35 @@ interface LibraryDao {
             insertPage(page)
         }
     }
+    @Transaction
+    suspend fun restore(documents: List<DocumentEntity>, pages: List<PageEntity>) {
+        documents.forEach { insertDocument(it) }
+        pages.forEach { insertPage(it) }
+    }
+    @Insert suspend fun addFolders(rows: List<Folder>)
+    @Insert suspend fun addPlacements(rows: List<Placement>)
+    @Insert suspend fun addLabels(rows: List<Label>)
+
+    @Transaction
+    suspend fun importLibrary(documents: List<DocumentEntity>, pages: List<PageEntity>,
+                              folders: List<Folder>, placements: List<Placement>, labels: List<Label>) {
+        restore(documents, pages)
+        addFolders(folders)
+        addPlacements(placements)
+        addLabels(labels)
+    }
     @Insert suspend fun insertDocument(document: DocumentEntity)
     @Insert suspend fun insertPage(page: PageEntity)
+    @Query("SELECT * FROM pages ORDER BY documentId, position") fun allPages(): Flow<List<PageEntity>>
     @Query("SELECT COUNT(*) FROM documents") fun count(): Flow<Int>
     @Query("SELECT * FROM pages WHERE documentId = :id ORDER BY position")
     suspend fun pages(id: String): List<PageEntity>
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class], version = 1, exportSchema = true)
+@Database(entities = [DocumentEntity::class, PageEntity::class, Folder::class, Placement::class, Label::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 2, exportSchema = true)
 abstract class LibraryDb : RoomDatabase() {
+    abstract fun organization(): OrganizationDao
     abstract fun library(): LibraryDao
 
     companion object {
