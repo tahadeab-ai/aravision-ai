@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: production-signing
   cancel-in-progress: false
@@ -10,7 +11,15 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
+      - name: Require successful Android checks for this exact protected revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" |
+            jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .conclusion == "success"'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -34,6 +43,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+    timeout-minutes: 15
     environment: production
     runs-on: ubuntu-latest
     steps:
@@ -67,6 +77,7 @@ jobs:
           apksigner sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out AraVision.apk app-release-unsigned.apk
           cert=$(apksigner verify --print-certs AraVision.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           [[ "$cert" == "$PIN" ]]
+          [[ $(apksigner verify --print-certs AraVision.apk | grep -c '^Signer #[0-9]* certificate SHA-256 digest:') == 1 ]]
           version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$info")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           apk="AraVision-AI-$version-arm64.apk"

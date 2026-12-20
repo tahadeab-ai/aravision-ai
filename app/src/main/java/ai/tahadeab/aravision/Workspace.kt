@@ -127,7 +127,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                             ScannerEntry(dao,settings.auto,mode,gallery,{
                                 settings.language=if(rtl)2 else 1
                             },back,glass={ content ->
-                                AraGlassSurface(raised=false,content=content)
+                                AraGlassSurface(shape=Ara.capsule,raised=true,content=content)
                             }){tab=2}
                         }
                         tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }

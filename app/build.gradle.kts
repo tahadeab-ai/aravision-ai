@@ -52,6 +52,9 @@ android {
     buildTypes {
         getByName("debug") { applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview23" }
         getByName("release") {
+            if (!providers.gradleProperty("play").isPresent && !providers.gradleProperty("binaryRepo").isPresent) {
+                buildConfigField("String","binaryRepo","\"tahadeab-ai/aravision-ai\"")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

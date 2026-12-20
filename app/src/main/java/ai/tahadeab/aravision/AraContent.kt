@@ -28,11 +28,11 @@ fun AraActionCard(
 ) {
     val source = remember { MutableInteractionSource() }
     val c = MaterialTheme.colorScheme
-    AraGlassSurface(modifier.feedback(source, Ara.card), Ara.card, raised = false, selected = selected) {
+    AraGlassSurface(modifier.feedback(source, Ara.card), Ara.card, raised = true, selected = selected) {
         Column(Modifier.fillMaxWidth().heightIn(min = Ara.target).clip(Ara.card)
             .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected }.alpha(if (enabled) 1f else .5f)
-            .padding(horizontal = Ara.margin, vertical = Ara.gap), verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
+            .padding(horizontal = Ara.sm, vertical = Ara.gap), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(Ara.badge)
                     .background(remember(c.primaryContainer,c.surfaceVariant) { Brush.linearGradient(listOf(c.primaryContainer, c.surfaceVariant)) }, Ara.field)
@@ -42,8 +42,9 @@ fun AraActionCard(
                     Icon(Icons.Default.Check, null)
                 }
             }
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
+            Text(title, style = MaterialTheme.typography.titleSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                textAlign=androidx.compose.ui.text.style.TextAlign.Center) }
         }
     }
 }

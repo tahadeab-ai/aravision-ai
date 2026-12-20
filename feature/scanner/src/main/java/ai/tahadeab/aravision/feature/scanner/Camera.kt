@@ -23,9 +23,9 @@ import kotlin.math.*
 
 // CameraX already crops all three use cases to the same FILL_CENTER viewport.
 internal fun sampleLuma(buffer:java.nio.ByteBuffer,left:Int,top:Int,width:Int,height:Int,
-                       rowStride:Int,pixelStride:Int):Triple<ByteArray,Int,Int> {
+                       rowStride:Int,pixelStride:Int,maxEdge:Int=480):Triple<ByteArray,Int,Int> {
     require(width>0 && height>0 && rowStride>0 && pixelStride>0)
-    val scale=minOf(1.0,480.0/max(width,height))
+    val scale=minOf(1.0,maxEdge.toDouble()/max(width,height))
     val w=max(1,(width*scale).roundToInt())
     val h=max(1,(height*scale).roundToInt())
     val origin=buffer.position()+top*rowStride+left*pixelStride
@@ -54,7 +54,7 @@ internal fun sampleChroma(buffer:java.nio.ByteBuffer,rowStride:Int,pixelStride:I
 private fun analyze(frame:ImageProxy,detector:DocumentDetector):Reading? {
     val crop=frame.cropRect
     val plane=frame.planes[0]
-    val sample=sampleLuma(plane.buffer,crop.left,crop.top,crop.width(),crop.height(),plane.rowStride,plane.pixelStride)
+    val sample=sampleLuma(plane.buffer,crop.left,crop.top,crop.width(),crop.height(),plane.rowStride,plane.pixelStride,maxEdge=320)
     val (y,w,h)=sample
     val uv=if(frame.planes.size>=3) ByteArray(w*h*2).also { bytes ->
         for(channel in 0..1){

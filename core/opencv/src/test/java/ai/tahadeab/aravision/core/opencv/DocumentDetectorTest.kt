@@ -7,6 +7,12 @@ import org.junit.rules.TemporaryFolder
 
 class DocumentDetectorTest {
     @get:Rule val temp=TemporaryFolder()
+    @Test fun skipUniformChromaButKeepColoredCover(){
+        val bytes=ByteArray(1024){128.toByte()}
+        assertFalse(chromaVaries(bytes))
+        bytes.fill(200.toByte(),512,1024)
+        assertTrue(chromaVaries(bytes))
+    }
     @Test fun missingOrUntrustedWeightsNeverLoadJni(){
         val pins=DetectorRegistry { DetectorPins("0".repeat(64),"0".repeat(64)) }
         val dir=temp.newFolder("models","detector")

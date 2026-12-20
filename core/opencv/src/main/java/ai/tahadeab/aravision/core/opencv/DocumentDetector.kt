@@ -18,6 +18,20 @@ interface DocumentDetector {
     fun release() {}
 }
 
+// Sample a sparse grid first. Uniform chroma cannot provide a page boundary.
+internal fun chromaVaries(uv:ByteArray):Boolean {
+    var lo=Int.MAX_VALUE
+    var hi=Int.MIN_VALUE
+    for(i in 0 until uv.size-1 step 22) {
+        val value=kotlin.math.abs((uv[i].toInt() and 255)-128)+
+            kotlin.math.abs((uv[i+1].toInt() and 255)-128)
+        lo=minOf(lo,value)
+        hi=maxOf(hi,value)
+        if(hi-lo>=12)return true
+    }
+    return false
+}
+
 class OpenCvDocumentDetector:DocumentDetector {
     override val id="opencv"
     private val available by lazy { runCatching { OpenCVLoader.initLocal() }.getOrDefault(false) }
@@ -28,7 +42,7 @@ class OpenCvDocumentDetector:DocumentDetector {
         try {
             gray.put(0,0,yPlane)
             val luma=Detector.detect(gray)
-            val color=if(uvPlane!=null && uvPlane.size==2*yPlane.size) {
+            val color=if(uvPlane!=null && uvPlane.size==2*yPlane.size && chromaVaries(uvPlane)) {
                 val saturation=ByteArray(yPlane.size) { i ->
                     val u=(uvPlane[2*i].toInt() and 255)-128
                     val v=(uvPlane[2*i+1].toInt() and 255)-128

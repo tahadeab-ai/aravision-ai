@@ -9,6 +9,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],application=android.app.Application::class)
 class SignatureTest {
+    @Test fun directReleaseRequiresExactTagPathAndPinPolicy(){
+        val base="https://github.com/tahadeab-ai/aravision-ai/releases/download/v0.3.0/"
+        val sha="a".repeat(64)
+        val raw="""{"versionCode":8,"versionName":"0.3.0","notes":{"ar":"جديد","en":"New"},"package":"p","bytes":123,"channel":"stable","abi":"arm64-v8a","expiry":200,"url":"${base}AraVision-AI-0.3.0-arm64.apk","signer":"$sha","sha256":"$sha","minSdk":26}"""
+        fun parse(input:String,pin:String="")=verifyRelease(input,"",pin,Candidate(FeedState.FOUND,base,8),"p",7,false,100)
+        Assert.assertEquals(8,parse(raw).version)
+        Assert.assertThrows(Exception::class.java){parse(raw.replace("arm64.apk","debug.apk"))}
+        Assert.assertThrows(Exception::class.java){parse(raw.replace("github.com","other.example"))}
+        Assert.assertThrows(Exception::class.java){parse(raw,"invalid")}
+    }
+
     @Test fun signedBytes(){
         val pair=KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val pin=Base64.getEncoder().encodeToString(pair.public.encoded)

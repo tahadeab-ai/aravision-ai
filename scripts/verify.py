@@ -25,6 +25,8 @@ for arg in sys.argv[1:]:
         libs=[x for x in z.infolist() if x.filename.endswith('.so')]
         assert libs and all(x.filename.startswith('lib/arm64-v8a/') for x in libs)
         assert any(x.filename.endswith('/libopencv_java4.so') for x in libs)
+        assert any(x.filename.endswith('/libaradetector.so') for x in libs)
+        assert not any(x.endswith(('yolo11n_doc_seg.bin','yolo11n_doc_seg.param')) for x in z.namelist())
         assert not any(x.lower().endswith('.gguf') for x in z.namelist())
         cv=sum(x.compress_size for x in libs if 'opencv' in x.filename)
     msg=f'{apk.name} · {size:,} bytes · {size/1e6:.6f} MB · compressed OpenCV {cv:,} bytes'

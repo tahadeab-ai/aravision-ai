@@ -52,7 +52,7 @@
     <string name="storage">Private library</string>
     <string name="debug_channel">Debug · test signature</string>
     <string name="release_channel">Release · installed package</string>
-    <string name="offline_updates">In-app updates disabled. Use private GitHub Actions artifacts manually.</string>
+    <string name="offline_updates">Use the signed release to receive in-app updates.</string>
     <string name="backup_privacy">Encrypted offline backup. Keep your password safe. Draft images become a separate document.</string>
     <string name="backup_draft">Recovered draft</string>
     <string name="backup_password">Password (12–256 characters)</string>

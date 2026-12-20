@@ -8,3 +8,10 @@ Tier 2 · baseline 4aa8937 · nine modules, no Room schema changes, original sca
 - Local SQL and APK security script checks passed. Running — CI tests, lint, emulator evidence, APK budget and schema check.
 - Pending — signing and publication only after verification. Keep 0.2.4 available for recovery.
 - Physical acceptance pending on Galaxy Note 10 and Tab S8. No unverified model distribution.
+
+## Integration notes
+
+- The release build targets the public GitHub feed. The protected signing job requires successful main CI, production secrets, certificate pin, monotonic code and backup confirmation. It does not run on feature pushes.
+- A repository-level METADATA_PIN requires a matching production METADATA_PRIVATE_KEY_BASE64 (base64 PEM). The signed payload and signature travel inside release.json. The installed signer must match the candidate APK even without a metadata pin.
+- No detector weights are redistributed. A future authenticated edge-modelops-registry adapter must supply both SHA-256 values independently of the files under filesDir/models/detector. The model must expose in0 RGB 320x320, out0 decoded single-class [37,N] and out1 [32,80,80]. Native model execution remains unverified pending compatible approved weights.
+- First emulator run reached the upgrade check and found the old expected code 7. The fixture now checks 8 before and 9 after upgrade. Timing is measured on an emulator, not Samsung hardware.

@@ -52,7 +52,7 @@
     <string name="storage">مكتبة خاصة</string>
     <string name="debug_channel">تجريبي · توقيع اختبار</string>
     <string name="release_channel">إصدار مثبت</string>
-    <string name="offline_updates">التحديث التلقائي معطّل. استخدم ملفات GitHub Actions الخاصة يدويًا.</string>
+    <string name="offline_updates">استخدم الإصدار الموقّع لتلقّي التحديثات داخل التطبيق.</string>
     <string name="backup_privacy">نسخة مشفّرة دون اتصال. احتفظ بكلمة المرور بأمان. تُستعاد صور المسودة كمستند مستقل.</string>
     <string name="backup_draft">مسودة مستعادة</string>
     <string name="backup_password">كلمة المرور (12–256 حرفًا)</string>
