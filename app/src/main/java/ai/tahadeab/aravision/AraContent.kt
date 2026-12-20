@@ -32,10 +32,11 @@ fun AraActionCard(
         Column(Modifier.fillMaxWidth().heightIn(min = Ara.target).clip(Ara.card)
             .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected }.alpha(if (enabled) 1f else .5f)
-            .padding(Ara.margin), verticalArrangement = Arrangement.spacedBy(Ara.xs)) {
+            .padding(horizontal = Ara.margin, vertical = Ara.gap), verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(Ara.badge).background(c.surfaceVariant, Ara.field)
-                    .padding(Ara.sm), tint = c.primary)
+                Icon(icon, null, Modifier.size(Ara.badge)
+                    .background(Brush.linearGradient(listOf(c.primaryContainer, c.surfaceVariant)), Ara.field)
+                    .padding(Ara.sm), tint = c.onPrimaryContainer)
                 if (selected) {
                     Spacer(Modifier.weight(1f))
                     Icon(Icons.Default.Check, null)
@@ -56,8 +57,10 @@ fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier,
     Surface(onClick, modifier, shape = Ara.card) {
         Column(Modifier.sizeIn(minWidth = Ara.target, minHeight = Ara.target).padding(Ara.gap),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Text(title, style = MaterialTheme.typography.labelMedium)
+            Icon(icon, null, Modifier.size(Ara.icon), tint = MaterialTheme.colorScheme.primary)
+            Text(title, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading))
         }
     }
 }

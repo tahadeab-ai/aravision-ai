@@ -36,6 +36,21 @@ class RuntimeNavigationTest {
         for(i in bounds.indices) for(j in 0 until i)
             check(!bounds[i].overlaps(bounds[j])) { "Overlapping controls $i and $j" }
     }
+    private fun paired(name: String, dialog: Boolean = false) {
+        val prefs = context.getSharedPreferences("workspace", 0)
+        val language = prefs.getInt("language", 0)
+        val theme = prefs.getInt("theme", 0)
+        fun applySettings(lang: Int, mode: Int) {
+            ui.runOnIdle { prefs.edit().putInt("language", lang).putInt("theme", mode).apply() }
+            ui.waitForIdle()
+        }
+        try {
+            applySettings(2, 1)
+            screen(name, dialog)
+            applySettings(1, 2)
+            screen("$name-ar-dark", dialog)
+        } finally { applySettings(language, theme) }
+    }
     private fun screen(name:String, dialog:Boolean=false) {
         ui.waitForIdle()
         val bitmap=if(dialog) requireNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -83,6 +98,21 @@ class RuntimeNavigationTest {
                 ui.onNodeWithText("Save copy").assertIsNotEnabled()
                 tap("Redo")
                 ui.onNodeWithText("Save copy").assertIsEnabled()
+                ui.activityRule.scenario.onActivity { activity ->
+                    val config = android.content.res.Configuration(activity.resources.configuration).apply {
+                        setLocale(java.util.Locale("ar"))
+                    }
+                    val localized = android.view.ContextThemeWrapper(activity, 0).apply { applyOverrideConfiguration(config) }
+                    activity.setContent {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalContext provides localized,
+                            androidx.compose.ui.platform.LocalConfiguration provides config,
+                            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                        ) { AraTheme(true) { PdfEditor(session,source,0){} } }
+                    }
+                }
+                ui.waitUntil(15000){ui.onAllNodesWithTag("editor-page").fetchSemanticsNodes().isNotEmpty()}
+                screen("pdf-editor-ar-dark",true)
             }
         } finally { source.delete();rotated.delete();output.delete() }
     }
@@ -111,7 +141,7 @@ class RuntimeNavigationTest {
                 .respondWith(ActivityResult(Activity.RESULT_OK,Intent().setDataAndType(pdfUri,"application/pdf")))
             tap("Add PDF")
             ui.waitUntil(15000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
-            screen("merge-pdf",true)
+            paired("merge-pdf",true)
         } finally { Intents.release(); vector.delete() }
         back()
         destination("Library")
@@ -171,7 +201,7 @@ class RuntimeNavigationTest {
             tap("Gallery")
             waitText("Pages · 1")
             ui.onNodeWithText("Continue").assertIsEnabled()
-            screen("scanner-batch")
+            paired("scanner-batch")
             tap("Remove last")
             ui.waitUntil(5000){ui.onAllNodesWithText("Continue").fetchSemanticsNodes().isEmpty()}
             ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
@@ -183,7 +213,7 @@ class RuntimeNavigationTest {
             ui.onNodeWithContentDescription("Adjust book gutter").performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress){ it(.42f) }
             tap("Right page first")
-            screen("book-gutter")
+            paired("book-gutter")
             tap("Split spread")
             waitText("Right page")
             screen("book-right")
@@ -219,7 +249,7 @@ class RuntimeNavigationTest {
                 swipe(start,start+androidx.compose.ui.geometry.Offset(width*.16f,width*.1f),400)
             }
             ui.waitForIdle()
-            screen("crop-adjusted")
+            paired("crop-adjusted")
         } finally { Intents.release() }
         tap("Preview")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
@@ -231,14 +261,14 @@ class RuntimeNavigationTest {
         ui.onNodeWithText("Undo").performScrollTo().performClick()
         ui.onNodeWithText("Redo").performScrollTo().performClick()
         ui.waitUntil(15000){ui.onAllNodes(hasText("Save document") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
-        screen("enhance-adjusted")
+        paired("enhance-adjusted")
         tap("Save document")
         ui.waitUntil(20000){ui.onAllNodesWithTag("library-title").fetchSemanticsNodes().isNotEmpty()}
         ui.activityRule.scenario.recreate()
         waitText("Search by name")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan ",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
-        screen("library-list")
+        paired("library-list")
         ui.onNodeWithText("New folder").performScrollTo().performClick()
         ui.onNodeWithTag("folder-input").performTextInput("Receipts")
         ui.onNodeWithText("Save").performClick()
@@ -257,13 +287,14 @@ class RuntimeNavigationTest {
         ui.onNodeWithText("Grid").performScrollTo()
         tap("Grid")
         ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo()
-        screen("library-grid")
+        paired("library-grid")
         ui.onAllNodes(hasText("Scan ",substring=true))[0].performClick()
         waitText("Page 1")
         screen("07-reopen")
+        paired("document")
         ui.onNodeWithText("PDF").performScrollTo().performClick()
         waitText("Create PDF")
-        screen("pdf-settings",dialog=true)
+        paired("pdf-settings",dialog=true)
         tap("Create PDF")
         ui.waitUntil(15000) {
             ui.onAllNodes(hasText("Save") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
@@ -271,10 +302,10 @@ class RuntimeNavigationTest {
         screen("pdf-ready",dialog=true)
         tap("Open PDF")
         ui.waitUntil(15000) { ui.onAllNodesWithTag("pdf-page-0").fetchSemanticsNodes().isNotEmpty() }
-        screen("pdf-viewer",dialog=true)
+        paired("pdf-viewer",dialog=true)
         tap("Pages")
         ui.waitUntil(10000) { ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
-        screen("pdf-thumbnails",dialog=true)
+        paired("pdf-thumbnails",dialog=true)
         ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         waitText("Open PDF")
         ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()

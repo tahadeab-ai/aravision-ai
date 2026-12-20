@@ -48,7 +48,11 @@ fun AraGlassSurface(
         .border(Ara.hairline, sheen, shape)) {
         // Only a caller-provided static background is blurred. Children stay sharp.
         if (capable && backdrop != null) Box(Modifier.matchParentSize().blur(Ara.gap), content = backdrop)
-        Box(Modifier.background(if (capable) base.copy(alpha = .96f) else base)) {
+        val finish = if (capable) Modifier.background(Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.lerp(base, c.primary, .075f).copy(alpha = .94f),
+            base.copy(alpha = .98f), base.copy(alpha = .90f)
+        ))) else Modifier.background(base)
+        Box(finish) {
             CompositionLocalProvider(LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
                 content()
             }
@@ -87,7 +91,7 @@ fun AraSecondaryButton(label: String, enabled: Boolean = true, onClick: () -> Un
 
 @Composable
 fun AraIconButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(Ara.target), enabled = enabled) { Icon(icon, label) }
+    IconButton(onClick, Modifier.size(Ara.target), enabled = enabled) { Icon(icon, label, Modifier.size(Ara.icon)) }
 }
 
 @Composable

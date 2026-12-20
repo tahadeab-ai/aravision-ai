@@ -131,7 +131,7 @@ internal fun Dashboard(
                 }
                 val timestamp = date.format(Date(doc.updatedAt))
                 AraDocumentCard(doc.title, listOfNotNull(catalog.summary(doc.id), if (type == null) timestamp else
-                    stringResource(R.string.home_metadata, type, timestamp)).joinToString(" · "), modifier = Modifier.testTag("recent-document"), thumbnail = {
+                    stringResource(R.string.home_metadata, "\u2066$type\u2069", "\u2068$timestamp\u2069")).joinToString(" · "), modifier = Modifier.testTag("recent-document"), thumbnail = {
                     when {
                         privateMode -> Icon(Icons.Default.Lock, null)
                         path != null -> Picture(path, 160)

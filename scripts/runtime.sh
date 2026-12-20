@@ -41,7 +41,10 @@ fi
 adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. runtime-evidence/ || true
 grep -E 'FAILED|AssertionError|Caused by:|Exception:|RuntimeNavigationTest.kt:|tests completed|All tests passed|OK \(' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
 if [ "$status" -ne 0 ]; then exit "$status"; fi
-test -s runtime-evidence/pdf-editor.png
+for route in merge-pdf book-gutter crop-adjusted enhance-adjusted library-list library-grid pdf-settings pdf-viewer pdf-thumbnails scanner-batch document pdf-editor; do
+    test -s "runtime-evidence/$route.png"
+    test -s "runtime-evidence/$route-ar-dark.png"
+done
 test "$(find runtime-evidence -name '0*.png' | wc -l)" -eq 9
 pkg=ai.tahadeab.aravision.emulator
 adb logcat -d -s AraVisionCV:D -v raw | grep "^analysis_ns=" > runtime-evidence/analysis.txt || true
