@@ -16,7 +16,7 @@ data class Tune(val light:Int=0,val contrast:Int=0,val saturation:Int=0,val shar
 private fun luma(c:Int)=((c shr 16 and 255)*77+(c shr 8 and 255)*150+(c and 255)*29) shr 8
 
 // The integral image includes a halo on both sides of each strip.
-internal fun process(pixels:IntArray,width:Int,first:Int,rows:Int,p:Preset,t:Tune,radius:Int):IntArray {
+internal fun process(pixels:IntArray,width:Int,first:Int,rows:Int,p:Preset,t:Tune,radius:Int,paperLight:((Int,Int)->Int)?=null):IntArray {
     val height=pixels.size/width
     val stride=width+1
     val sum=IntArray(stride*(height+1))
@@ -44,7 +44,8 @@ internal fun process(pixels:IntArray,width:Int,first:Int,rows:Int,p:Preset,t:Tun
         val y=first+i/width
         val c=pixels[y*width+x]
         val gray=luma(c)
-        val bg=mean(x,y,radius)
+        val local=mean(x,y,radius)
+        val bg=paperLight?.let { (it(x,y)*3+local)/4 } ?: local
         val detail=gray-mean(x,y,1)
         val smooth=if(abs(detail)<36) t.noise else 0
         val lift=(245-bg).coerceAtLeast(0)*gray/max(60,bg)
@@ -76,6 +77,7 @@ suspend fun enhance(source:Bitmap,p:Preset,t:Tune=Tune()):Bitmap=withContext(wor
     if(p==Preset.ORIGINAL && t==Tune()) return@withContext source
     val w=source.width
     val h=source.height
+    val light=if(p==Preset.MAGIC_COLOR) paperLight(source) else null
     val radius=(min(w,h)/45).coerceIn(2,64)
     val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
     try {
@@ -91,7 +93,7 @@ suspend fun enhance(source:Bitmap,p:Preset,t:Tune=Tune()):Bitmap=withContext(wor
                 val span=min(w,x+cols+radius)-left
                 val input=IntArray(span*count)
                 source.getPixels(input,0,span,left,top,span,count)
-                val result=process(input,span,y-top,rows,p,t,radius)
+                val result=process(input,span,y-top,rows,p,t,radius,light?.let { sample -> { u,v -> sample(left+u,top+v) } })
                 out.setPixels(result,x-left,span,x,y,cols,rows)
             }
         }

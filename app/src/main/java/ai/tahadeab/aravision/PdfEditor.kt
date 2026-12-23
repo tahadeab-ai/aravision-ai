@@ -236,12 +236,10 @@ import kotlinx.coroutines.*
             }
         }
         if(pad) SignaturePad({pad=false}) { strokes ->
-            if(marks.size+strokes.size<=120 && marks.sumOf { it.points.size }+strokes.sumOf { it.size }<=30000) {
-                history.apply(marks+strokes.map { stroke ->
-                    Mark(page,MarkupTool.Signature,stroke.map { Offset(.25f+it.x*.5f,.4f+it.y*.2f) })
-                })
-                selected=marks.size+strokes.lastIndex
-                tool=MarkupTool.Move
+            if(marks.size<120 && marks.sumOf { it.points.size }+strokes.sumOf { it.size }<=30000) {
+                val points=strokes.flatten().map { Offset(.25f+it.x*.5f,.4f+it.y*.2f) }
+                val breaks=strokes.runningFold(0) { n,stroke -> n+stroke.size }.dropLast(1).toSet()
+                insert(Mark(page,MarkupTool.Signature,points,strokeStarts=breaks))
                 pad=false
             } else { pad=false; message=ctx.getString(R.string.edit_insufficient_memory) }
         }

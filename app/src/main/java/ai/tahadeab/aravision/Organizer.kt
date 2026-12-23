@@ -8,6 +8,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -180,7 +184,19 @@ private data class InputPdf(val uri:Uri,val name:String,val file:File,val reader
                             Text("${i+1} · ${input.name} · #${page.index+1}")
                             Row {
                                 key(input.file,page.index){
-                                    PdfTile(input.reader,page.index,160,Modifier.size(80.dp).rotate(page.turn.toFloat()),true)
+                                    var shift by remember(i) { mutableFloatStateOf(0f) }
+                                    PdfTile(input.reader,page.index,160,Modifier.size(80.dp)
+                                        .graphicsLayer { translationY=shift }
+                                        .pointerInput(i,pages.size) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragCancel={shift=0f},
+                                                onDragEnd={
+                                                    val to=(i+(shift/120.dp.toPx()).roundToInt()).coerceIn(pages.indices)
+                                                    shift=0f
+                                                    if(i!=to) pages.add(to,pages.removeAt(i))
+                                                }
+                                            ) { change,delta -> change.consume(); shift+=delta.y }
+                                        }.rotate(page.turn.toFloat()),true)
                                 }
                                 Column {
                                     Moves(i,pages.size){j -> pages.add(j,pages.removeAt(i))}

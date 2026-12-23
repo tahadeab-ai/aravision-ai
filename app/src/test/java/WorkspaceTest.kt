@@ -270,7 +270,6 @@ class WorkspaceTest {
             val node=ui.onNodeWithText(ui.activity.getString(id))
             if(!node.isDisplayed()) node.performScrollTo()
             node.assertHasClickAction().performClick()
-            ui.waitForIdle()
         }
         fun closeDialog(id:Int) {
             ui.onNode(hasText(ui.activity.getString(id)) and hasAnyAncestor(isDialog())).performClick()

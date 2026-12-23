@@ -131,7 +131,10 @@ private fun DetectorCard() {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(version, busy) {
-        if (!busy) status = withContext(Dispatchers.IO) { DetectorModels.status(root) }
+        if (!busy) try {
+            status = withContext(Dispatchers.IO) { DetectorModels.status(root) }
+        } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+        catch(_:Exception) { failed=true;status=DetectorModels.Status(false,false) }
     }
     Section(R.string.detector_title, scanIcon) {
         Detail("\u2066YOLO11n-seg · 5.5 MB\u2069")

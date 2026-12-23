@@ -70,3 +70,33 @@ object Vision {
         else try { enhance(base,preset,tune) } finally { base.recycle() }
     }
 }
+
+// Estimate paper illumination at reduced resolution. Closing suppresses dark glyphs
+// before smoothing, so a text-heavy area does not artificially raise local contrast.
+internal suspend fun paperLight(source:Bitmap):((Int,Int)->Int)? {
+    if(min(source.width,source.height)<96) return null
+    return try {
+        stage {
+            val scale=min(1.0,512.0/max(source.width,source.height))
+            val w=max(1,(source.width*scale).roundToInt())
+            val h=max(1,(source.height*scale).roundToInt())
+            val small=Bitmap.createScaledBitmap(source,w,h,true)
+            val rgba=mat()
+            try { Utils.bitmapToMat(small,rgba) } finally { if(small!==source) small.recycle() }
+            val gray=mat()
+            Imgproc.cvtColor(rgba,gray,Imgproc.COLOR_RGBA2GRAY)
+            val kernel=keep(Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE,Size(13.0,13.0)))
+            Imgproc.morphologyEx(gray,gray,Imgproc.MORPH_CLOSE,kernel)
+            Imgproc.GaussianBlur(gray,gray,Size(25.0,25.0),0.0)
+            val data=ByteArray(w*h)
+            gray.get(0,0,data)
+            val sample:(Int,Int)->Int={ x,y ->
+                data[(y*h/source.height)*w+x*w/source.width].toInt() and 255
+            }
+            sample
+        }
+    } catch(e:CancellationException) { throw e }
+      catch(_:LinkageError) { null }
+      catch(_:org.opencv.core.CvException) { null }
+      catch(_:IllegalStateException) { null }
+}

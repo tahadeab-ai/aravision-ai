@@ -14,7 +14,7 @@ internal fun pointAt(touch:Offset, origin:Offset, width:Float, height:Float)=
     Offset((touch.x-origin.x)/width,(touch.y-origin.y)/height)
 
 internal data class Mark(val page:Int,val tool:MarkupTool,val points:List<Offset>,
-                         val text:String="",val image:Bitmap?=null,val opacity:Float=.38f,val angle:Float=0f) {
+                         val text:String="",val image:Bitmap?=null,val opacity:Float=.38f,val angle:Float=0f, val strokeStarts:Set<Int> = emptySet()) {
     val bounds=RectF(points.minOf {it.x},points.minOf {it.y},points.maxOf {it.x},points.maxOf {it.y})
     fun visible(i:Int)=page==i || page==-1
     fun transform(delta:Offset=Offset.Zero, factor:Float=1f):Mark {
@@ -83,11 +83,11 @@ internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
             if(tool==MarkupTool.Highlight){ ink.color=0x70ffda00; ink.strokeWidth=w*.035f }
             val path=Path()
             points.forEachIndexed { i,p ->
-                if(i==0) path.moveTo(p.x*w,p.y*h)
+                if(i==0 || i in strokeStarts) path.moveTo(p.x*w,p.y*h)
                 else if(tool==MarkupTool.Signature) {
                     val prev=points[i-1]
                     path.quadTo(prev.x*w,prev.y*h,(prev.x+p.x)*w/2,(prev.y+p.y)*h/2)
-                    if(i==points.lastIndex) path.lineTo(p.x*w,p.y*h)
+                    if(i==points.lastIndex || i+1 in strokeStarts) path.lineTo(p.x*w,p.y*h)
                 } else path.lineTo(p.x*w,p.y*h)
             }
             c.drawPath(path,ink)

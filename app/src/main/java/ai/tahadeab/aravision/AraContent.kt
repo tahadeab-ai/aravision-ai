@@ -54,7 +54,7 @@ fun AraFolderCard(title: String, metadata: String, icon: ImageVector, modifier: 
                   selected: Boolean = false, onClick: () -> Unit) = AraActionCard(title, icon, modifier, metadata, selected = selected, onClick = onClick)
 
 @Composable
-fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit,detail:String?=null) {
     AraGlassSurface(modifier, shape=Ara.card,raised=false) {
         Column(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).sizeIn(minWidth = Ara.target, minHeight = Ara.target).padding(horizontal=4.dp,vertical=10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
@@ -62,6 +62,7 @@ fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier,
             Text(title, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 style = MaterialTheme.typography.labelMedium.copy(
                     lineBreak = androidx.compose.ui.text.style.LineBreak.Heading))
+            if(detail!=null) Text(detail,style=MaterialTheme.typography.labelSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

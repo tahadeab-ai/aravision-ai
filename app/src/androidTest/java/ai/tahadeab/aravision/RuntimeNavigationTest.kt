@@ -312,7 +312,7 @@ class RuntimeNavigationTest {
         ui.waitUntil(20000){ui.onAllNodesWithTag("library-title").fetchSemanticsNodes().isNotEmpty()}
         ui.activityRule.scenario.recreate()
         waitText("Search by name")
-        ui.waitUntil(15000){ui.onAllNodes(hasText("Scan ",substring=true)).fetchSemanticsNodes().isNotEmpty()}
+        ui.waitUntil(15000){ui.onAllNodes(hasText("Scan_",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         paired("library-list")
         ui.onNodeWithText("New folder").performScrollTo().performClick()
@@ -320,7 +320,7 @@ class RuntimeNavigationTest {
         ui.onNodeWithText("Save").performClick()
         waitText("Receipts")
         ui.onNodeWithText("Select").performScrollTo().performClick()
-        ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo().performClick()
+        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo().performClick()
         ui.onNodeWithText("Move to").performScrollTo().performClick()
         ui.onNodeWithText("Receipts").performClick()
         ui.waitUntil(15000) {
@@ -328,13 +328,13 @@ class RuntimeNavigationTest {
         }
         ui.onNodeWithText("Receipts").performScrollTo().performClick()
         waitText("Rename folder")
-        ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo()
+        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo()
         screen("library-folder")
         ui.onNodeWithText("Grid").performScrollTo()
         tap("Grid")
-        ui.onAllNodes(hasText("Scan ",substring=true))[0].performScrollTo()
+        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo()
         paired("library-grid")
-        ui.onAllNodes(hasText("Scan ",substring=true))[0].performClick()
+        ui.onAllNodes(hasText("Scan_",substring=true))[0].performClick()
         waitText("Page 1")
         screen("07-reopen")
         paired("document")

@@ -197,7 +197,7 @@
     <string name="edit_undo">Undo</string>
     <string name="edit_redo">Redo</string>
     <string name="edit_editing_limit_reached">Editing limit reached</string>
-    <string name="edit_safety">Visual signatures only. No digital or legal validation. Marks do not redact data.</string>
+    <string name="edit_safety">Signatures are visual only. Use Blackout to remove covered content from the exported copy.</string>
     <string name="edit_cannot_render_page">Cannot render page</string>
     <string name="edit_remove">Remove</string>
     <string name="edit_smaller">Smaller</string>
@@ -279,4 +279,5 @@
     <string name="share_problem">Unable to export. Check the size limit and extracted text.</string>
     <string name="share_full">Original PDF or full-size scans</string>
     <string name="share_text_note">Extract text on each page before sharing text.</string>
+    <string name="id_hint">Both sides on one page</string>
 </resources>

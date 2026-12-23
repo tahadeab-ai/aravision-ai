@@ -110,6 +110,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         pending=null
     }
     Column(Modifier.fillMaxSize()) {
+        AraGlassSurface(Modifier.fillMaxWidth(),raised=false) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 TextButton(onClick=back,modifier=Modifier.weight(1f,false)){Text(stringResource(R.string.back))}
@@ -117,6 +118,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             }
             Text(doc.title,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Content))
+        }
         }
         val items=pages
         if(items==null) { LinearProgressIndicator(); return@Column }
@@ -259,8 +261,10 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
     var fromArabic by remember { mutableStateOf(initial.any { it.code in 0x600..0x6ff }) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest=dismiss,title={Text(stringResource(R.string.translate_summary))},
-        text={ Column(Modifier.verticalScroll(rememberScrollState())) {
+    androidx.compose.ui.window.Dialog(dismiss) {
+        AraGlassSurface {
+        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.translate_summary),style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(text,{text=it;output=""},enabled=!busy,maxLines=6)
             FilterChip(fromArabic,{fromArabic=!fromArabic;output=""},{Text(if(fromArabic) "العربية → English" else "English → العربية")},enabled=!busy)
             Text(stringResource(R.string.translate_note))
@@ -269,9 +273,8 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             }
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(error) Text(stringResource(R.string.model_network))
-            androidx.compose.foundation.text.selection.SelectionContainer { Text(output) }
-        } },
-        confirmButton={TextButton({
+            if(output.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer { Text(output) }
+        TextButton({
             busy=true
             error=false
             scope.launch {
@@ -280,8 +283,11 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 catch(_:Exception) { error=true }
                 finally { busy=false }
             }
-        },enabled=!busy && text.isNotBlank()){Text(stringResource(R.string.studio_translation))}},
-        dismissButton={TextButton(dismiss){Text(stringResource(R.string.close))}})
+        },enabled=!busy && text.isNotBlank()){Text(stringResource(R.string.studio_translation))}
+        TextButton(dismiss){Text(stringResource(R.string.close))}
+        }
+        }
+    }
 }
 
 @Composable private fun QuickShare(dao:LibraryDao,doc:DocumentEntity,paths:List<String>,enabled:Boolean) {

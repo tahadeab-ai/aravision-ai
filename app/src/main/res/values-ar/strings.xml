@@ -197,7 +197,7 @@
     <string name="edit_undo">تراجع</string>
     <string name="edit_redo">إعادة</string>
     <string name="edit_editing_limit_reached">بلغت حد العناصر</string>
-    <string name="edit_safety">التوقيع مرئي فقط دون تحقق رقمي أو قانوني. العلامات لا تحذف البيانات المغطاة.</string>
+    <string name="edit_safety">التوقيع مرئي فقط. استخدم التعتيم لإزالة المحتوى المحجوب من النسخة المصدّرة.</string>
     <string name="edit_cannot_render_page">تعذر عرض الصفحة</string>
     <string name="edit_remove">حذف</string>
     <string name="edit_smaller">تصغير</string>
@@ -279,4 +279,5 @@
     <string name="share_problem">تعذرت المشاركة. تحقق من حد الحجم وتوفّر النص المستخرج.</string>
     <string name="share_full">ملف PDF الأصلي أو صور المسح بالحجم الكامل</string>
     <string name="share_text_note">استخرج النص من كل صفحة قبل مشاركته.</string>
+    <string name="id_hint">وجهان في صفحة واحدة</string>
 </resources>
