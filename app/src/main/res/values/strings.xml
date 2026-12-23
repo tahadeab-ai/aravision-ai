@@ -269,4 +269,8 @@
     <string name="vault_out">Remove from vault</string>
     <string name="vault_lock">Lock vault</string>
     <string name="vault_note">Private documents are excluded from backups.</string>
+    <string name="ocr_download">Arabic and English recognition runs on this page offline after a one-time 5.5 MB download.</string>
+    <string name="ocr_copy">Copy</string>
+    <string name="ocr_pdf">Searchable PDF</string>
+    <string name="ocr_error">Could not process this page. Check the download and image clarity.</string>
 </resources>

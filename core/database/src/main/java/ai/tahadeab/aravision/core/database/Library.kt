@@ -69,6 +69,8 @@ interface LibraryDao {
         addPlacements(placements)
         addLabels(labels)
     }
+    @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
+    suspend fun storeText(pageId:String,text:String)
     @Insert suspend fun insertDocument(document: DocumentEntity)
     @Insert suspend fun insertPage(page: PageEntity)
     @Query("SELECT * FROM pages ORDER BY documentId, position") fun allPages(): Flow<List<PageEntity>>

@@ -269,4 +269,8 @@
     <string name="vault_out">إخراج من الخزنة</string>
     <string name="vault_lock">قفل الخزنة</string>
     <string name="vault_note">لا تشمل النسخ الاحتياطية مستندات الخزنة.</string>
+    <string name="ocr_download">استخرج نص هذه الصفحة بالعربية والإنجليزية دون اتصال بعد تنزيل ٥٫٥ ميجابايت لمرة واحدة.</string>
+    <string name="ocr_copy">نسخ</string>
+    <string name="ocr_pdf">ملف PDF قابل للبحث</string>
+    <string name="ocr_error">تعذرت معالجة الصفحة. تحقق من التنزيل ووضوح الصورة.</string>
 </resources>

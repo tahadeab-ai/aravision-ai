@@ -43,11 +43,19 @@ internal fun Dashboard(
     val draft by produceState(false, context) {
         value = withContext(Dispatchers.IO) { File(context.noBackupFilesDir, "drafts/current.json").isFile }
     }
-    val recent = remember(documents, search, prefs, catalog) {
+    val matches by produceState<Set<String>>(emptySet(),search,dao) {
+        if(search.isNotBlank()) {
+            val needle=search.trim()
+            dao.allPages().collect { pages ->
+                value=pages.filter { it.ocrText?.contains(needle,true)==true }.map { it.documentId }.toSet()
+            }
+        } else value=emptySet()
+    }
+    val recent = remember(documents, search, prefs, catalog,matches) {
         val excluded = prefs.getStringSet("trash", emptySet()).orEmpty() +
             prefs.getStringSet("archived", emptySet()).orEmpty()
         // Room already returns newest first. Never promote older starred items.
-        documents.asSequence().filter { it.id !in excluded && (it.title.contains(search.trim(), true) ||
+        documents.asSequence().filter { it.id !in excluded && (it.id in matches || it.title.contains(search.trim(), true) ||
             catalog.summary(it.id)?.contains(search.trim(),true)==true) }
             .take(6).toList()
     }

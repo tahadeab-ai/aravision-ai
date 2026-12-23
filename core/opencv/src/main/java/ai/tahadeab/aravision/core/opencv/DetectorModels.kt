@@ -152,3 +152,25 @@ internal fun stageVerified(input:InputStream, file:File, hash:String, size:Long,
     }
     check(hash.length == 64 && verifiedModel(file,hash,size))
 }
+
+object TextModels {
+    private val files=listOf(
+        Triple("ara.traineddata",1432056L,"e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729"),
+        Triple("eng.traineddata",4113088L,"7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"))
+    @Synchronized fun prepare(root:File,job:kotlinx.coroutines.Job) {
+        val dir=File(root,"tessdata")
+        check(dir.canonicalFile==dir.absoluteFile && (dir.mkdirs() || dir.isDirectory))
+        for((name,size,hash) in files) {
+            job.ensureActive()
+            val target=File(dir,name)
+            if(verifiedModel(target,hash,size)) continue
+            val stage=File.createTempFile(".tmp-","ocr",dir)
+            try {
+                fetch(URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/"+name)) {
+                    stageVerified(it,stage,hash,size,{job.ensureActive()})
+                }
+                publish(stage,target)
+            } finally { stage.delete() }
+        }
+    }
+}

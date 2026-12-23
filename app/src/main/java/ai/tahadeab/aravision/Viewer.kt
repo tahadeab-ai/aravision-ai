@@ -152,9 +152,93 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             Text(stringResource(R.string.page,pager.currentPage+1,visible.size))
             if(pdf!=null) TextButton({readOriginal=true}){ Text(stringResource(R.string.original_pdf)) }
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
+            TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
             PdfExport(doc.title,visible.indices.map { path(it) },!busy)
             TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
             TextButton(enabled=!busy,onClick={export(path(pager.currentPage),null)}){Text(stringResource(R.string.share))}
         }
     }
+}
+
+@Composable private fun TextExtraction(dao:LibraryDao,page:PageEntity,title:String) {
+    val ctx=LocalContext.current
+    var show by remember(page.id) { mutableStateOf(false) }
+    var result by remember(page.id) { mutableStateOf(page.ocrText.orEmpty()) }
+    var error by remember { mutableStateOf(false) }
+    var task by remember { mutableStateOf<Job?>(null) }
+    val scope=rememberCoroutineScope()
+    val source=page.processedPath ?: page.originalPath
+    fun execute(block:suspend ()->Unit) {
+        error=false
+        task=scope.launch {
+            try { withContext(Dispatchers.IO) { block() } }
+            catch(e:CancellationException) { throw e }
+            catch(_:Exception) { error=true }
+            catch(_:LinkageError) { error=true }
+            finally { task=null }
+        }
+    }
+    fun save(uri:android.net.Uri?,pdf:Boolean) {
+        if(uri==null) return
+        execute {
+            val tmp=File.createTempFile("text-",if(pdf) ".pdf" else ".txt",ctx.cacheDir)
+            try {
+                if(pdf) {
+                    val image=decode(checkedSource(File(ctx.filesDir,"scans"),source),2048)
+                    try {
+                        android.graphics.pdf.PdfDocument().use { doc ->
+                            val sheet=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(image.width,image.height,1).create())
+                            val paint=android.text.TextPaint().apply { textSize=16f }
+                            val layout=android.text.StaticLayout.Builder.obtain(result,0,result.length,paint,image.width).build()
+                            val c=sheet.canvas
+                            c.save()
+                            c.scale(1f,minOf(1f,image.height.toFloat()/layout.height))
+                            layout.draw(c)
+                            c.restore()
+                            c.drawBitmap(image,null,android.graphics.Rect(0,0,image.width,image.height),null)
+                            doc.finishPage(sheet)
+                            tmp.outputStream().use { doc.writeTo(it) }
+                        }
+                    } finally { image.recycle() }
+                } else tmp.writeText(result)
+                saveDocument(ctx,uri,tmp)
+            } finally { tmp.delete() }
+        }
+    }
+    val txt=rememberLauncherForActivityResult(CreateDocument("text/plain")) { save(it,false) }
+    val md=rememberLauncherForActivityResult(CreateDocument("text/markdown")) { save(it,false) }
+    val pdf=rememberLauncherForActivityResult(CreateDocument("application/pdf")) { save(it,true) }
+    TextButton({show=true}) { Text(stringResource(R.string.studio_ocr)) }
+    if(show) AlertDialog(onDismissRequest={task?.cancel();show=false},
+        title={Text(stringResource(R.string.studio_ocr))},
+        text={Column(Modifier.verticalScroll(rememberScrollState())) {
+            if(error) Text(stringResource(R.string.ocr_error))
+            if(task!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(result.isEmpty()) Text(stringResource(R.string.ocr_download))
+            else {
+                androidx.compose.foundation.text.selection.SelectionContainer { Text(result) }
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    TextButton({androidx.core.content.ContextCompat.getSystemService(ctx,android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText(title,result))}) { Text(stringResource(R.string.ocr_copy)) }
+                    TextButton({txt.launch("$title.txt")}) { Text(".txt") }
+                    TextButton({md.launch("$title.md")}) { Text(".md") }
+                    TextButton({pdf.launch("$title.pdf")}) { Text(stringResource(R.string.ocr_pdf)) }
+                }
+            }
+        }},
+        confirmButton={TextButton(enabled=task==null,onClick={
+            execute {
+                val root=File(ctx.noBackupFilesDir,"ocr")
+                val job=currentCoroutineContext().job
+                ai.tahadeab.aravision.core.opencv.TextModels.prepare(root,job)
+                val bitmap=decode(checkedSource(File(ctx.filesDir,"scans"),source),2400)
+                val text=try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }
+                    finally { bitmap.recycle() }
+                job.ensureActive()
+                check(text.isNotBlank())
+                dao.storeText(page.id,text)
+                result=text
+            }
+        }) { Text(stringResource(R.string.studio_ocr)) }},
+        dismissButton={TextButton({task?.cancel();show=false}) { Text(stringResource(R.string.close)) }})
 }

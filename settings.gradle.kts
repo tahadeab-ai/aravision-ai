@@ -17,7 +17,9 @@ dependencyResolutionManagement {
             includeGroupByRegex("com[.]google[.]testing[.].*")
             includeGroup("com.google.android.material")
         }
-    }; mavenCentral() }
+    }; mavenCentral()
+        maven("https://jitpack.io") { content { includeGroup("cz.adaptech.tesseract4android") } }
+    }
 }
 rootProject.name = "AraVision"
 include(":app", ":core:common", ":core:database", ":core:opencv", ":core:pdf", ":core:inference", ":feature:scanner", ":feature:library", ":feature:sandbox")

@@ -18,4 +18,5 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation(project(":core:common"))
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 }

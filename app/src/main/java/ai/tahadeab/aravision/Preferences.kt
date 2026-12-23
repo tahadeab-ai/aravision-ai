@@ -293,7 +293,7 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, 
         ToolGroup(R.string.studio_ai,
             Tool(R.string.studio_restore,Icons.Default.Star) { scan(9,true) },
             Tool(R.string.import_edit,photoIcon) { scan(0,true) },
-            Tool(R.string.open_library,Icons.Default.List,library))
+            Tool(R.string.studio_ocr,Icons.Default.Search,library))
         ToolGroup(R.string.studio_capture,
             Tool(R.string.book, bookIcon) { scan(1,false) },
             Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },
@@ -311,7 +311,7 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, 
             Tool(R.string.studio_sign,Icons.Default.Edit,sign))
         Detail(stringResource(R.string.pdf_instructions))
         ConversionTools()
-        ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles))
+        ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library,Icons.Default.List,library))
     }
 }
 
