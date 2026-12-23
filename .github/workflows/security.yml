@@ -2,7 +2,7 @@ name: Security
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: ["main", "master", "feat/v0.4.0-ai-studio-polish"]
   pull_request:
 
 permissions:

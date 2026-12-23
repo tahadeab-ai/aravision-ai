@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import ai.tahadeab.aravision.core.opencv.DetectorModels
+import ai.tahadeab.aravision.core.opencv.DownloadState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -122,6 +123,8 @@ private fun Page(title: Int, content: @Composable ColumnScope.() -> Unit) {
 private fun DetectorCard() {
     val root = LocalContext.current.filesDir
     val scope = rememberCoroutineScope()
+    var transfer by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val progress by DetectorModels.progress.collectAsState()
     val version by DetectorModels.version.collectAsState()
     var status by remember { mutableStateOf<DetectorModels.Status?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -130,17 +133,33 @@ private fun DetectorCard() {
         if (!busy) status = withContext(Dispatchers.IO) { DetectorModels.status(root) }
     }
     Section(R.string.detector_title, scanIcon) {
+        Detail("\u2066YOLO11n-seg · 5.5 MB\u2069")
+        when(val phase = progress) {
+            is DownloadState.Downloading -> {
+                LinearProgressIndicator(progress={ phase.percent/100f },modifier=Modifier.fillMaxWidth())
+                Detail(String.format(java.util.Locale.US,"\u2066%.1f / %.1f MB · %d%%\u2069",
+                    phase.downloadedBytes/1048576.0,phase.totalBytes/1048576.0,phase.percent))
+                TextButton(onClick={ transfer?.cancel() }) { Text(stringResource(R.string.cancel_download)) }
+            }
+            DownloadState.Verifying -> Detail(stringResource(R.string.model_verifying))
+            is DownloadState.Error -> Detail(when(phase.reason) {
+                "network" -> stringResource(R.string.model_network)
+                "verification" -> stringResource(R.string.detector_error)
+                else -> stringResource(R.string.model_network)+" "+phase.reason
+            })
+            else -> Unit
+        }
         val current = status
         if (current != null) {
             Detail(stringResource(if (current.active) R.string.detector_active else R.string.detector_cv))
-            if (failed || (current.present && !current.active)) Detail(stringResource(R.string.detector_error))
+            if (progress !is DownloadState.Error && (failed || (current.present && !current.active))) Detail(stringResource(R.string.detector_error))
             OutlinedButton(enabled = !busy, onClick = {
                 busy = true
                 failed = false
-                scope.launch {
+                transfer = scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
-                            if (current.present) DetectorModels.delete(root) else DetectorModels.install(root)
+                            if (current.present) DetectorModels.delete(root) else DetectorModels.install(root,requireNotNull(coroutineContext[kotlinx.coroutines.Job]))
                         }
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
@@ -155,7 +174,7 @@ private fun DetectorCard() {
                 Text(stringResource(if (current.present) R.string.detector_delete else R.string.detector_download))
             }
         }
-        if (busy || current == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if ((busy || current == null) && progress !is DownloadState.Downloading) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 

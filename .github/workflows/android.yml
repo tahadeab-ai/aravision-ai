@@ -1,7 +1,7 @@
 name: Android M2
 on:
   push:
-    branches: [main, feat/v0.3.0-glass-ncnn-ota]
+    branches: [main, feat/v0.3.0-glass-ncnn-ota, feat/v0.4.0-ai-studio-polish]
   pull_request:
   workflow_dispatch:
 permissions:

@@ -16,7 +16,7 @@
     <string name="start_hint">صوّر أي شيء أو صحّح ميل مستند.</string>
     <string name="import_photos">استيراد صور</string>
     <string name="book">كتاب</string>
-    <string name="batch">دفعة</string>
+    <string name="batch">مسح متعدد</string>
     <string name="recent">آخر المحفوظات</string>
     <string name="all_items">عرض الكل</string>
     <string name="local">محفوظ على هذا الجهاز</string>
@@ -157,7 +157,7 @@
     <string name="save_part">حفظ الجزء %1$d (المتبقي %2$d)</string>
     <string name="structure_saved">تم حفظ PDF</string>
     <string name="start_over_pdf">البدء من جديد</string>
-    <string name="structure_notice">قد يؤدي التعديل إلى إبطال التوقيعات الرقمية. لا تُنقل التعليقات والنماذج والتوقيعات إلى النسخة الجديدة. الملفات المشفّرة غير مدعومة. الحد ٢٠ ملفًا و٦٤ ميبيبايت إجمالًا و٥٠٠ صفحة. يحفظ التقسيم كل نطاق على حدة. يُبقي الاستخراج الصفحات المحددة فقط بترتيب إدخالها.</string>
+    <string name="structure_notice">قد يؤدي التعديل إلى إبطال التوقيعات الرقمية. لا تُنقل التعليقات والنماذج والتوقيعات إلى النسخة الجديدة. الملفات المشفّرة غير مدعومة. الحد ٢٠ ملفًا و٦٤ ميجابايت إجمالًا و٥٠٠ صفحة. يحفظ التقسيم كل نطاق على حدة. يُبقي الاستخراج الصفحات المحددة فقط بترتيب إدخالها.</string>
     <string name="structure_error">تعذرت معالجة الملف. تحقق من التشفير والحجم والأذونات ومساحة التخزين. تجاهل أي ناتج غير مكتمل.</string>
     <string name="range_error">أدخل أرقام صفحات صحيحة وأبقِ صفحة واحدة على الأقل.</string>
     <string name="range_hint">ترتيب الصفحات الحالي (١-٣، ٥)</string>
@@ -176,8 +176,8 @@
     <string name="cv_quality">دقة الإخراج · ضغط JPEG يفقد بعض التفاصيل. يحفظ PNG البكسلات بعد التحجيم.</string>
     <string name="cv_edge">الضلع الأطول بحد أقصى (١–٣٢٠٠ بكسل)</string>
     <string name="cv_number">رقم الصفحة</string>
-    <string name="cv_many">حتى ٢٠ صورة · المجموع ٣٢ ميبيبايت · A4</string>
-    <string name="cv_one">اختر ملفًا واحدًا حتى ٣٢ ميبيبايت</string>
+    <string name="cv_many">حتى ٢٠ صورة · المجموع ٣٢ ميجابايت · A4</string>
+    <string name="cv_one">اختر ملفًا واحدًا حتى ٣٢ ميجابايت</string>
     <string name="cv_pick">اختيار ومعالجة</string>
     <string name="cv_sizes">الإدخال %1$d بايت · الإخراج %2$d بايت</string>
     <string name="cv_save">حفظ نسخة جديدة</string>
@@ -220,7 +220,7 @@
     <string name="imported_pdf">ملف PDF مستورد</string>
     <string name="imported_image">صورة مستوردة</string>
     <string name="confirm_import">استيراد %1$d من الملفات إلى المكتبة؟</string>
-    <string name="import_failed">تعذر الاستيراد. تحقق من الإذن والتنسيق والمساحة. الحد 20 ملفًا و32 ميبيبايت للملف و64 ميبيبايت و100 صفحة إجمالًا.</string>
+    <string name="import_failed">تعذر الاستيراد. تحقق من الإذن والتنسيق والمساحة. الحد 20 ملفًا و32 ميجابايت للملف و64 ميجابايت و100 صفحة إجمالًا.</string>
     <string name="share_pdfs">مشاركة بصيغة PDF</string>
     <string name="original_pdf">فتح PDF الأصلي</string>
     <string name="studio_title">الأدوات واستوديو الذكاء الاصطناعي</string>
@@ -231,7 +231,7 @@
     <string name="studio_table">جدول إلى CSV</string>
     <string name="studio_soon">قريبًا في الإصدار 0.4.0</string>
     <string name="studio_capture">التقاط ذكي</string>
-    <string name="studio_id">وجها البطاقة</string>
+    <string name="studio_id">بطاقة الهوية</string>
     <string name="studio_board">سبورة</string>
     <string name="studio_pdf">استوديو PDF</string>
     <string name="studio_sign">توقيع وعلامة مائية</string>
@@ -240,10 +240,12 @@
     <string name="studio_ai_hero">استخراج وترميم ذكي</string>
     <string name="studio_scan_hint">قص تلقائي · عدة صفحات</string>
     <string name="studio_find">ابحث في المستندات والوسوم</string>
-    <string name="detector_title">كاشف الصفحات الذكي (‎YOLO11n-seg · 5.5 MB‎)</string>
+    <string name="detector_title">كاشف الصفحات الذكي</string>
     <string name="detector_active">‎YOLO11-seg‎ نشط</string>
     <string name="detector_cv">OpenCV</string>
     <string name="detector_download">تنزيل</string>
     <string name="detector_delete">حذف</string>
     <string name="detector_error">تعذّر تحديث الكاشف أو تفعيله. تحقّق من الاتصال وتوافق الجهاز.</string>
+    <string name="model_verifying">جارٍ التحقق من ملفات النموذج…</string>
+    <string name="model_network">تعذّر التنزيل. تحقق من الاتصال والمساحة المتاحة ثم أعد المحاولة.</string>
 </resources>

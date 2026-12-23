@@ -19,7 +19,7 @@
     <string name="front_side">الأمام</string>
     <string name="back_side">الخلف</string>
     <string name="long_receipt">صوّر الأجزاء من أعلى إلى أسفل ثم راجع كل جزء.</string>
-    <string name="batch">دفعة</string>
+    <string name="batch">مسح متعدد</string>
     <string name="switch_language">EN</string>
     <string name="page_position">\u2066%1$d/%2$d\u2069 ·\u0020</string>
     <string name="shot_count">%1$d</string>
