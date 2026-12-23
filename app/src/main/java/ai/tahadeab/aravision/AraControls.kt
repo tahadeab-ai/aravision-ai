@@ -239,3 +239,10 @@ fun AraScannerControls(label: String, onCapture: () -> Unit, before: @Composable
         after()
     }
 }
+
+@Composable
+internal fun GlassWorkspace(content:@Composable ()->Unit) {
+    AmbientMeshBackground(MaterialTheme.colorScheme.background.luminance()<.4f) {
+        AraGlassSurface(Modifier.fillMaxSize(),raised=false,content=content)
+    }
+}

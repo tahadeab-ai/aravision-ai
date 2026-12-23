@@ -102,4 +102,5 @@
     <string name="before_image">قبل</string>
     <string name="after_image">بعد</string>
     <string name="compare_images">مقارنة الصورة الأصلية بالمحسّنة</string>
+    <string name="smart_restore">ترميم ذكي</string>
 </resources>

@@ -229,7 +229,13 @@
     <string name="studio_ocr">استخراج النص</string>
     <string name="studio_translation">ترجمة</string>
     <string name="studio_table">جدول إلى CSV</string>
-    <string name="studio_soon">قريبًا في الإصدار 0.4.0</string>
+    <string name="studio_input">امسح مستندًا أو اختر ملفًا</string>
+    <string name="structure_summary">حدود الملفات وتأثير التعديل على التوقيعات</string>
+    <string name="source_count">الصفحات المحددة · %1$d</string>
+    <string name="first_scan">ابدأ أول مسح</string>
+    <string name="model_partial">متابعة التنزيل</string>
+    <string name="model_ready">تم التحقق من الملفات</string>
+    <string name="model_pack">هذه ملفات النموذج فقط. لا يدعم هذا الإصدار تشغيل النموذج محليًا.</string>
     <string name="studio_capture">التقاط ذكي</string>
     <string name="studio_id">بطاقة الهوية</string>
     <string name="studio_board">سبورة</string>
@@ -248,4 +254,7 @@
     <string name="detector_error">تعذّر تحديث الكاشف أو تفعيله. تحقّق من الاتصال وتوافق الجهاز.</string>
     <string name="model_verifying">جارٍ التحقق من ملفات النموذج…</string>
     <string name="model_network">تعذّر التنزيل. تحقق من الاتصال والمساحة المتاحة ثم أعد المحاولة.</string>
+    <string name="vlm_name">AraDegDoc VLM 2B</string>
+    <string name="model_invalid">تعذّر التحقق من الملفات. أعد التنزيل.</string>
+    <string name="model_check">تحقق من الملفات</string>
 </resources>

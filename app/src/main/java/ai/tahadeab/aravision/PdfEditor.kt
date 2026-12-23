@@ -98,7 +98,7 @@ import kotlinx.coroutines.*
         }
     }
     Dialog(::close,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxSize()){
+        GlassWorkspace {
             Column(Modifier.safeDrawingPadding().padding(8.dp)){
                 AraGlassSurface {
                     Row(Modifier.horizontalScroll(rememberScrollState())){

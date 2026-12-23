@@ -112,7 +112,7 @@ internal fun follow(start:URL, request:(URL)->Pair<Int,String?>) {
     throw java.io.IOException("Redirect limit")
 }
 
-private fun fetch(start:URL, consume:(InputStream)->Unit) = follow(start) { url ->
+internal fun fetch(start:URL, offset:Long=0, consume:(InputStream)->Unit) = follow(start) { url ->
     val connection = url.openConnection() as HttpsURLConnection
     try {
         connection.instanceFollowRedirects = false
@@ -120,9 +120,17 @@ private fun fetch(start:URL, consume:(InputStream)->Unit) = follow(start) { url 
         connection.connectTimeout = 15000
         connection.readTimeout = 15000
         connection.useCaches = false
+        if(offset>0) connection.setRequestProperty("Range","bytes=$offset-")
+        connection.setRequestProperty("Accept-Encoding","identity")
         val code = connection.responseCode
-        if (code == 200) connection.inputStream.use(consume)
-        code to connection.getHeaderField("Location")
+        if (code == 206 && offset>0) {
+            check(connection.getHeaderField("Content-Range")?.startsWith("bytes $offset-")==true)
+            connection.inputStream.use(consume)
+        } else if(code==200) {
+            if(offset>0) throw RangeIgnored()
+            connection.inputStream.use(consume)
+        } else if(code==206) throw java.io.IOException()
+        (if(code==206) 200 else code) to connection.getHeaderField("Location")
     } finally { connection.disconnect() }
 }
 

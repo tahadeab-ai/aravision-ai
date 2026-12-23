@@ -59,7 +59,8 @@ internal suspend fun importBatch(ctx: Context, dao: LibraryDao, uris: List<Uri>,
                 val base = ctx.getString(if (pdf) R.string.imported_pdf else R.string.imported_image)
                 var number = 1
                 var title: String
-                do { title = "$base " + number++ } while (!names.add(title.lowercase()))
+                val dated = "${base}_${java.time.LocalDate.now()}"
+                do { title = if(number++ == 1) dated else "${dated}_${number-1}" } while (!names.add(title.lowercase()))
                 DocumentEntity(id,title,System.currentTimeMillis())
             }
             currentCoroutineContext().ensureActive()

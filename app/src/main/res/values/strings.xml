@@ -229,7 +229,13 @@
     <string name="studio_ocr">Extract text</string>
     <string name="studio_translation">Translate</string>
     <string name="studio_table">Table to CSV</string>
-    <string name="studio_soon">Coming in v0.4.0</string>
+    <string name="studio_input">Scan or choose a file</string>
+    <string name="structure_summary">PDF limits and signature changes</string>
+    <string name="source_count">Pages in selection · %1$d</string>
+    <string name="first_scan">Start your first scan</string>
+    <string name="model_partial">Resume download</string>
+    <string name="model_ready">Files verified</string>
+    <string name="model_pack">Model files only. Local inference is unavailable in this build.</string>
     <string name="studio_capture">Smart Capture</string>
     <string name="studio_id">ID 2-in-1</string>
     <string name="studio_board">Whiteboard</string>
@@ -248,4 +254,7 @@
     <string name="detector_error">Could not update or activate the detector. Check the connection and device compatibility.</string>
     <string name="model_verifying">Verifying model files…</string>
     <string name="model_network">Download failed. Check your connection and free space, then retry.</string>
+    <string name="vlm_name">AraDegDoc VLM 2B</string>
+    <string name="model_invalid">File verification failed. Retry the download.</string>
+    <string name="model_check">Verify files</string>
 </resources>

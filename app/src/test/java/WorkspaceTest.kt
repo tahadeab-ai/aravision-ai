@@ -269,7 +269,7 @@ class WorkspaceTest {
         restore.setContent { Workspace(dao) }
         val scan=if(arabic) "مسح" else "Scan"
         val close=if(arabic) "إغلاق" else "Close"
-        val actions=if(arabic) listOf("كتاب","دفعة","استيراد صور") else listOf("Book","Batch","Import photos")
+        val actions=if(arabic) listOf("كتاب","مسح متعدد","استيراد صور") else listOf("Book","Batch","Import photos")
         for((i,label) in (listOf(scan,scan)+actions).withIndex()){
             val button=when(i){
                 0->ui.onNodeWithText(if(arabic)"مسح مستند" else "Scan document")

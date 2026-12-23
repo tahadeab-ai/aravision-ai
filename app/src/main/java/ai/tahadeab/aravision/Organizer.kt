@@ -119,7 +119,7 @@ private data class InputPdf(val uri:Uri,val name:String,val file:File,val reader
         } catch(_:IllegalArgumentException){message=R.string.range_error}
     }
     Dialog({if(job==null) exit() else job?.cancel()},properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxSize()){
+        GlassWorkspace {
             Column(Modifier.safeDrawingPadding().padding(12.dp)){
                 Text(stringResource(if(merge) R.string.merge_docs else R.string.organize_docs),style=MaterialTheme.typography.titleLarge)
                 if(message!=0) Text(stringResource(message))
@@ -131,20 +131,23 @@ private data class InputPdf(val uri:Uri,val name:String,val file:File,val reader
                     Button(::launchSave){Text(stringResource(R.string.save_part,part,pending.size))}
                     TextButton({pending=emptyList()}){Text(stringResource(R.string.pdf_cancel))}
                 } else {
-                    Row(Modifier.horizontalScroll(rememberScrollState())){
-                        if(merge || inputs.isEmpty()) Button({
-                            try {picker.launch(arrayOf("application/pdf"))} catch(_:Exception){message=R.string.structure_error}
-                        }){Text(stringResource(R.string.add_pdf))}
-                        if(pages.isNotEmpty()){
-                            Button({export(false)},enabled=!merge || inputs.size>=2){Text(stringResource(R.string.save_new,pages.size))}
-                            TextButton({clear();message=0}){Text(stringResource(R.string.start_over_pdf))}
-                        }
-                        TextButton(exit){Text(stringResource(R.string.pdf_cancel))}
-                    }
                     LazyColumn(Modifier.weight(1f)){
-                        item { Text(stringResource(R.string.structure_notice),style=MaterialTheme.typography.bodySmall) }
+                        item {
+                            var expanded by remember { mutableStateOf(false) }
+                            FilterChip(selected=expanded,onClick={expanded=!expanded},
+                                label={Text(stringResource(R.string.structure_summary))})
+                            if(expanded) Text(stringResource(R.string.structure_notice),style=MaterialTheme.typography.bodySmall)
+                        }
                         if(merge) itemsIndexed(inputs){ i,input ->
-                            Text(input.name)
+                            AraGlassSurface(Modifier.fillMaxWidth(),raised=false) {
+                                Row(Modifier.padding(8.dp)) {
+                                    PdfTile(input.reader,0,144,Modifier.size(64.dp),true)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(input.name)
+                                        Text(stringResource(R.string.source_count,pages.count { it.source==i }))
+                                    }
+                                }
+                            }
                             Moves(i,inputs.size){ j ->
                                 val edited=pages.groupBy { inputs[it.source] }
                                 inputs.add(j,inputs.removeAt(i))
@@ -189,6 +192,18 @@ private data class InputPdf(val uri:Uri,val name:String,val file:File,val reader
                                 }
                             }
                         }
+                    }
+                    AraGlassSurface(Modifier.fillMaxWidth(),shape=Ara.sheet) {
+                    Row(Modifier.horizontalScroll(rememberScrollState())){
+                        if(merge || inputs.isEmpty()) Button({
+                            try {picker.launch(arrayOf("application/pdf"))} catch(_:Exception){message=R.string.structure_error}
+                        }){Text(stringResource(R.string.add_pdf))}
+                        if(pages.isNotEmpty()){
+                            Button({export(false)},enabled=!merge || inputs.size>=2){Text(stringResource(R.string.save_new,pages.size))}
+                            TextButton({clear();message=0}){Text(stringResource(R.string.start_over_pdf))}
+                        }
+                        TextButton(exit){Text(stringResource(R.string.pdf_cancel))}
+                    }
                     }
                 }
             }

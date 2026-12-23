@@ -75,13 +75,17 @@ internal fun Dashboard(
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                 val tile = Modifier.weight(1f).fillMaxHeight()
                 AraActionCard(stringResource(R.string.home_scan), scanIcon, tile, detail=stringResource(R.string.studio_scan_hint), onClick = startScan)
-                AraActionCard(stringResource(R.string.studio_ai_hero), Icons.Default.Star, tile, detail=stringResource(R.string.studio_soon), onClick=tools)
+                AraActionCard(stringResource(R.string.studio_ai_hero), Icons.Default.Star, tile, detail=stringResource(R.string.studio_input), onClick=tools)
             }
         }
         item(span=full) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                TextButton(onClick={scan(0,true)}) { Text(stringResource(R.string.import_photos)) }
-                TextButton(onClick=importFiles) { Text(stringResource(R.string.import_files)) }
+                AraGlassSurface(Modifier.weight(1f).padding(3.dp),shape=Ara.capsule) {
+                    TextButton(modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(6.dp),onClick={scan(0,true)}) { Icon(photoIcon,null,Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.import_photos)) }
+                }
+                AraGlassSurface(Modifier.weight(1f).padding(3.dp),shape=Ara.capsule) {
+                    TextButton(modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(6.dp),onClick=importFiles) { Icon(Icons.Default.List,null,Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.import_files)) }
+                }
             }
         }
         if (draft) item(span = full) {
@@ -96,7 +100,7 @@ internal fun Dashboard(
                     Triple(R.string.book, bookIcon, { scan(1, false) }),
                     Triple(R.string.batch, batchIcon, { scan(3, false) }),
                     Triple(R.string.studio_id, Icons.Default.Person, { scan(5, false) }),
-                    Triple(R.string.studio_restore, Icons.Default.Star, tools),
+                    Triple(R.string.studio_restore, Icons.Default.Star, { scan(9,true) }),
                     Triple(R.string.merge_docs, batchIcon, { editor(true) }),
                     Triple(R.string.studio_sign, Icons.Default.Edit, sign),
                     Triple(R.string.studio_compress, receiptIcon, compress),
@@ -123,7 +127,11 @@ internal fun Dashboard(
             loading -> item(span = full) { AraLoadingState(stringResource(R.string.loading)) }
             recent.isEmpty() -> item(span = full) {
                 AraGlassSurface(raised = false) {
-                    if (search.isBlank()) AraEmptyState(stringResource(R.string.empty), stringResource(R.string.home_hint))
+                    if (search.isBlank()) Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
+                        AraGlassSurface(shape=Ara.capsule) { Icon(scanIcon,null,Modifier.padding(10.dp)) }
+                        AraEmptyState(stringResource(R.string.empty), stringResource(R.string.home_hint))
+                        AraPrimaryButton(stringResource(R.string.first_scan),onClick=startScan)
+                    }
                     else Text(stringResource(R.string.nothing), Modifier.padding(Ara.margin))
                 }
             }

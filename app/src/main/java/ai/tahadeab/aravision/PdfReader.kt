@@ -133,7 +133,7 @@ internal class ReadingSession(file:File,lowRam:Boolean=false):java.io.Closeable 
         }
     }
     Dialog(exit,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxSize()){
+        GlassWorkspace {
             Column(Modifier.safeDrawingPadding().padding(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 AraGlassSurface {
                     Row(verticalAlignment=Alignment.CenterVertically){

@@ -25,7 +25,8 @@ internal enum class Mode(val label:Int, val preset:Preset=Preset.ORIGINAL,
     ID(R.string.identity,guide=85.60f/53.98f,fullFrame=true),
     BUSINESS(R.string.business,guide=90f/50f,fullFrame=true),
     WHITEBOARD(R.string.whiteboard,Preset.MAGIC_COLOR),
-    PHOTO(R.string.photo,fullFrame=true);
+    PHOTO(R.string.photo,fullFrame=true),
+    RESTORE(R.string.smart_restore,Preset.MAGIC_COLOR);
 
     fun reviewingAfter(total:Int,replace:Boolean)=replace ||
         (this!=BATCH && this!=RECEIPT && (guide==null || total>=2))

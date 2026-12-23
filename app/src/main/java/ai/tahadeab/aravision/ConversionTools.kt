@@ -147,7 +147,7 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
     }
     fun dismiss(){ if(job==null) close() else job?.cancel() }
     Dialog(::dismiss) {
-        Surface(shape=MaterialTheme.shapes.large) {
+        AraGlassSurface(shape=MaterialTheme.shapes.large) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(mode.title),style=MaterialTheme.typography.titleLarge)

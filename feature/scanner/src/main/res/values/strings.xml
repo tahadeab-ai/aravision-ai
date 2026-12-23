@@ -102,4 +102,5 @@
     <string name="before_image">Before</string>
     <string name="after_image">After</string>
     <string name="compare_images">Compare original and enhanced image</string>
+    <string name="smart_restore">Smart restore</string>
 </resources>

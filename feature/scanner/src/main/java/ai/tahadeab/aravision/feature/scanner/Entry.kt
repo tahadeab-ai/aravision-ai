@@ -519,9 +519,12 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
     val image=if(r.editing) r.original else if(before) base else rendered?.second ?: base
     val locale=LocalConfiguration.current.locales[0]
     val timestamp=remember(r.shot.file,locale){
-        DateFormat.getDateTimeInstance(DateFormat.DEFAULT,DateFormat.DEFAULT,locale).format(Date())
+        java.time.LocalDate.now().toString()
     }
-    val title=stringResource(R.string.document)+" "+timestamp
+    val title=stringResource(when(s.mode) {
+        Mode.AUTO,Mode.DOCUMENT,Mode.RESTORE -> R.string.document
+        else -> s.mode.label
+    }).replace(' ','_')+"_"+timestamp
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
         Text(stringResource(R.string.page_position,s.position,s.count))
         if(s.mode.guide!=null) Text(stringResource(if(s.position==1L) R.string.front_side else R.string.back_side)+" · ")

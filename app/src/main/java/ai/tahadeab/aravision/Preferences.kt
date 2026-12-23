@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import ai.tahadeab.aravision.core.opencv.DetectorModels
 import ai.tahadeab.aravision.core.opencv.DownloadState
+import ai.tahadeab.aravision.core.opencv.VlmFiles
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -202,6 +203,7 @@ internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> 
             Options(R.string.quality, labels, qualities.indexOf(state.quality)) { state.quality = qualities[it] }
         }
         DetectorCard()
+        PackCard()
         Section(R.string.security_title, Icons.Default.Lock) {
             Toggle(R.string.protect, R.string.protect_desc, state.hide) { state.hide = it }
             Detail(stringResource(R.string.security_detail))
@@ -288,20 +290,11 @@ private fun StudioCard(tool:Tool,modifier:Modifier,available:Boolean=true){
 @Composable
 internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, library: () -> Unit) {
     Page(R.string.studio_title) {
-        val kit=AraDocKit.unavailable
-        AraSectionHeader(stringResource(R.string.studio_ai))
-        Text(stringResource(R.string.studio_soon),style=MaterialTheme.typography.labelMedium,
-            color=MaterialTheme.colorScheme.primary)
-        val names=listOf(R.string.studio_ocr,R.string.studio_restore,R.string.studio_translation,R.string.studio_table)
-        val icons=listOf(Icons.Default.Search,Icons.Default.Star,Icons.Default.Edit,Icons.Default.List)
-        DocumentTask.entries.chunked(2).forEach { group ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(Ara.gap)){
-                group.forEach { task ->
-                    StudioCard(Tool(names[task.ordinal],icons[task.ordinal]) {},
-                        Modifier.weight(1f).fillMaxHeight(),kit.supports(task))
-                }
-            }
-        }
+        ToolGroup(R.string.studio_ai,
+            Tool(R.string.studio_restore,Icons.Default.Star) { scan(9,true) },
+            Tool(R.string.home_scan,scanIcon) { scan(0,false) },
+            Tool(R.string.import_edit,photoIcon) { scan(0,true) },
+            Tool(R.string.open_library,Icons.Default.List,library))
         ToolGroup(R.string.studio_capture,
             Tool(R.string.book, bookIcon) { scan(1,false) },
             Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },
@@ -321,5 +314,52 @@ internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, 
         ConversionTools()
         ToolGroup(R.string.tools_image, Tool(R.string.import_edit, photoIcon) { scan(0, true) })
         ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library, Icons.Default.List, library))
+    }
+}
+
+@Composable
+private fun PackCard() {
+    val root=LocalContext.current.noBackupFilesDir
+    val scope=rememberCoroutineScope()
+    var bytes by remember { mutableLongStateOf(0L) }
+    var task by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var verified by remember { mutableStateOf(false) }
+    var failure by remember { mutableIntStateOf(0) }
+    LaunchedEffect(task) {
+        if(task==null) bytes=withContext(Dispatchers.IO) { VlmFiles.bytes(root) }
+    }
+    fun run(remove:Boolean) {
+        failure=0
+        verified=false
+        task=scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if(remove) VlmFiles.delete(root)
+                    else VlmFiles.install(root,requireNotNull(coroutineContext[kotlinx.coroutines.Job])) { bytes=it }
+                }
+                verified=!remove
+            } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(_:java.io.IOException) { failure=R.string.model_network }
+            catch(_:Exception) { failure=R.string.model_invalid }
+            finally { task=null }
+        }
+    }
+    Section(R.string.vlm_name,Icons.Default.Star) {
+        Detail("Q4_K_M · mmproj · LoRA · 1.98 GB")
+        Detail(stringResource(R.string.model_pack))
+        LinearProgressIndicator(progress={bytes.toFloat()/VlmFiles.total},modifier=Modifier.fillMaxWidth())
+        if(failure!=0) Detail(stringResource(failure))
+        if(verified) Detail(stringResource(R.string.model_ready))
+        if(task!=null) TextButton({task?.cancel()}) { Text(stringResource(R.string.cancel_download)) }
+        else {
+            if(!verified) OutlinedButton({run(false)}) {
+                Text(stringResource(when(bytes) {
+                    0L -> R.string.detector_download
+                    VlmFiles.total -> R.string.model_check
+                    else -> R.string.model_partial
+                }))
+            }
+            if(bytes>0) TextButton({run(true)}) { Text(stringResource(R.string.detector_delete)) }
+        }
     }
 }

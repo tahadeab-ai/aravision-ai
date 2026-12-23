@@ -81,7 +81,12 @@ internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
             if(tool==MarkupTool.Highlight){ ink.color=0x70ffda00; ink.strokeWidth=w*.035f }
             val path=Path()
             points.forEachIndexed { i,p ->
-                if(i==0) path.moveTo(p.x*w,p.y*h) else path.lineTo(p.x*w,p.y*h)
+                if(i==0) path.moveTo(p.x*w,p.y*h)
+                else if(tool==MarkupTool.Signature) {
+                    val prev=points[i-1]
+                    path.quadTo(prev.x*w,prev.y*h,(prev.x+p.x)*w/2,(prev.y+p.y)*h/2)
+                    if(i==points.lastIndex) path.lineTo(p.x*w,p.y*h)
+                } else path.lineTo(p.x*w,p.y*h)
             }
             c.drawPath(path,ink)
         }
