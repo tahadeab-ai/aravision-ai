@@ -9,3 +9,6 @@
 -dontwarn com.gemalto.jp2.JP2Encoder
 
 -keep class ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector { native <methods>; }
+
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }

@@ -276,4 +276,7 @@
     <string name="translate_summary">Translate or summarize</string>
     <string name="translate_note">Translation uses Google ML Kit on this device. The first translation downloads language data.</string>
     <string name="summarize">Summarize</string>
+    <string name="share_problem">Unable to export. Check the size limit and extracted text.</string>
+    <string name="share_full">Original PDF or full-size scans</string>
+    <string name="share_text_note">Extract text on each page before sharing text.</string>
 </resources>

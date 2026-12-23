@@ -155,7 +155,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
             PdfExport(doc.title,visible.indices.map { path(it) },!busy)
             TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
-            TextButton(enabled=!busy,onClick={export(path(pager.currentPage),null)}){Text(stringResource(R.string.share))}
+            QuickShare(dao,doc,visible.indices.map { path(it) },!busy)
         }
     }
 }
@@ -282,4 +282,88 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             }
         },enabled=!busy && text.isNotBlank()){Text(stringResource(R.string.studio_translation))}},
         dismissButton={TextButton(dismiss){Text(stringResource(R.string.close))}})
+}
+
+@Composable private fun QuickShare(dao:LibraryDao,doc:DocumentEntity,paths:List<String>,enabled:Boolean) {
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf<Job?>(null) }
+    var error by remember { mutableStateOf(false) }
+    fun send(kind:String,limit:Long=0L) {
+        error=false
+        working=scope.launch {
+            val files=mutableListOf<File>()
+            try {
+                val mime=withContext(Dispatchers.IO) {
+                    val dir=exportDir(ctx)
+                    fun next(ext:String)=File(dir,"${java.util.UUID.randomUUID()}.$ext").also { files.add(it) }
+                    val sources=paths.map { checkedSource(File(ctx.filesDir,"scans"),it) }
+                    val job=currentCoroutineContext().job
+                    when(kind) {
+                        "jpg" -> {
+                            require(sources.size<=20)
+                            for(source in sources) {
+                                job.ensureActive()
+                                val bitmap=decode(source,2400)
+                                try { next("jpg").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG,95,it)) } }
+                                finally { bitmap.recycle() }
+                            }
+                            "image/jpeg"
+                        }
+                        "txt","md" -> {
+                            val text=dao.pages(doc.id).outputSheets().map { requireNotNull(it.ocrText) }
+                            next(kind).writeText(text.joinToString("\n\n"))
+                            if(kind=="md") "text/markdown" else "text/plain"
+                        }
+                        else -> {
+                            val target=next("pdf")
+                            if(limit==0L) {
+                                val original=checkedSource(File(ctx.filesDir,"scans"),dao.pages(doc.id).first().originalPath)
+                                if(isPdfOriginal(original)) original.copyTo(target)
+                                else ai.tahadeab.aravision.core.pdf.createPdf(target,sources,
+                                    ai.tahadeab.aravision.core.pdf.PdfOptions(),::decode,{job.ensureActive()})
+                            } else {
+                                for((edge,quality) in listOf(2000 to 90,1400 to 80,1000 to 65,700 to 50,450 to 35)) {
+                                    if(target.exists()) check(target.delete())
+                                    ai.tahadeab.aravision.core.pdf.rasterPdf(target,sources.size,quality) { i ->
+                                        job.ensureActive()
+                                        decode(sources[i],edge)
+                                    }
+                                    if(target.length()<limit) break
+                                }
+                                check(target.length()<limit)
+                            }
+                            "application/pdf"
+                        }
+                    }
+                }
+                ctx.sendExports(files,mime)
+                open=false
+            } catch(e:Exception) {
+                files.forEach { it.delete() }
+                if(e is CancellationException) throw e
+                error=true
+            } finally { working=null }
+        }
+    }
+    TextButton({open=true},enabled=enabled){Text(stringResource(R.string.share))}
+    if(open) AlertDialog(onDismissRequest={working?.cancel();open=false},
+        title={Text(stringResource(R.string.share))},
+        text={Column(Modifier.verticalScroll(rememberScrollState())) {
+            if(error) Text(stringResource(R.string.share_problem))
+            if(working!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else {
+                TextButton({send("pdf")}) { Text(stringResource(R.string.share_full)) }
+                Text(stringResource(R.string.flatten_notice))
+                TextButton({send("pdf",2000000L)}) { Text("PDF < 2 MB") }
+                TextButton({send("pdf",1000000L)}) { Text("PDF < 1 MB") }
+                TextButton({send("jpg")}) { Text("JPEG") }
+                Text(stringResource(R.string.share_text_note))
+                Row {
+                    TextButton({send("txt")}) { Text(".txt") }
+                    TextButton({send("md")}) { Text(".md") }
+                }
+            }
+        }},confirmButton={TextButton({working?.cancel();open=false}) { Text(stringResource(R.string.close)) }})
 }

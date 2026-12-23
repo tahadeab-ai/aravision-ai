@@ -25,7 +25,7 @@ object DetectorModels : DetectorRegistry {
     data class Status(val present:Boolean, val active:Boolean)
 
     @Synchronized fun status(root:File):Status {
-        val dir = File(root,"models/detector")
+        val dir = File(root.canonicalFile,"models/detector")
         val present = listOf("param","bin").any { File(dir,"$ID.$it").exists() }
         if (!present) return Status(false,false)
         val detector = NcnnYoloSegDetector(root,this)
@@ -33,7 +33,7 @@ object DetectorModels : DetectorRegistry {
     }
 
     @Synchronized fun delete(root:File) {
-        val dir = File(root,"models/detector")
+        val dir = File(root.canonicalFile,"models/detector")
         check(dir.canonicalFile == dir.absoluteFile)
         try {
             for (ext in listOf("param","bin")) Files.deleteIfExists(File(dir,"$ID.$ext").toPath())
@@ -47,7 +47,7 @@ object DetectorModels : DetectorRegistry {
         val total = requireNotNull(pins.paramBytes) + requireNotNull(pins.binBytes)
         var count = 0L
         try {
-            val dir = File(root,"models/detector")
+            val dir = File(root.canonicalFile,"models/detector")
             check(dir.canonicalFile == dir.absoluteFile && (dir.mkdirs() || dir.isDirectory))
             state.value = DownloadState.Downloading(0,0,total)
             val files = listOf(Triple("$ID.param",pins.param,requireNotNull(pins.paramBytes)),
@@ -158,7 +158,7 @@ object TextModels {
         Triple("ara.traineddata",1432056L,"e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729"),
         Triple("eng.traineddata",4113088L,"7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"))
     @Synchronized fun prepare(root:File,job:kotlinx.coroutines.Job) {
-        val dir=File(root,"tessdata")
+        val dir=File(root.canonicalFile,"tessdata")
         check(dir.canonicalFile==dir.absoluteFile && (dir.mkdirs() || dir.isDirectory))
         for((name,size,hash) in files) {
             job.ensureActive()

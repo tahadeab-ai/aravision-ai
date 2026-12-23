@@ -276,4 +276,7 @@
     <string name="translate_summary">ترجمة أو تلخيص</string>
     <string name="translate_note">تتم الترجمة على الجهاز باستخدام Google ML Kit. تُنزّل بيانات اللغة عند أول ترجمة.</string>
     <string name="summarize">تلخيص</string>
+    <string name="share_problem">تعذرت المشاركة. تحقق من حد الحجم وتوفّر النص المستخرج.</string>
+    <string name="share_full">ملف PDF الأصلي أو صور المسح بالحجم الكامل</string>
+    <string name="share_text_note">استخرج النص من كل صفحة قبل مشاركته.</string>
 </resources>

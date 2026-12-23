@@ -18,7 +18,7 @@ object VlmFiles {
         Pin("mmproj-aradegdoc-vlm-2b-f16.gguf",668226592L,"b556f18de1239d806dd91fea86df385d17951a682e6455e5b1e75554c7eb1bf2"),
         Pin("aradegdoc-vlm-2b-lora-f16.gguf",21837184L,"61f3a0abcfd73453395ae7f91afa4645cdab778f361d21833ebd74c166f32426"))
     val total=pins.sumOf { it.size }
-    private fun folder(root:File)=File(root,"models/aradegdoc").also {
+    private fun folder(root:File)=File(root.canonicalFile,"models/aradegdoc").also {
         check(it.canonicalFile==it.absoluteFile)
     }
     @Synchronized fun bytes(root:File):Long {

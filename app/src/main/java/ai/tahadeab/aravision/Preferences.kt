@@ -327,7 +327,10 @@ private fun PackCard() {
     var verified by remember { mutableStateOf(false) }
     var failure by remember { mutableIntStateOf(0) }
     LaunchedEffect(task) {
-        if(task==null) bytes=withContext(Dispatchers.IO) { VlmFiles.bytes(root) }
+        if(task==null) try {
+            bytes=withContext(Dispatchers.IO) { VlmFiles.bytes(root) }
+        } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+        catch(_:Exception) { failure=R.string.model_invalid }
     }
     fun run(remove:Boolean) {
         failure=0

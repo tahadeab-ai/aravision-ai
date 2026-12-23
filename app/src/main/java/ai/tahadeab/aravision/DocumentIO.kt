@@ -102,14 +102,20 @@ internal fun exportDir(ctx: Context): File = File(ctx.cacheDir,"exports").apply 
 }
 
 internal fun shareRequest(ctx: Context, files: List<File>, mime: String): Intent {
-    require(files.size in 1..20 && mime in setOf(PDF_TYPE,"image/jpeg"))
+    require(files.size in 1..20 && mime in setOf(PDF_TYPE,"image/jpeg","text/plain","text/markdown"))
     val root = File(ctx.cacheDir.canonicalFile,"exports")
     val streams = ArrayList(files.map { file ->
         require(file.canonicalFile.parentFile == root && file.isFile && file.length() in 1..OUTPUT_LIMIT)
-        require(file.extension == if (mime == PDF_TYPE) "pdf" else "jpg")
-        val header = ByteArray(12)
-        java.io.DataInputStream(file.inputStream()).use { it.readFully(header) }
-        require(mediaSignature(header) == mime)
+        if(mime.startsWith("text/")) {
+            require(file.extension==if(mime=="text/plain") "txt" else "md")
+            require(file.length()<=8000000)
+            file.readBytes().decodeToString(throwOnInvalidSequence=true)
+        } else {
+            require(file.extension == if (mime == PDF_TYPE) "pdf" else "jpg")
+            val header = ByteArray(12)
+            java.io.DataInputStream(file.inputStream()).use { it.readFully(header) }
+            require(mediaSignature(header) == mime)
+        }
         FileProvider.getUriForFile(ctx,ctx.packageName+".files",file)
     })
     return Intent(if (streams.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {

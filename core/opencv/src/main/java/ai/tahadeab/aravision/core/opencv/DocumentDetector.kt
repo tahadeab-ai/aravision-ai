@@ -84,7 +84,7 @@ class NcnnYoloSegDetector(filesDir:File,registry:DetectorRegistry):DocumentDetec
     init {
         try {
             val pins=registry.approvedPins(id)
-            val dir=File(filesDir,"models/detector")
+            val dir=File(filesDir.canonicalFile,"models/detector")
             val param=File(dir,"$id.param")
             val bin=File(dir,"$id.bin")
             if(pins!=null && verifiedModel(param,pins.param,pins.paramBytes) && verifiedModel(bin,pins.bin,pins.binBytes) &&
