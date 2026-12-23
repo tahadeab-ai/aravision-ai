@@ -50,7 +50,7 @@ if [ "$status" -ne 0 ]; then
     adb shell run-as ai.tahadeab.aravision.emulator sh -c "'find no_backup/drafts -type f | wc -l'" > runtime-evidence/draft-count.txt || true
 fi
 adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. runtime-evidence/ || true
-grep -E 'FAILED|AssertionError|Caused by:|Exception:|[A-Za-z]+\.kt:[0-9]+|tests completed|All tests passed|OK \(' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
+grep -E 'FAILED|AssertionError|Caused by:|Exception:|[A-Za-z]+\.(kt|java):[0-9]+|tests completed|All tests passed|OK \(' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
 if [ "$status" -ne 0 ]; then exit "$status"; fi
 for route in merge-pdf book-gutter crop-adjusted enhance-adjusted library-list library-grid pdf-settings pdf-viewer pdf-thumbnails scanner-batch document pdf-editor; do
     test -s "runtime-evidence/$route.png"

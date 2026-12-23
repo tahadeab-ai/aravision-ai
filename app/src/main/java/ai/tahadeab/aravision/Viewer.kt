@@ -186,7 +186,8 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 if(pdf) {
                     val image=decode(checkedSource(File(ctx.filesDir,"scans"),source),2048)
                     try {
-                        android.graphics.pdf.PdfDocument().use { doc ->
+                        val doc=android.graphics.pdf.PdfDocument()
+                        try {
                             val sheet=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(image.width,image.height,1).create())
                             val paint=android.text.TextPaint().apply { textSize=16f }
                             val layout=android.text.StaticLayout.Builder.obtain(result,0,result.length,paint,image.width).build()
@@ -198,7 +199,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                             c.drawBitmap(image,null,android.graphics.Rect(0,0,image.width,image.height),null)
                             doc.finishPage(sheet)
                             tmp.outputStream().use { doc.writeTo(it) }
-                        }
+                        } finally { doc.close() }
                     } finally { image.recycle() }
                 } else tmp.writeText(result)
                 saveDocument(ctx,uri,tmp)
@@ -237,6 +238,11 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 job.ensureActive()
                 check(text.isNotBlank())
                 dao.storeText(page.id,text)
+                if(page.position==0 && Regex(".*_\\d{4}-\\d{2}-\\d{2}(_\\d+)?").matches(title)) {
+                    val line=text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+                        .filter { it.isLetterOrDigit() || it==' ' }.trim().take(48).replace(' ','_')
+                    if(line.isNotBlank()) dao.rename(page.documentId,libraryName("${title}_$line"))
+                }
                 result=text
             }
         }) { Text(stringResource(R.string.studio_ocr)) }},

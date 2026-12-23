@@ -43,14 +43,14 @@ internal fun Dashboard(
     val draft by produceState(false, context) {
         value = withContext(Dispatchers.IO) { File(context.noBackupFilesDir, "drafts/current.json").isFile }
     }
-    val matches by produceState<Set<String>>(emptySet(),search,dao) {
+    val matches by androidx.compose.runtime.key(search) { produceState<Set<String>>(emptySet(),search,dao) {
         if(search.isNotBlank()) {
             val needle=search.trim()
             dao.allPages().collect { pages ->
                 value=pages.filter { it.ocrText?.contains(needle,true)==true }.map { it.documentId }.toSet()
             }
         } else value=emptySet()
-    }
+    } }
     val recent = remember(documents, search, prefs, catalog,matches) {
         val excluded = prefs.getStringSet("trash", emptySet()).orEmpty() +
             prefs.getStringSet("archived", emptySet()).orEmpty()

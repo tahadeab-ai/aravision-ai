@@ -242,7 +242,7 @@ private fun Licenses() {
     AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.oss_licenses)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("AndroidX · Kotlin · Dagger · OpenCV", style = MaterialTheme.typography.titleMedium)
+                Text("AndroidX · Kotlin · Dagger · OpenCV · Tesseract", style = MaterialTheme.typography.titleMedium)
                 Detail("Apache License 2.0")
                 Spacer(Modifier.height(Ara.gap))
                 Text("Inter · IBM Plex Sans Arabic", style = MaterialTheme.typography.titleMedium)
