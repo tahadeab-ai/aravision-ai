@@ -187,7 +187,7 @@
     <string name="cv_same">لم ينخفض الحجم. حُذفت النسخة المؤقتة وبقي الأصل دون تغيير.</string>
     <string name="cv_presets">حجم صغير|متوازن|جودة عالية</string>
     <string name="annotate">تحرير PDF</string>
-    <string name="edit_tools">تحريك|تنقل|قلم|تظليل|مستطيل|بيضاوي|توقيع|نص|علامة مائية|علامة بصورة|ترقيم الصفحات</string>
+    <string name="edit_tools">تحريك|تنقل|قلم|تظليل|مستطيل|بيضاوي|توقيع|نص|علامة مائية|علامة بصورة|ترقيم الصفحات|تعتيم (تحويل الصفحات إلى صور)</string>
     <string name="edit_file_error">تعذر التنفيذ. تحقق من نوع الملف وحجمه والصلاحيات.</string>
     <string name="edit_insufficient_memory">الذاكرة غير كافية</string>
     <string name="edit_copy_saved">حُفظت النسخة</string>
@@ -257,4 +257,11 @@
     <string name="vlm_name">AraDegDoc VLM 2B</string>
     <string name="model_invalid">تعذّر التحقق من الملفات. أعد التنزيل.</string>
     <string name="model_check">تحقق من الملفات</string>
+    <string name="water_opacity">العتامة · %1$d%%</string>
+    <string name="water_angle">الزاوية · %1$d°</string>
+    <string name="pad_save">حفظ التوقيع على هذا الجهاز</string>
+    <string name="pad_clear">مسح</string>
+    <string name="pad_forget">حذف التوقيع المحفوظ</string>
+    <string name="size_presets">خفيف · أقل من ١ ميجابايت|متوازن · أقل من ٢ ميجابايت|جودة عالية</string>
+    <string name="flatten_notice">يحوّل الضغط حسب الحجم الصفحات إلى صور، فتفقد إمكانية تحديد النص وفتح الروابط.</string>
 </resources>

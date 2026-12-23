@@ -7,14 +7,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.*
 import kotlin.math.*
 
-internal enum class MarkupTool { Move, Pan, Pen, Highlight, Box, Oval, Signature, Text, Watermark, Image, Numbers }
+internal enum class MarkupTool { Move, Pan, Pen, Highlight, Box, Oval, Signature, Text, Watermark, Image, Numbers, Blackout }
 
 // Points are fractions of the visible, rotated crop box, independent of zoom.
 internal fun pointAt(touch:Offset, origin:Offset, width:Float, height:Float)=
     Offset((touch.x-origin.x)/width,(touch.y-origin.y)/height)
 
 internal data class Mark(val page:Int,val tool:MarkupTool,val points:List<Offset>,
-                         val text:String="",val image:Bitmap?=null) {
+                         val text:String="",val image:Bitmap?=null,val opacity:Float=.38f,val angle:Float=0f) {
     val bounds=RectF(points.minOf {it.x},points.minOf {it.y},points.maxOf {it.x},points.maxOf {it.y})
     fun visible(i:Int)=page==i || page==-1
     fun transform(delta:Offset=Offset.Zero, factor:Float=1f):Mark {
@@ -53,6 +53,7 @@ internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
         strokeJoin=Paint.Join.ROUND
     }
     when(tool){
+        MarkupTool.Blackout -> { ink.color=Color.BLACK; ink.style=Paint.Style.FILL; c.drawRect(b,ink) }
         MarkupTool.Box -> c.drawRect(b,ink)
         MarkupTool.Oval -> c.drawOval(b,ink)
         MarkupTool.Image -> image?.let {
@@ -65,13 +66,14 @@ internal fun Mark.paint(c:Canvas,w:Float,h:Float,index:Int) {
             val label=if(tool==MarkupTool.Numbers) (index+1).toString() else text
             val brush=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize=100f
-                color=if(tool==MarkupTool.Watermark) 0x62555555 else Color.BLACK
+                color=if(tool==MarkupTool.Watermark) Color.argb((255*opacity).toInt(),85,85,85) else Color.BLACK
                 typeface=Typeface.DEFAULT
             }
             val width=ceil(brush.measureText(label)).toInt().coerceAtLeast(1)+4
             val layout=StaticLayout.Builder.obtain(label,0,label.length,brush,width).build()
             val scale=min(b.width()/width,b.height()/layout.height)
             c.save()
+            if(tool==MarkupTool.Watermark) c.rotate(angle,b.centerX(),b.centerY())
             c.translate(b.centerX()-width*scale/2,b.centerY()-layout.height*scale/2)
             c.scale(scale,scale)
             layout.draw(c)

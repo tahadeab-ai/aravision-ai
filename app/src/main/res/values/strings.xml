@@ -187,7 +187,7 @@
     <string name="cv_same">No size reduction. The candidate was discarded and the original is unchanged.</string>
     <string name="cv_presets">Small file size|Balanced|High quality</string>
     <string name="annotate">Edit PDF</string>
-    <string name="edit_tools">Move|Pan|Pen|Highlight|Rectangle|Oval|Signature|Text|Watermark|Image watermark|Page numbers</string>
+    <string name="edit_tools">Move|Pan|Pen|Highlight|Rectangle|Oval|Signature|Text|Watermark|Image watermark|Page numbers|Blackout (flatten PDF)</string>
     <string name="edit_file_error">Unavailable. Check file type, size and permissions.</string>
     <string name="edit_insufficient_memory">Insufficient memory</string>
     <string name="edit_copy_saved">Copy saved</string>
@@ -257,4 +257,11 @@
     <string name="vlm_name">AraDegDoc VLM 2B</string>
     <string name="model_invalid">File verification failed. Retry the download.</string>
     <string name="model_check">Verify files</string>
+    <string name="water_opacity">Opacity · %1$d%%</string>
+    <string name="water_angle">Angle · %1$d°</string>
+    <string name="pad_save">Remember signature on this device</string>
+    <string name="pad_clear">Clear</string>
+    <string name="pad_forget">Forget saved signature</string>
+    <string name="size_presets">Light · under 1 MB|Balanced · under 2 MB|High quality</string>
+    <string name="flatten_notice">Size targets convert pages to images. Text and links will no longer be interactive.</string>
 </resources>

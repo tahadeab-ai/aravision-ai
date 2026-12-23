@@ -107,7 +107,7 @@ fun createPdf(target:File, sources:List<File>, options:PdfOptions,
     } finally { tmp.delete() }
 }
 
-private class StreamPdf(private val out:RandomAccessFile, count:Int) {
+private class StreamPdf(private val out:RandomAccessFile, count:Int,private val jpeg:Int=95) {
     private val offsets = mutableListOf<Long>()
     private fun line(value:String) = out.writeBytes(value+"\n")
     private fun obj(body:String) {
@@ -141,9 +141,9 @@ private class StreamPdf(private val out:RandomAccessFile, count:Int) {
             try {
                 flat.eraseColor(Color.WHITE)
                 Canvas(flat).drawBitmap(bitmap,0f,0f,null)
-                check(flat.compress(Bitmap.CompressFormat.JPEG,95,sink))
+                check(flat.compress(Bitmap.CompressFormat.JPEG,jpeg,sink))
             } finally { flat.recycle() }
-        } else check(bitmap.compress(Bitmap.CompressFormat.JPEG,95,sink))
+        } else check(bitmap.compress(Bitmap.CompressFormat.JPEG,jpeg,sink))
         val length = out.filePointer-start
         line("\nendstream\nendobj")
         obj("$length\nendobj")
@@ -154,5 +154,22 @@ private class StreamPdf(private val out:RandomAccessFile, count:Int) {
         line("xref\n0 $size\n0000000000 65535 f ")
         offsets.forEach { line(it.toString().padStart(10,'0')+" 00000 n ") }
         line("trailer\n<< /Size $size /Root 1 0 R >>\nstartxref\n$start\n%%EOF")
+    }
+}
+
+// Only rendered pixels are written. No objects from the source PDF are copied.
+fun rasterPdf(target:File,count:Int,jpeg:Int,render:(Int)->Bitmap) {
+    require(count in 1..500 && jpeg in 30..100 && !target.exists())
+    RandomAccessFile(target,"rw").use { out ->
+        val writer=StreamPdf(out,count,jpeg)
+        repeat(count) { i ->
+            val bitmap=render(i)
+            try {
+                val sheet=PdfOptions(paper=Paper.ORIGINAL).layout(bitmap.width,bitmap.height)
+                writer.append(bitmap,sheet)
+            } finally { bitmap.recycle() }
+        }
+        writer.finish()
+        out.fd.sync()
     }
 }

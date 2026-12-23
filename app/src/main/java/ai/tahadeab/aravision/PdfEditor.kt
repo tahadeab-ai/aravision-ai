@@ -42,6 +42,9 @@ import kotlinx.coroutines.*
     var busy by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
+    var opacity by remember { mutableFloatStateOf(.38f) }
+    var angle by remember { mutableFloatStateOf(0f) }
+    var pad by remember { mutableStateOf(false) }
     var images by remember { mutableIntStateOf(0) }
     val maxed=marks.size>=120 || marks.sumOf {it.points.size}>=30000
     fun close(){ if(!busy) { if(marks.isEmpty()) exit() else discard=true } }
@@ -89,7 +92,17 @@ import kotlinx.coroutines.*
                 val tmp=File(ctx.cacheDir,"edited-"+UUID.randomUUID()+".pdf")
                 try {
                     val job=currentCoroutineContext()
-                    annotatePdf(ctx,file,tmp){ i,aspect -> job.ensureActive(); overlay(marks,i,aspect) }
+                    if(marks.any { it.tool==MarkupTool.Blackout }) {
+                        ai.tahadeab.aravision.core.pdf.rasterPdf(tmp,pdf.count,95) { i ->
+                            job.ensureActive()
+                            val bitmap=pdf.image(i,1800).copy(Bitmap.Config.ARGB_8888,true)
+                            val canvas=android.graphics.Canvas(bitmap)
+                            marks.filter { it.visible(i) }.sortedBy { it.tool==MarkupTool.Blackout }.forEach {
+                                it.paint(canvas,bitmap.width.toFloat(),bitmap.height.toFloat(),i)
+                            }
+                            bitmap
+                        }
+                    } else annotatePdf(ctx,file,tmp){ i,aspect -> job.ensureActive(); overlay(marks,i,aspect) }
                     job.ensureActive()
                     saveDocument(ctx,uri,tmp)
                 } finally { tmp.delete() }
@@ -159,7 +172,7 @@ import kotlinx.coroutines.*
                                     draft=marks.getOrNull(selected)?.transform(p-first)
                                 } else if(!maxed && first.x in 0f..1f && first.y in 0f..1f && path.size<2048){
                                     val end=Offset(p.x.coerceIn(0f,1f),p.y.coerceIn(0f,1f))
-                                    if(tool==MarkupTool.Box || tool==MarkupTool.Oval) path=mutableListOf(first)
+                                    if(tool==MarkupTool.Box || tool==MarkupTool.Oval || tool==MarkupTool.Blackout) path=mutableListOf(first)
                                     path.add(end)
                                     draft=Mark(page,tool,path.toList())
                                 }
@@ -210,6 +223,7 @@ import kotlinx.coroutines.*
                             FilterChip(tool==item,{
                                 message=""
                                 when(item){
+                                    MarkupTool.Signature -> pad=true
                                     MarkupTool.Image -> runCatching { image.launch(arrayOf("image/*")) }.onFailure { message=ctx.getString(R.string.edit_no_file_picker) }
                                     MarkupTool.Numbers -> insert(Mark(-1,item,listOf(Offset(.42f,.93f),Offset(.58f,.98f))))
                                     else -> {tool=item;input="";selected=-1}
@@ -221,16 +235,105 @@ import kotlinx.coroutines.*
                 }
             }
         }
+        if(pad) SignaturePad({pad=false}) { strokes ->
+            if(marks.size+strokes.size<=120 && marks.sumOf { it.points.size }+strokes.sumOf { it.size }<=30000) {
+                history.apply(marks+strokes.map { stroke ->
+                    Mark(page,MarkupTool.Signature,stroke.map { Offset(.25f+it.x*.5f,.4f+it.y*.2f) })
+                })
+                selected=marks.size+strokes.lastIndex
+                tool=MarkupTool.Move
+                pad=false
+            } else { pad=false; message=ctx.getString(R.string.edit_insufficient_memory) }
+        }
         if(tool==MarkupTool.Text || tool==MarkupTool.Watermark) AlertDialog({tool=MarkupTool.Move},
             title={Text(labels[tool.ordinal])},
-            text={OutlinedTextField(input,{input=it.replace("\n"," ").take(120)},singleLine=true)},
+            text={Column {
+                OutlinedTextField(input,{input=it.replace("\n"," ").take(120)},singleLine=true)
+                if(tool==MarkupTool.Watermark) {
+                    Text(ctx.getString(R.string.water_opacity,(opacity*100).toInt()))
+                    Slider(opacity,{opacity=it},valueRange=.05f..1f)
+                    Text(ctx.getString(R.string.water_angle,angle.toInt()))
+                    Slider(angle,{angle=it},valueRange=-90f..90f)
+                }
+            }},
             confirmButton={TextButton({
                 val water=tool==MarkupTool.Watermark
                 insert(Mark(page,tool,if(water) listOf(Offset(.08f,.4f),Offset(.92f,.6f))
-                    else listOf(Offset(.2f,.45f),Offset(.8f,.51f)),input))
+                    else listOf(Offset(.2f,.45f),Offset(.8f,.51f)),input,opacity=opacity,angle=angle))
             },enabled=input.isNotBlank()){Text(ctx.getString(R.string.edit_add))}})
         if(discard) AlertDialog({discard=false},title={Text(ctx.getString(R.string.edit_discard))},
             confirmButton={TextButton(exit){Text(ctx.getString(R.string.edit_close))}},
             dismissButton={TextButton({discard=false}){Text(ctx.getString(R.string.edit_cancel))}})
     }
+}
+
+@Composable private fun SignaturePad(close:()->Unit,add:(List<List<Offset>>)->Unit) {
+    val ctx=LocalContext.current
+    val file=remember { android.util.AtomicFile(File(ctx.noBackupFilesDir,"signature-v1")) }
+    var saved by remember { mutableStateOf(file.baseFile.exists()) }
+    var failed by remember { mutableStateOf(false) }
+    var keep by remember { mutableStateOf(false) }
+    var strokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
+    var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        if(saved) try {
+            strokes=withContext(Dispatchers.IO) {
+                java.io.DataInputStream(file.openRead()).use { stream ->
+                    List(stream.readInt().also { require(it in 1..32) }) {
+                        List(stream.readInt().also { require(it in 2..800) }) {
+                            Offset(stream.readFloat(),stream.readFloat())
+                        }
+                    }
+                }
+            }
+        } catch(_:java.io.IOException) { failed=true }
+          catch(_:IllegalArgumentException) { failed=true }
+    }
+    AlertDialog(onDismissRequest=close,title={Text(ctx.getString(R.string.studio_sign))},
+        text={ Column(Modifier.verticalScroll(rememberScrollState())) {
+            Canvas(Modifier.fillMaxWidth().height(150.dp).background(androidx.compose.ui.graphics.Color.White)
+                .pointerInput(Unit) {
+                    fun relative(p:Offset)=Offset((p.x/size.width).coerceIn(0f,1f),(p.y/size.height).coerceIn(0f,1f))
+                    detectDragGestures(onDragStart={current=listOf(relative(it))},
+                        onDragCancel={current=emptyList()},
+                        onDragEnd={
+                            if(current.size>1 && strokes.size<32) strokes=strokes+listOf(current)
+                            current=emptyList()
+                        }) { change,_ ->
+                            change.consume()
+                            if(current.size<800) current=current+relative(change.position)
+                        }
+                }) {
+                drawIntoCanvas { canvas ->
+                    (strokes+listOf(current)).filter { it.size>1 }.forEach {
+                        Mark(0,MarkupTool.Signature,it).paint(canvas.nativeCanvas,size.width,size.height,0)
+                    }
+                }
+            }
+            TextButton({strokes=emptyList()}) { Text(ctx.getString(R.string.pad_clear)) }
+            Row { Checkbox(keep,{keep=it}); Text(ctx.getString(R.string.pad_save)) }
+            if(saved) TextButton({file.delete();saved=file.baseFile.exists();failed=saved;strokes=emptyList()}) {
+                Text(ctx.getString(R.string.pad_forget))
+            }
+            if(failed) Text(ctx.getString(R.string.edit_file_error))
+        } },
+        confirmButton={TextButton({
+            try {
+                if(keep) {
+                    val out=file.startWrite()
+                    try {
+                        val stream=java.io.DataOutputStream(out.buffered())
+                        stream.writeInt(strokes.size)
+                        strokes.forEach { line ->
+                            stream.writeInt(line.size)
+                            line.forEach { stream.writeFloat(it.x);stream.writeFloat(it.y) }
+                        }
+                        stream.flush()
+                        file.finishWrite(out)
+                    } catch(e:java.io.IOException) { file.failWrite(out);throw e }
+                }
+                add(strokes)
+            } catch(_:java.io.IOException) { failed=true }
+        },enabled=strokes.isNotEmpty()) { Text(ctx.getString(R.string.edit_add)) }},
+        dismissButton={TextButton(close){Text(ctx.getString(R.string.edit_cancel))}})
 }

@@ -123,7 +123,23 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
                         progress="$it / ${files.size}"
                     }
                     Mode.OPT -> {
-                        val bytes=optimizePdf(context,first,result){ i,n -> active(); progress="$i / $n" }
+                        val bytes=if(quality!=Quality.HIGH) {
+                            val limit=if(quality==Quality.SMALL) 1000000L else 2000000L
+                            ReadingSession(first).use { pdf ->
+                                for((width,jpeg) in listOf(1500 to 88,1100 to 75,850 to 60,600 to 45,420 to 35)) {
+                                    active()
+                                    if(result.exists()) check(result.delete())
+                                    rasterPdf(result,pdf.count,jpeg) { index ->
+                                        active()
+                                        progress="${index+1} / ${pdf.count}"
+                                        pdf.image(index,width).copy(android.graphics.Bitmap.Config.ARGB_8888,false)
+                                    }
+                                    if(result.length()<limit) break
+                                }
+                            }
+                            require(result.length()<limit)
+                            result.length()
+                        } else optimizePdf(context,first,result){ i,n -> active(); progress="$i / $n" }
                         if(bytes>=total) {
                             sizes=total to bytes
                             status=R.string.cv_same
@@ -151,7 +167,12 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(mode.title),style=MaterialTheme.typography.titleLarge)
-                if(mode==Mode.OPT) Text(stringResource(R.string.cv_lossless))
+                if(mode==Mode.OPT) {
+                    PdfChoice(stringResource(R.string.size_presets).split('|'),quality.ordinal){
+                        quality=Quality.values()[it]
+                    }
+                    Text(stringResource(if(quality==Quality.HIGH) R.string.cv_lossless else R.string.flatten_notice))
+                }
                 if(job==null && ready==null) {
                     if(mode!=Mode.OPT) {
                         Text(stringResource(R.string.cv_quality))
@@ -182,6 +203,14 @@ internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:
                 if(ready!=null && job==null) Button({try { save.launch("AraVision.$ext") } catch(_:Exception){ status=R.string.cv_fail }}) {
                     Text(stringResource(R.string.cv_save))
                 }
+                if(ready!=null && job==null && !png) TextButton({
+                    val source=requireNotNull(ready)
+                    runTask {
+                        val copy=File(exportDir(context),"${java.util.UUID.randomUUID()}.$ext")
+                        source.copyTo(copy)
+                        withContext(Dispatchers.Main) { context.sendExports(listOf(copy),mime) }
+                    }
+                }) { Text(stringResource(R.string.share)) }
                 TextButton(::dismiss){Text(stringResource(if(job==null) R.string.close else R.string.pdf_cancel))}
             }
         }
