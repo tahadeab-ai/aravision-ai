@@ -263,53 +263,6 @@ class WorkspaceTest {
     @Test @Config(qualifiers="en-rUS-w360dp-h800dp-port-notnight") fun small()=checkHome(1f)
     @Test @Config(qualifiers="ar-rSA-ldrtl-w600dp-h960dp-port-night") fun arabic()=checkHome(2f)
     @Test @Config(qualifiers="en-rUS-w840dp-h420dp-land-night") fun landscape()=checkHome(2f)
-    @Test @Config(sdk=[31],qualifiers="en-rUS-w411dp-h920dp")
-    fun studioNavigation() {
-        ui.setContent { Workspace(dao) }
-        fun click(id:Int) {
-            val node=ui.onNodeWithText(ui.activity.getString(id))
-            if(!node.isDisplayed()) node.performScrollTo()
-            node.assertHasClickAction().performClick()
-        }
-        fun closeDialog(id:Int) {
-            ui.onNode(hasText(ui.activity.getString(id)) and hasAnyAncestor(isDialog())).performClick()
-        }
-        fun picker(id:Int) {
-            click(id)
-            val intent=requireNotNull(shadowOf(ui.activity).nextStartedActivityForResult).intent
-            Assert.assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT,intent.action)
-        }
-        fun dialog(id:Int,expected:Int,close:Int=R.string.close) {
-            click(id)
-            ui.onNode(hasText(ui.activity.getString(expected)) and hasAnyAncestor(isDialog())).assertExists()
-            closeDialog(close)
-        }
-        dialog(R.string.studio_compress,R.string.cv_pick)
-        dialog(R.string.studio_translation,R.string.summarize)
-        dialog(R.string.merge_docs,R.string.add_pdf,R.string.pdf_cancel)
-        picker(R.string.studio_sign)
-        picker(R.string.import_files)
-        click(R.string.studio_ai_hero)
-        ui.onNodeWithTag("nav-Tools").assertIsSelected()
-        for(id in listOf(R.string.book,R.string.studio_id,R.string.receipt,R.string.studio_board,
-            R.string.home_scan,R.string.batch,R.string.studio_restore,R.string.import_edit)) {
-            click(id)
-            ui.onNodeWithText("Close").assertExists().performClick()
-            ui.onNodeWithTag("nav-Tools").assertIsSelected()
-        }
-        for(id in listOf(R.string.cv_pdf,R.string.cv_page,R.string.cv_image,R.string.cv_opt))
-            dialog(id,R.string.cv_pick)
-        for(id in listOf(R.string.merge_docs,R.string.organize_docs))
-            dialog(id,R.string.add_pdf,R.string.pdf_cancel)
-        dialog(R.string.studio_translation,R.string.summarize)
-        for(id in listOf(R.string.read_pdf,R.string.studio_sign,R.string.import_files)) picker(id)
-        for(id in listOf(R.string.studio_ocr,R.string.open_library)) {
-            click(id)
-            ui.onNodeWithTag("nav-Library").assertIsSelected()
-            ui.onNodeWithTag("nav-Tools").performClick()
-        }
-    }
-
     private fun navigate(arabic:Boolean, granted:Boolean) {
         val app=shadowOf(ui.activity.application)
         val permission=android.Manifest.permission.CAMERA

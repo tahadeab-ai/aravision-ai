@@ -79,7 +79,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
             if(review.shot.split) Spread(session,review,!openGallery,glass)
             else Editor(session,review,dao,!openGallery,glass,done)
         }
-        else if(openGallery) ImportOnly(session,::exit)
+        else if(openGallery) ImportOnly(session,initialMode,::exit)
         else Capture(session,defaultAuto,initialMode,language,glass,::exit)
     }
 }
@@ -91,7 +91,7 @@ private fun SliderRow(content:@Composable RowScope.()->Unit){
 }
 
 @Composable
-private fun ColumnScope.ImportOnly(s:Session,exit:()->Unit) {
+private fun ColumnScope.ImportOnly(s:Session,initialMode:Int,exit:()->Unit) {
     var launched by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val picker=rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
         if(uris.isNotEmpty()) s.import(uris) else if(s.count==0) exit()
@@ -104,7 +104,7 @@ private fun ColumnScope.ImportOnly(s:Session,exit:()->Unit) {
     LaunchedEffect(Unit) {
         if(!launched && !s.busy && s.count==0 && !s.failed){
             launched=true
-            s.mode=Mode.AUTO
+            s.mode=if(initialMode==Mode.RESTORE.ordinal) Mode.RESTORE else Mode.AUTO
             s.checkpoint()
             pick()
         }

@@ -1,0 +1,83 @@
+package ai.tahadeab.aravision
+
+import androidx.activity.compose.setContent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.app.Activity
+import android.app.Instrumentation.ActivityResult
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.test.espresso.Espresso
+import androidx.test.espresso.intent.Intents
+import androidx.test.espresso.intent.matcher.IntentMatchers
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.*
+
+class StudioNavigationTest {
+    @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+
+    @Test fun studioNavigation() {
+        fun click(id:Int) {
+            val label=ui.activity.getString(id)
+            android.util.Log.i("AraUiTest","open $label")
+            val node=ui.onNodeWithText(label)
+            if(!node.isDisplayed()) node.performScrollTo()
+            node.assertHasClickAction().performClick()
+        }
+        fun picker(id:Int,photos:Boolean=false) {
+            Intents.init()
+            try {
+                Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_CANCELED,null))
+                click(id)
+                ui.waitUntil(10000) { Intents.getIntents().isNotEmpty() }
+                val action=Intents.getIntents().first().action
+                if(photos) check(action==Intent.ACTION_OPEN_DOCUMENT || action?.contains("PICK_IMAGES")==true)
+                else Assert.assertEquals(Intent.ACTION_OPEN_DOCUMENT,action)
+                ui.waitForIdle()
+            } finally { Intents.release() }
+        }
+        fun dialog(id:Int,expected:Int,close:Int=R.string.close) {
+            click(id)
+            ui.onNode(hasText(ui.activity.getString(expected)) and hasAnyAncestor(isDialog())).assertExists()
+            ui.onNode(hasText(ui.activity.getString(close)) and hasAnyAncestor(isDialog())).performClick()
+        }
+        ui.waitUntil(15000) { ui.onAllNodesWithText("Scan document").fetchSemanticsNodes().isNotEmpty() }
+        picker(R.string.studio_restore,true)
+        ui.waitUntil(10000) { ui.onAllNodesWithTag("nav-Home").fetchSemanticsNodes().isNotEmpty() }
+        dialog(R.string.studio_compress,R.string.cv_pick)
+        dialog(R.string.studio_translation,R.string.summarize)
+        dialog(R.string.merge_docs,R.string.add_pdf,R.string.pdf_cancel)
+        picker(R.string.studio_sign)
+        picker(R.string.import_files)
+        click(R.string.studio_ai_hero)
+        ui.onNodeWithTag("nav-Tools").assertIsSelected()
+        for(id in listOf(R.string.book,R.string.studio_id,R.string.receipt,R.string.studio_board,
+            R.string.home_scan,R.string.batch)) {
+            click(id)
+            ui.waitUntil(15000) { ui.onAllNodesWithText("Allow camera").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText("Close").assertExists().performClick()
+            ui.onNodeWithTag("nav-Tools").assertIsSelected()
+        }
+        for(id in listOf(R.string.studio_restore,R.string.import_edit)) {
+            picker(id,true)
+            ui.waitUntil(10000) { ui.onAllNodesWithTag("nav-Tools").fetchSemanticsNodes().isNotEmpty() }
+        }
+        for(id in listOf(R.string.cv_pdf,R.string.cv_page,R.string.cv_image,R.string.cv_opt))
+            dialog(id,R.string.cv_pick)
+        for(id in listOf(R.string.merge_docs,R.string.organize_docs))
+            dialog(id,R.string.add_pdf,R.string.pdf_cancel)
+        dialog(R.string.studio_translation,R.string.summarize)
+        for(id in listOf(R.string.read_pdf,R.string.studio_sign,R.string.import_files)) picker(id)
+        for(id in listOf(R.string.studio_ocr,R.string.open_library)) {
+            click(id)
+            ui.onNodeWithTag("nav-Library").assertIsSelected()
+            ui.onNodeWithTag("nav-Tools").performClick()
+        }
+    }
+
+}

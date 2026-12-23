@@ -21,6 +21,9 @@ grep -q 'OK (1 test)' runtime-evidence/interop.txt
 adb shell pm clear "$pkg"
 timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.BackupTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/backup.txt
 grep -q 'OK (1 test)' runtime-evidence/backup.txt
+adb shell pm clear "$pkg"
+timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.StudioNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/studio.txt
+grep -q 'OK (1 test)' runtime-evidence/studio.txt
 adb shell setprop log.tag.AraVisionCV DEBUG
 status=0
 for attempt in 1 2; do
