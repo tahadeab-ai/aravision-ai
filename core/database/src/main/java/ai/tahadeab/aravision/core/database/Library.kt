@@ -2,6 +2,9 @@ package ai.tahadeab.aravision.core.database
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
@@ -69,6 +72,8 @@ interface LibraryDao {
         addPlacements(placements)
         addLabels(labels)
     }
+    @RawQuery(observedEntities=[PageEntity::class])
+    fun textMatches(query:RoomRawQuery):Flow<List<String>>
     @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
     suspend fun storeText(pageId:String,text:String)
     @Insert suspend fun insertDocument(document: DocumentEntity)
@@ -80,7 +85,7 @@ interface LibraryDao {
 }
 
 @Database(entities = [DocumentEntity::class, PageEntity::class, Folder::class, Placement::class, Label::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 2, exportSchema = true)
+    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 3, exportSchema = true)
 abstract class LibraryDb : RoomDatabase() {
     abstract fun organization(): OrganizationDao
     abstract fun library(): LibraryDao
@@ -88,8 +93,32 @@ abstract class LibraryDb : RoomDatabase() {
     companion object {
         fun open(context: Context): LibraryDb =
             Room.databaseBuilder(context, LibraryDb::class.java, "library.db")
+                .addMigrations(TextMigration)
+                .addCallback(object:RoomDatabase.Callback() {
+                    override fun onCreate(connection:SQLiteConnection) = createTextIndex(connection)
+                })
                 .setDriver(BundledSQLiteDriver())
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .build()
     }
+}
+
+// Room 2.x does not model FTS5 virtual tables. Migration and fresh creation share SQL.
+private fun createTextIndex(db:SQLiteConnection) {
+    db.execSQL("CREATE VIRTUAL TABLE page_search USING fts5(pageId UNINDEXED, documentId UNINDEXED, body)")
+    db.execSQL("INSERT INTO page_search SELECT id,documentId,ocrText FROM pages WHERE ocrText IS NOT NULL")
+    db.execSQL("CREATE TRIGGER search_insert AFTER INSERT ON pages WHEN new.ocrText IS NOT NULL BEGIN INSERT INTO page_search VALUES(new.id,new.documentId,new.ocrText); END")
+    db.execSQL("CREATE TRIGGER search_delete AFTER DELETE ON pages BEGIN DELETE FROM page_search WHERE pageId=old.id; END")
+    db.execSQL("CREATE TRIGGER search_change AFTER UPDATE OF ocrText,documentId,id ON pages BEGIN DELETE FROM page_search WHERE pageId=old.id; INSERT INTO page_search SELECT new.id,new.documentId,new.ocrText WHERE new.ocrText IS NOT NULL; END")
+}
+
+private object TextMigration:Migration(2,3) {
+    override fun migrate(connection:SQLiteConnection) = createTextIndex(connection)
+}
+
+fun LibraryDao.findText(input:String):Flow<List<String>> {
+    val words=Regex("[\\p{L}\\p{N}]+").findAll(input.take(256)).take(12).map { "\"${it.value}\"*" }.toList()
+    if(words.isEmpty()) return kotlinx.coroutines.flow.flowOf(emptyList())
+    return textMatches(RoomRawQuery("SELECT DISTINCT documentId FROM page_search WHERE page_search MATCH ?",
+        onBindStatement={ it.bindText(1,words.joinToString(" AND ")) }))
 }

@@ -163,6 +163,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
 @Composable private fun TextExtraction(dao:LibraryDao,page:PageEntity,title:String) {
     val ctx=LocalContext.current
     var show by remember(page.id) { mutableStateOf(false) }
+    var translating by remember(page.id) { mutableStateOf(false) }
     var result by remember(page.id) { mutableStateOf(page.ocrText.orEmpty()) }
     var error by remember { mutableStateOf(false) }
     var task by remember { mutableStateOf<Job?>(null) }
@@ -210,6 +211,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
     val md=rememberLauncherForActivityResult(CreateDocument("text/markdown")) { save(it,false) }
     val pdf=rememberLauncherForActivityResult(CreateDocument("application/pdf")) { save(it,true) }
     TextButton({show=true}) { Text(stringResource(R.string.studio_ocr)) }
+    if(translating) TranslationDialog(result) { translating=false }
     if(show) AlertDialog(onDismissRequest={task?.cancel();show=false},
         title={Text(stringResource(R.string.studio_ocr))},
         text={Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -217,6 +219,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             if(task!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(result.isEmpty()) Text(stringResource(R.string.ocr_download))
             else {
+                TextButton({translating=true}) { Text(stringResource(R.string.translate_summary)) }
                 androidx.compose.foundation.text.selection.SelectionContainer { Text(result) }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton({androidx.core.content.ContextCompat.getSystemService(ctx,android.content.ClipboardManager::class.java)
@@ -247,4 +250,36 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             }
         }) { Text(stringResource(R.string.studio_ocr)) }},
         dismissButton={TextButton({task?.cancel();show=false}) { Text(stringResource(R.string.close)) }})
+}
+
+@Composable internal fun TranslationDialog(initial:String="",dismiss:()->Unit) {
+    val scope=rememberCoroutineScope()
+    var text by remember { mutableStateOf(initial) }
+    var output by remember { mutableStateOf("") }
+    var fromArabic by remember { mutableStateOf(initial.any { it.code in 0x600..0x6ff }) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest=dismiss,title={Text(stringResource(R.string.translate_summary))},
+        text={ Column(Modifier.verticalScroll(rememberScrollState())) {
+            OutlinedTextField(text,{text=it;output=""},enabled=!busy,maxLines=6)
+            FilterChip(fromArabic,{fromArabic=!fromArabic;output=""},{Text(if(fromArabic) "العربية → English" else "English → العربية")},enabled=!busy)
+            Text(stringResource(R.string.translate_note))
+            TextButton({output=ai.tahadeab.aravision.core.inference.summarizeLocal(text)},enabled=!busy && text.isNotBlank()) {
+                Text(stringResource(R.string.summarize))
+            }
+            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(error) Text(stringResource(R.string.model_network))
+            androidx.compose.foundation.text.selection.SelectionContainer { Text(output) }
+        } },
+        confirmButton={TextButton({
+            busy=true
+            error=false
+            scope.launch {
+                try { output=ai.tahadeab.aravision.core.inference.translateLocal(text,fromArabic) }
+                catch(e:CancellationException) { throw e }
+                catch(_:Exception) { error=true }
+                finally { busy=false }
+            }
+        },enabled=!busy && text.isNotBlank()){Text(stringResource(R.string.studio_translation))}},
+        dismissButton={TextButton(dismiss){Text(stringResource(R.string.close))}})
 }

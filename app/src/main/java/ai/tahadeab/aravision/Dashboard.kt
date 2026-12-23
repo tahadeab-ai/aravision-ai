@@ -45,10 +45,7 @@ internal fun Dashboard(
     }
     val matches by androidx.compose.runtime.key(search) { produceState<Set<String>>(emptySet(),search,dao) {
         if(search.isNotBlank()) {
-            val needle=search.trim()
-            dao.allPages().collect { pages ->
-                value=pages.filter { it.ocrText?.contains(needle,true)==true }.map { it.documentId }.toSet()
-            }
+            dao.findText(search).collect { value=it.toSet() }
         } else value=emptySet()
     } }
     val recent = remember(documents, search, prefs, catalog,matches) {
@@ -65,6 +62,8 @@ internal fun Dashboard(
     val editor = rememberOrganizer()
     val sign=rememberPdfPicker(true)
     val compress=rememberCompression()
+    var translate by remember { mutableStateOf(false) }
+    if(translate) TranslationDialog { translate=false }
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), state = scroll,
         contentPadding = PaddingValues(Ara.margin), horizontalArrangement = Arrangement.spacedBy(Ara.gap),
         verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
@@ -112,7 +111,7 @@ internal fun Dashboard(
                     Triple(R.string.merge_docs, batchIcon, { editor(true) }),
                     Triple(R.string.studio_sign, Icons.Default.Edit, sign),
                     Triple(R.string.studio_compress, receiptIcon, compress),
-                    Triple(R.string.studio_translation, translateIcon, tools)
+                    Triple(R.string.studio_translation, translateIcon, { translate=true })
                 )
                 val count = if (config.screenWidthDp / scale < 330) 2 else 4
                 shortcuts.chunked(count).forEach { group ->

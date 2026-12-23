@@ -273,4 +273,7 @@
     <string name="ocr_copy">نسخ</string>
     <string name="ocr_pdf">ملف PDF قابل للبحث</string>
     <string name="ocr_error">تعذرت معالجة الصفحة. تحقق من التنزيل ووضوح الصورة.</string>
+    <string name="translate_summary">ترجمة أو تلخيص</string>
+    <string name="translate_note">تتم الترجمة على الجهاز باستخدام Google ML Kit. تُنزّل بيانات اللغة عند أول ترجمة.</string>
+    <string name="summarize">تلخيص</string>
 </resources>

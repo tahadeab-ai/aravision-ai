@@ -16,6 +16,12 @@ dependencyResolutionManagement {
             includeGroupByRegex("com[.]android([.].*)?")
             includeGroupByRegex("com[.]google[.]testing[.].*")
             includeGroup("com.google.android.material")
+            includeGroup("com.google.mlkit")
+            includeGroup("com.google.android.gms")
+            includeGroup("com.google.firebase")
+            includeGroup("com.google.android.datatransport")
+            includeGroup("com.google.android.odml")
+            includeGroup("com.google.android.play")
         }
     }; mavenCentral()
         maven("https://jitpack.io") { content { includeGroup("cz.adaptech.tesseract4android") } }

@@ -289,11 +289,14 @@ private fun StudioCard(tool:Tool,modifier:Modifier,available:Boolean=true){
 
 @Composable
 internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, library: () -> Unit) {
+    var translation by remember { mutableStateOf(false) }
+    if(translation) TranslationDialog { translation=false }
     Page(R.string.studio_title) {
         ToolGroup(R.string.studio_ai,
             Tool(R.string.studio_restore,Icons.Default.Star) { scan(9,true) },
             Tool(R.string.import_edit,photoIcon) { scan(0,true) },
-            Tool(R.string.studio_ocr,Icons.Default.Search,library))
+            Tool(R.string.studio_ocr,Icons.Default.Search,library),
+            Tool(R.string.studio_translation,Icons.Default.Edit) { translation=true })
         ToolGroup(R.string.studio_capture,
             Tool(R.string.book, bookIcon) { scan(1,false) },
             Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },

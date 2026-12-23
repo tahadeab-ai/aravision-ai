@@ -273,4 +273,7 @@
     <string name="ocr_copy">Copy</string>
     <string name="ocr_pdf">Searchable PDF</string>
     <string name="ocr_error">Could not process this page. Check the download and image clarity.</string>
+    <string name="translate_summary">Translate or summarize</string>
+    <string name="translate_note">Translation uses Google ML Kit on this device. The first translation downloads language data.</string>
+    <string name="summarize">Summarize</string>
 </resources>

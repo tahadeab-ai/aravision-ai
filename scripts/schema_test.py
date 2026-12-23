@@ -33,3 +33,23 @@ plan = [row[-1] for row in current.execute("EXPLAIN QUERY PLAN " + sql, ("Tax*",
 for index in ("index_documents_title", "index_Label_tag"):
     assert any("SEARCH" in row and index in row for row in plan), plan
 print("Room v2: indexed title and tag prefix ranges OK")
+
+# SQLite virtual tables are managed by the Room migration, outside the entity list.
+import re
+v3=json.loads(next(Path("core/database/schemas").glob("*/3.json")).read_text())["database"]
+assert v3["version"]==3 and v3["entities"]==v2["entities"]
+source=next(Path("core/database/src/main").rglob("Library.kt")).read_text()
+sql=re.findall(r'db.execSQL\("([^"]+)"\)',source)
+assert len(sql)==5
+with sqlite3.connect(":memory:") as migration:
+    migration.execute("CREATE TABLE pages(id TEXT PRIMARY KEY,documentId TEXT,ocrText TEXT)")
+    migration.execute("INSERT INTO pages VALUES('p','d','invoice فاتورة')")
+    for statement in sql: migration.execute(statement)
+    def matches(word):
+        return migration.execute("SELECT documentId FROM page_search WHERE page_search MATCH ?",(word,)).fetchall()
+    assert matches("فاتور*")==[("d",)]
+    migration.execute("UPDATE pages SET ocrText='receipt'")
+    assert matches("invoice")==[] and matches("receipt")==[("d",)]
+    migration.execute("DELETE FROM pages")
+    assert matches("receipt")==[]
+print("FTS5 migration, update and removal OK")
