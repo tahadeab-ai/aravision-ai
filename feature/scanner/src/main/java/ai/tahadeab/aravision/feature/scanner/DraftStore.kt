@@ -141,7 +141,7 @@ internal class DraftStore(root:File, scans:File,
             val id=UUID.nameUUIDFromBytes((job.id+"-"+size).toByteArray()).toString()
             val dir=output(job.id)
             add(PageEntity(id,job.id,size,child(dir,id+"_orig."+shot.file.extension).path,
-                child(dir,id+"_proc.jpg").path))
+                child(dir,id+if(job.mode==Mode.ID && size==0) "_a4.jpg" else "_proc.jpg").path))
         }
     }
     fun publish(file:File, write:(java.io.FileOutputStream)->Unit) {

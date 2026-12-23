@@ -264,4 +264,9 @@
     <string name="pad_forget">Forget saved signature</string>
     <string name="size_presets">Light · under 1 MB|Balanced · under 2 MB|High quality</string>
     <string name="flatten_notice">Size targets convert pages to images. Text and links will no longer be interactive.</string>
+    <string name="vault_title">Private vault</string>
+    <string name="vault_in">Move to vault</string>
+    <string name="vault_out">Remove from vault</string>
+    <string name="vault_lock">Lock vault</string>
+    <string name="vault_note">Private documents are excluded from backups.</string>
 </resources>

@@ -139,7 +139,7 @@ internal suspend fun shareDocuments(ctx: Context, docs: List<DocumentEntity>, gr
             docs.forEach { doc ->
                 val pages = groups.getValue(doc.id)
                 require(pages.size in 1..100)
-                val images = pages.map { checkedSource(root,it.processedPath ?: it.originalPath) }
+                val images = pages.outputSheets().map { checkedSource(root,it.processedPath ?: it.originalPath) }
                 val target = File(dir,"document-" + UUID.randomUUID() + ".pdf")
                 files.add(target)
                 createPdf(target,images,PdfOptions(),::decode,{ job.ensureActive() },{})
@@ -153,3 +153,6 @@ internal suspend fun shareDocuments(ctx: Context, docs: List<DocumentEntity>, gr
         throw failure
     }
 }
+
+internal fun List<PageEntity>.outputSheets() =
+    if(size==2 && first().processedPath?.endsWith("_a4.jpg")==true) take(1) else this

@@ -355,6 +355,10 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 withContext(Dispatchers.IO){
                     val dir=store.output(doc)
                     check(dir.isDirectory || dir.mkdirs())
+                    val sheet=if(job.mode==Mode.ID && job.shots.size==2)
+                        Bitmap.createBitmap(1654,2339,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+                    else null
+                    try {
                     var index=0
                     for(shot in job.shots){
                         ensureActive()
@@ -378,12 +382,26 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                                     enhance(source,edit.preset,edit.tune)
                                 else Vision.render(source,edit.corners,
                                     edit.preset,edit.turns,if(shot.split) side to edit.rtl else null,edit.tune)
-                                try { store.publish(proc){
+                                try {
+                                    if(sheet!=null) {
+                                        val y=if(index==1) 800f else 1539f
+                                        val scale=minOf(674f/output.width,425f/output.height)
+                                        val w=output.width*scale/2
+                                        val h=output.height*scale/2
+                                        android.graphics.Canvas(sheet).drawBitmap(output,null,
+                                            android.graphics.RectF(827f-w,y-h,827f+w,y+h),
+                                            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                                    }
+                                    if(sheet==null || index!=1) store.publish(proc){
                                     check(output.compress(Bitmap.CompressFormat.JPEG,getApplication<Application>().getSharedPreferences("workspace",0).getInt("quality",95).coerceIn(75,95),it))
                                 } } finally { if(output!==source)output.recycle() }
                             }
                         } finally { source.recycle() }
                     }
+                    if(sheet!=null) store.publish(File(requireNotNull(pages.first().processedPath))) {
+                        check(sheet.compress(Bitmap.CompressFormat.JPEG,96,it))
+                    }
+                    } finally { sheet?.recycle() }
                 }
                 currentCoroutineContext().ensureActive()
                 attempted=true

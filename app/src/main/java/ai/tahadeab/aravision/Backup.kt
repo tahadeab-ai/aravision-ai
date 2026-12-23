@@ -202,6 +202,10 @@ internal suspend fun exportBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPre
     val sources=ai.tahadeab.aravision.feature.scanner.recoverableSources(drafts,root)
     var s=snapshot(dao,p).copy(folders=org.folders().first(),placements=org.placements().first(),
         labels=org.labels().first())
+    val hidden=p.getStringSet("private_ids",emptySet()).orEmpty()
+    s=s.copy(docs=s.docs.filterNot { it.id in hidden },pages=s.pages.filterNot { it.documentId in hidden },
+        placements=s.placements.filterNot { it.documentId in hidden },labels=s.labels.filterNot { it.documentId in hidden },
+        stars=s.stars-hidden,archived=s.archived-hidden,trash=s.trash-hidden)
     if(sources.isNotEmpty()){
         val doc=DocumentEntity(UUID.randomUUID().toString(),title,System.currentTimeMillis())
         s=s.copy(docs=s.docs+doc,pages=s.pages+sources.mapIndexed { index,file ->

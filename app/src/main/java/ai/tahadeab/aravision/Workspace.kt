@@ -60,13 +60,27 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     }
     val language=settings.language
     val theme=settings.theme
-    val hide=settings.hide
+    var privateIds by remember { mutableStateOf(prefs.getStringSet("private_ids",emptySet()).orEmpty().toSet()) }
+    var vault by remember { mutableStateOf(false) }
+    val hide=settings.hide || vault
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var previous by rememberSaveable { mutableIntStateOf(0) }
+    val host=base as? androidx.fragment.app.FragmentActivity
     val system=LocalConfiguration.current
+    DisposableEffect(host) {
+        val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
+            if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP && vault) {
+                vault=false
+                opened=null
+            }
+        }
+        host?.lifecycle?.addObserver(observer)
+        onDispose { host?.lifecycle?.removeObserver(observer) }
+    }
+    LaunchedEffect(tab) { if(tab!=2) vault=false }
     val config=remember(system,language) { Configuration(system).apply {
         val selectedLocale=when(language){
             1->Locale("ar")
@@ -99,7 +113,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     val homeScroll=rememberLazyGridState()
     val search = rememberSaveable { mutableStateOf("") }
     val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
-    val back:()->Unit={ if(opened!=null)opened=null else tab=if(tab==1)previous else 0 }
+    val back:()->Unit={ if(opened!=null)opened=null else if(vault) vault=false else tab=if(tab==1)previous else 0 }
     BackHandler(tab!=0 || opened!=null){back()}
     CompositionLocalProvider(LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
@@ -134,10 +148,25 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                         }
                         tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
                         tab==4->ToolsScreen(scan,importFiles) { tab=2 }
-                        else->DocumentRoute(dao,organization,tab,opened,back) { catalog,docs,loading,dbError,retry ->
+                        else->DocumentRoute(dao,organization,tab,opened,back,privateIds,vault && tab==2) { catalog,docs,loading,dbError,retry ->
                             if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
                                 homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it})
-                            else Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,loading,dbError,retry) { opened=it }
+                            else key(vault) {
+                                Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,loading,dbError,retry,
+                                    vault,{ ids ->
+                                        if(vault && ids.isEmpty()) vault=false
+                                        else if(host!=null) authenticateVault(host,ctx) {
+                                            if(tab==2 && opened==null) {
+                                                if(ids.isEmpty()) vault=true
+                                                else {
+                                                    val next=if(vault) privateIds-ids else privateIds+ids
+                                                    if(prefs.edit().putStringSet("private_ids",next).commit()) privateIds=next
+                                                    else android.widget.Toast.makeText(ctx,R.string.error_db,android.widget.Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    }) { opened=it }
+                            }
                         }
                     }
                     }
@@ -148,7 +177,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
 }
 
 @Composable
-private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,opened:String?,back:()->Unit,
+private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,opened:String?,back:()->Unit,privateIds:Set<String>,vault:Boolean,
     content:@Composable (Catalog,List<DocumentEntity>,Boolean,Boolean,()->Unit)->Unit){
     var retry by remember { mutableIntStateOf(0) }
     var dbError by remember(dao,retry) { mutableStateOf(false) }
@@ -156,7 +185,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
         remember { dao.recent().catch { dbError=true; emit(emptyList()) } }
             .collectAsStateWithLifecycle(initialValue=null as List<DocumentEntity>?)
     }
-    val docs=rows.orEmpty()
+    val docs=rows.orEmpty().filter { (it.id in privateIds)==vault }
     val catalog by key(organization,retry) {
         remember { catalogFlow(organization).catch { dbError=true } }
             .collectAsStateWithLifecycle(Catalog())
@@ -173,7 +202,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
 }
 
 @Composable private fun Shelf(importFiles:()->Unit,organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
-    prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,open:(String)->Unit){
+    prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,vault:Boolean,changeVault:(Set<String>)->Unit,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
@@ -185,7 +214,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
         remember { dao.allPages().catch { pageError=true; emit(emptyList()) } }
             .collectAsStateWithLifecycle(initialValue=null as List<PageEntity>?)
     }
-    val groups=remember(pages){pages.orEmpty().groupBy { it.documentId }}
+    val groups=remember(pages,docs){val ids=docs.map { it.id }.toSet(); pages.orEmpty().filter { it.documentId in ids }.groupBy { it.documentId }}
     val scope=rememberCoroutineScope()
     val ctx=LocalContext.current
     var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
@@ -271,6 +300,9 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     }
                     AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
                     AraFilterChip(stringResource(R.string.import_files),false,onClick=importFiles)
+                    AraFilterChip(stringResource(if(vault) R.string.vault_lock else R.string.vault_title),vault) {
+                        changeVault(emptySet())
+                    }
                     types.forEach { type ->
                         AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
                     }
@@ -296,6 +328,9 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                 }
                 if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
                     Text(selection.size.toString())
+                    TextButton(enabled=!copying,onClick={changeVault(selection.toSet());finishSelection()}) {
+                        Text(stringResource(if(vault) R.string.vault_out else R.string.vault_in))
+                    }
                     if(folder!=2) TextButton(enabled=!copying && selection.size<=20,onClick={
                         val targets=docs.filter { it.id in selection }
                         copying=true
@@ -461,4 +496,21 @@ private val LocalWorkspaceResources = staticCompositionLocalOf<android.content.r
 internal fun workspaceString(@androidx.annotation.StringRes id: Int, vararg args: Any): String {
     val resources = LocalWorkspaceResources.current ?: LocalContext.current.resources
     return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+}
+
+private fun authenticateVault(host:androidx.fragment.app.FragmentActivity,ctx:Context,success:()->Unit) {
+    val prompt=androidx.biometric.BiometricPrompt(host,androidx.core.content.ContextCompat.getMainExecutor(host),
+        object:androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result:androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                if(!host.isFinishing && !host.isDestroyed) success()
+            }
+            override fun onAuthenticationError(errorCode:Int,errString:CharSequence) {
+                android.widget.Toast.makeText(ctx,errString,android.widget.Toast.LENGTH_LONG).show()
+            }
+        })
+    prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+        .setTitle(ctx.getString(R.string.vault_title))
+        .setSubtitle(ctx.getString(R.string.vault_note))
+        .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL).build())
 }

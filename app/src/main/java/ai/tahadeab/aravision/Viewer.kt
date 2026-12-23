@@ -129,8 +129,9 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         }
         var readOriginal by rememberSaveable(doc.id){ mutableStateOf(false) }
         if(readOriginal) pdf?.let { PdfReader(it,"document.pdf",doc.id){readOriginal=false} }
-        val pager=rememberPagerState { items.size }
-        fun path(i:Int)=items[i].let { if(original && pdf==null) it.originalPath else it.processedPath?:it.originalPath }
+        val visible=if(original) items else items.outputSheets()
+        val pager=rememberPagerState { visible.size }
+        fun path(i:Int)=visible[i.coerceIn(visible.indices)].let { if(original && pdf==null) it.originalPath else it.processedPath?:it.originalPath }
         HorizontalPager(pager,Modifier.weight(1f)) { i ->
             var zoom by remember(i,original){mutableFloatStateOf(1f)}
             var pan by remember(i,original){mutableStateOf(Offset.Zero)}
@@ -148,10 +149,10 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         }
         if(message!=0) Text(stringResource(message))
         Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(R.string.page,pager.currentPage+1,items.size))
+            Text(stringResource(R.string.page,pager.currentPage+1,visible.size))
             if(pdf!=null) TextButton({readOriginal=true}){ Text(stringResource(R.string.original_pdf)) }
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
-            PdfExport(doc.title,items.indices.map { path(it) },!busy)
+            PdfExport(doc.title,visible.indices.map { path(it) },!busy)
             TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
             TextButton(enabled=!busy,onClick={export(path(pager.currentPage),null)}){Text(stringResource(R.string.share))}
         }

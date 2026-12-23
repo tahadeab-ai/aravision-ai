@@ -264,4 +264,9 @@
     <string name="pad_forget">حذف التوقيع المحفوظ</string>
     <string name="size_presets">خفيف · أقل من ١ ميجابايت|متوازن · أقل من ٢ ميجابايت|جودة عالية</string>
     <string name="flatten_notice">يحوّل الضغط حسب الحجم الصفحات إلى صور، فتفقد إمكانية تحديد النص وفتح الروابط.</string>
+    <string name="vault_title">خزنة خاصة بالبصمة</string>
+    <string name="vault_in">نقل إلى الخزنة</string>
+    <string name="vault_out">إخراج من الخزنة</string>
+    <string name="vault_lock">قفل الخزنة</string>
+    <string name="vault_note">لا تشمل النسخ الاحتياطية مستندات الخزنة.</string>
 </resources>
