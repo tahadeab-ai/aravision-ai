@@ -396,6 +396,9 @@ class RuntimeNavigationTest {
         tap("English")
         tap("Light")
         destination("Home")
+        // The recent-document checks deliberately scrolled the persisted Home grid.
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        ui.onNodeWithText("AraVision AI").assertIsDisplayed()
         ui.onNodeWithContentDescription("Scan").performClick()
         ui.onNodeWithText("Allow camera").assertExists()
         val scenario=ui.activityRule.scenario

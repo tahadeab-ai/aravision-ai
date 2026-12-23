@@ -23,7 +23,12 @@ dependencyResolutionManagement {
             includeGroup("com.google.android.odml")
             includeGroup("com.google.android.play")
         }
-    }; mavenCentral()
+    }
+        // Same Maven Central mirror used by the Robolectric CI runtime.
+        maven("https://maven-central.storage-download.googleapis.com/maven2") {
+            content { includeModule("org.robolectric","nativeruntime-dist-compat") }
+        }
+        mavenCentral()
         maven("https://jitpack.io") { content { includeGroup("cz.adaptech.tesseract4android") } }
     }
 }
