@@ -200,6 +200,11 @@ internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> 
         Section(R.string.scanner_preferences, scanIcon) {
             Toggle(R.string.automatic, R.string.auto_desc, state.auto) { state.auto = it }
             HorizontalDivider()
+            Options(
+                R.string.scanner_engine_title,
+                listOf(R.string.scanner_engine_mlkit, R.string.scanner_engine_standalone).map { stringResource(it) },
+                state.scannerEngine.coerceIn(0, 1)
+            ) { state.scannerEngine = it }
             Options(R.string.default_mode, listOf(R.string.auto_mode, R.string.book, R.string.receipt, R.string.batch)
                 .map { stringResource(it) }, state.mode) { state.mode = it }
             val labels = remember(locale) {

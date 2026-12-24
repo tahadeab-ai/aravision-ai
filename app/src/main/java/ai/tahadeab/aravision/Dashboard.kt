@@ -117,8 +117,7 @@ internal fun Dashboard(
                 shortcuts.chunked(count).forEach { group ->
                     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
                         group.forEach { (title, icon, action) ->
-                            AraToolCard(stringResource(title), icon, Modifier.weight(1f).fillMaxHeight(), action,
-                                if(title==R.string.studio_id) stringResource(R.string.id_hint) else null)
+                            AraToolCard(stringResource(title), icon, Modifier.weight(1f).fillMaxHeight(), action, null)
                         }
                     }
                 }
