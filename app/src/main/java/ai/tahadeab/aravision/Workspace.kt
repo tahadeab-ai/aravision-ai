@@ -276,7 +276,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var askOpen by remember { mutableStateOf(false) }
     var ledgerOpen by remember { mutableStateOf(false) }
     if (askOpen) AskLibraryDialog(dao, openDocument = open) { askOpen = false }
-    if (ledgerOpen) ReceiptLedgerDialog(dao, selectedIds = selection) { ledgerOpen = false; finishSelection() }
+    if (ledgerOpen) ReceiptLedgerDialog(dao, selectedIds = selection) { ledgerOpen = false; selection = emptySet(); selecting = false }
     val info by produceState<Map<String,LibraryInfo>>(emptyMap(),groups,attempt) {
         try { value=withContext(Dispatchers.IO) { inspectPages(groups) } }
         catch(e:CancellationException){ throw e }

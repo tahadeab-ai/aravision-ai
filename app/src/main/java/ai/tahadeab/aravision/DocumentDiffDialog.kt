@@ -16,9 +16,8 @@ import ai.tahadeab.aravision.core.common.DocumentDiff
 import ai.tahadeab.aravision.core.database.LibraryDao
 import ai.tahadeab.aravision.core.inference.OfflineText
 import ai.tahadeab.aravision.core.opencv.TextModels
+import ai.tahadeab.aravision.core.pdf.PdfTextExtractor
 import ai.tahadeab.aravision.feature.scanner.decode
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.io.File
@@ -54,7 +53,7 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
                 tmp.outputStream().use { input.copyTo(it) }
             }
             if (mime.contains("pdf")) {
-                PDDocument.load(tmp).use { doc -> PDFTextStripper().getText(doc).orEmpty() }
+                PdfTextExtractor.extract(tmp)
             } else {
                 val root = File(ctx.noBackupFilesDir, "ocr")
                 TextModels.prepare(root, requireNotNull(currentCoroutineContext()[Job]))

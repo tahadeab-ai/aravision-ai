@@ -18,8 +18,8 @@ object ReceiptLedger {
         val total: Double?,
     )
 
-    private val isoDate = Regex("\\b(20\\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\\d|3[01]))\\b")
-    private val dmyDate = Regex("\\b((?:0?[1-9]|[12]\\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:20\\d{2}|\\d{2}))\\b")
+    private val isoDate = Regex("\\b(20\\d{2}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\\d|0?[1-9]))\\b")
+    private val dmyDate = Regex("\\b((?:3[01]|[12]\\d|0?[1-9])[-/.](?:1[0-2]|0?[1-9])[-/.](?:20\\d{2}|\\d{2}))\\b")
     private val currencyMap = listOf(
         Regex("\\b(SAR|SR|ر\\.س|ريال)\\b", RegexOption.IGNORE_CASE) to "SAR",
         Regex("\\b(AED|د\\.إ|درهم)\\b", RegexOption.IGNORE_CASE) to "AED",

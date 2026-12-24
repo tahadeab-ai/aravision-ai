@@ -12,8 +12,6 @@ import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
 import ai.tahadeab.aravision.core.opencv.TextModels
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.flow.first
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -117,7 +115,7 @@ private enum class Mode(val title:Int) {
                     try {
                         readMedia(context.contentResolver, uri, src, 33554432L)
                         val text = if (isPdf) {
-                            PDDocument.load(src).use { doc -> PDFTextStripper().getText(doc).orEmpty() }
+                            PdfTextExtractor.extract(src)
                         } else {
                             val vlm = AraDegDocRuntime(
                                 nativeLibDir = File(context.applicationInfo.nativeLibraryDir),
