@@ -72,6 +72,7 @@
     <string name="tone_doc">Document</string>
     <string name="tone_binary">Black &amp; white</string>
     <string name="tone_adaptive">Adaptive</string>
+    <string name="tone_erase_ink">Erase ink</string>
     <string name="tone_light">Brightness</string>
     <string name="tone_contrast">Contrast</string>
     <string name="tone_saturation">Saturation</string>

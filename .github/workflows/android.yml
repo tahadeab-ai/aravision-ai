@@ -1,7 +1,7 @@
 name: Android M2
 on:
   push:
-    branches: [main, feat/v0.3.0-glass-ncnn-ota, feat/v0.4.0-ai-studio-polish, feat/v0.5.0-hybrid-ai-studio]
+    branches: [main, feat/v0.3.0-glass-ncnn-ota, feat/v0.4.0-ai-studio-polish, feat/v0.5.0-hybrid-ai-studio, feat/v0.6.0-camscanner-plus-ai]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -eo pipefail
           tests() {
-            ./gradlew :core:database:testDebugUnitTest :core:opencv:testDebugUnitTest :feature:scanner:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --stacktrace
+            ./gradlew :core:common:testDebugUnitTest :core:database:testDebugUnitTest :core:opencv:testDebugUnitTest :core:pdf:testDebugUnitTest :core:inference:testDebugUnitTest :feature:scanner:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --stacktrace
           }
           if ! tests; then
             grep -Rq 'Failed to fetch maven artifact org.robolectric:android-all-instrumented' app/build/test-results feature/scanner/build/test-results 2>/dev/null || {

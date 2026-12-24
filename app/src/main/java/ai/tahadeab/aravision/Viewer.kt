@@ -131,6 +131,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         }
         var readOriginal by rememberSaveable(doc.id){ mutableStateOf(false) }
         if(readOriginal) pdf?.let { PdfReader(it,"document.pdf",doc.id){readOriginal=false} }
+        var eraseInk by rememberSaveable(doc.id){ mutableStateOf(false) }
         val visible=if(original) items else items.outputSheets()
         val pager=rememberPagerState { visible.size }
         fun path(i:Int)=visible[i.coerceIn(visible.indices)].let { if(original && pdf==null) it.originalPath else it.processedPath?:it.originalPath }
@@ -141,12 +142,26 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 zoom=(zoom*factor).coerceIn(1f,5f)
                 pan=if(zoom==1f) Offset.Zero else pan+delta
             }
+            val currentPath = path(i)
+            val filtered by produceState<Bitmap?>(null, currentPath, eraseInk) {
+                value = if (!eraseInk) null else withContext(Dispatchers.IO) {
+                    runCatching {
+                        val src = decode(checkedSource(File(ctx.filesDir, "scans"), currentPath), 1600)
+                        try {
+                            ai.tahadeab.aravision.core.opencv.enhance(src, ai.tahadeab.aravision.core.opencv.Preset.ERASE_HANDWRITING)
+                        } finally { src.recycle() }
+                    }.getOrNull()
+                }
+            }
             Box(Modifier.fillMaxSize().graphicsLayer { clip=true }) {
-                Picture(path(i),1600,Modifier.fillMaxSize().transformable(state,canPan={zoom>1f})
+                val transformMod = Modifier.fillMaxSize().transformable(state,canPan={zoom>1f})
                     .graphicsLayer { scaleX=zoom;scaleY=zoom
                         translationX=pan.x.coerceIn(-size.width*(zoom-1)/2,size.width*(zoom-1)/2)
                         translationY=pan.y.coerceIn(-size.height*(zoom-1)/2,size.height*(zoom-1)/2)
-                    })
+                    }
+                val bmp = filtered
+                if (eraseInk && bmp != null) Image(bmp.asImageBitmap(), null, transformMod)
+                else Picture(currentPath,1600,transformMod)
             }
         }
         if(message!=0) Text(stringResource(message))
@@ -154,6 +169,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             Text(stringResource(R.string.page,pager.currentPage+1,visible.size))
             if(pdf!=null) TextButton({readOriginal=true}){ Text(stringResource(R.string.original_pdf)) }
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
+            FilterChip(eraseInk,{eraseInk=!eraseInk},{Text(stringResource(R.string.filter_erase_ink))})
             TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
             PdfExport(doc.title,visible.indices.map { path(it) },!busy)
             TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
@@ -308,6 +324,13 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 job.ensureActive()
                 check(text.isNotBlank())
                 dao.storeText(page.id,text)
+                val intel = ai.tahadeab.aravision.core.common.DocumentIntelligence.analyze(text)
+                if (intel.expiryEpochMs != null) {
+                    runCatching { dao.updateExpiry(page.documentId, intel.expiryEpochMs) }
+                }
+                if (intel.tags.isNotEmpty()) {
+                    runCatching { dao.addLabels(intel.tags.map { Label(page.documentId, it) }) }
+                }
                 if(page.position==0 && Regex(".*_\\d{4}-\\d{2}-\\d{2}(_\\d+)?").matches(title)) {
                     val line=text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
                         .filter { it.isLetterOrDigit() || it==' ' }.trim().take(48).replace(' ','_')
@@ -382,6 +405,17 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                             }
                             "image/jpeg"
                         }
+                        "long" -> {
+                            val target = next("jpg")
+                            ai.tahadeab.aravision.core.pdf.LongImageExporter.export(
+                                sources = sources,
+                                output = target,
+                                png = false,
+                                decodePage = { f, edge -> decode(f, edge) },
+                                active = { job.ensureActive() },
+                            )
+                            "image/jpeg"
+                        }
                         "txt","md" -> {
                             val text=dao.pages(doc.id).outputSheets().map { requireNotNull(it.ocrText) }
                             next(kind).writeText(text.joinToString("\n\n"))
@@ -430,6 +464,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 TextButton({send("pdf",2000000L)}) { Text("PDF < 2 MB") }
                 TextButton({send("pdf",1000000L)}) { Text("PDF < 1 MB") }
                 TextButton({send("jpg")}) { Text("JPEG") }
+                TextButton({send("long")}) { Text(stringResource(R.string.cv_long_image)) }
                 Text(stringResource(R.string.share_text_note))
                 Row {
                     TextButton({send("txt")}) { Text(".txt") }

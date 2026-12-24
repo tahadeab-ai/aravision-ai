@@ -9,7 +9,12 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "documents", indices = [Index("updatedAt"), Index("title")])
-data class DocumentEntity(@PrimaryKey val id: String, val title: String, val updatedAt: Long)
+data class DocumentEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val updatedAt: Long,
+    val expiryEpochMs: Long? = null,
+)
 
 @Entity(
     tableName = "pages",
@@ -41,6 +46,8 @@ data class PageEntity(
 interface LibraryDao {
     @Query("UPDATE documents SET title=:title WHERE id=:id")
     suspend fun rename(id:String,title:String)
+    @Query("UPDATE documents SET expiryEpochMs=:expiryEpochMs WHERE id=:id")
+    suspend fun updateExpiry(id:String,expiryEpochMs:Long?)
     @Query("SELECT * FROM pages WHERE documentId=:id ORDER BY position LIMIT 1")
     suspend fun cover(id:String):PageEntity?
     @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
@@ -74,6 +81,8 @@ interface LibraryDao {
     }
     @RawQuery(observedEntities=[PageEntity::class])
     fun textMatches(query:RoomRawQuery):Flow<List<String>>
+    @RawQuery
+    suspend fun searchPageIds(query:RoomRawQuery):List<String>
     @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
     suspend fun storeText(pageId:String,text:String)
     @Insert suspend fun insertDocument(document: DocumentEntity)
@@ -85,15 +94,21 @@ interface LibraryDao {
 }
 
 @Database(entities = [DocumentEntity::class, PageEntity::class, Folder::class, Placement::class, Label::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 3, exportSchema = true)
+    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 4, exportSchema = true)
 abstract class LibraryDb : RoomDatabase() {
     abstract fun organization(): OrganizationDao
     abstract fun library(): LibraryDao
 
     companion object {
+        val ExpiryMigration = object : Migration(3, 4) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE documents ADD COLUMN expiryEpochMs INTEGER")
+            }
+        }
+
         fun open(context: Context): LibraryDb =
             Room.databaseBuilder(context, LibraryDb::class.java, "library.db")
-                .addMigrations(TextMigration)
+                .addMigrations(TextMigration, ExpiryMigration)
                 .addCallback(object:RoomDatabase.Callback() {
                     override fun onCreate(connection:SQLiteConnection) = createTextIndex(connection)
                 })
@@ -121,4 +136,11 @@ fun LibraryDao.findText(input:String):Flow<List<String>> {
     if(words.isEmpty()) return kotlinx.coroutines.flow.flowOf(emptyList())
     return textMatches(RoomRawQuery("SELECT DISTINCT documentId FROM page_search WHERE page_search MATCH ?",
         onBindStatement={ it.bindText(1,words.joinToString(" AND ")) }))
+}
+
+suspend fun LibraryDao.searchMatchingPageIds(input:String):List<String> {
+    val words=Regex("[\\p{L}\\p{N}]+").findAll(input.take(256)).take(12).map { "\"${it.value}\"*" }.toList()
+    if(words.isEmpty()) return emptyList()
+    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search WHERE page_search MATCH ? LIMIT 40",
+        onBindStatement={ it.bindText(1,words.joinToString(" OR ")) }))
 }

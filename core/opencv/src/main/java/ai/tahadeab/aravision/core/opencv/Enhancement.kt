@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import kotlinx.coroutines.*
 import kotlin.math.*
 
-enum class Preset { ORIGINAL, MAGIC_COLOR, GRAYSCALE, BW_HIGH_CONTRAST, AUTO, BINARY }
+enum class Preset { ORIGINAL, MAGIC_COLOR, GRAYSCALE, BW_HIGH_CONTRAST, AUTO, BINARY, ERASE_HANDWRITING }
 data class Tune(val light:Int=0,val contrast:Int=0,val saturation:Int=0,val sharp:Int=0,
                 val noise:Int=0,val shadows:Int=0,val warmth:Int=0) {
     init {
@@ -36,7 +36,8 @@ internal fun process(pixels:IntArray,width:Int,first:Int,rows:Int,p:Preset,t:Tun
     }
     val document=p==Preset.MAGIC_COLOR
     val auto=p==Preset.AUTO
-    val contrast=100+t.contrast+if(document) 15 else if(auto) 10 else 0
+    val eraseInk=p==Preset.ERASE_HANDWRITING
+    val contrast=100+t.contrast+if(document) 15 else if(auto) 10 else if(eraseInk) 18 else 0
     val saturation=100+t.saturation+if(auto) 12 else 0
     fun tone(value:Int)=((value-128)*contrast/100+128+t.light*2/3).coerceIn(0,255)
     return IntArray(width*rows){ i ->
@@ -59,10 +60,22 @@ internal fun process(pixels:IntArray,width:Int,first:Int,rows:Int,p:Preset,t:Tun
         val adjusted=gray+(t.sharp-smooth)*detail/100+lift*strength/100+
             (if(auto) (255-gray)*gray/650 else 0)
         val level=tone(adjusted)
+        val maxChannel=maxOf(red,green,blue)
+        val sat=if(maxChannel==0) 0 else chroma*255/maxChannel
+        // Suppress colored pen ink (blue/red/green/purple) and faint gray pencil strokes,
+        // while keeping dark neutral printed text crisp on white paper.
+        val isColoredInk=eraseInk && sat>=52 && chroma>=28 && (blue>red+18 || red>blue+18 || green>red+22)
+        val isFaintPencil=eraseInk && gray>=115 && gray<=230 && chroma<30 && (bg-gray)<58
         val mono=when(p){
             Preset.GRAYSCALE -> level
             Preset.BINARY -> if(level>=128)255 else 0
             Preset.BW_HIGH_CONTRAST -> if(level>=bg-12)255 else 0
+            Preset.ERASE_HANDWRITING -> when {
+                isColoredInk -> 255
+                isFaintPencil -> 255
+                gray < 105 && chroma < 45 -> (gray * 3 / 5).coerceIn(0, 255)
+                else -> maxOf(level, (level + 255) / 2).coerceIn(0, 255)
+            }
             else -> -1
         }
         fun channel(shift:Int,bias:Int)=if(mono>=0) mono else

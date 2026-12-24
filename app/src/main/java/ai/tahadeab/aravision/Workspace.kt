@@ -194,7 +194,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                             }){tab=2}
                         }
                         tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
-                        tab==4->ToolsScreen(scan,importFiles) { tab=2 }
+                        tab==4->ToolsScreen(scan,importFiles, { tab=2 }, dao = dao, openDocument = { opened = it; tab = 2 })
                         else->DocumentRoute(dao,organization,tab,opened,back,privateIds,vault && tab==2) { catalog,docs,loading,dbError,retry ->
                             if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
                                 homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it})
@@ -273,6 +273,10 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var selecting by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var askOpen by remember { mutableStateOf(false) }
+    var ledgerOpen by remember { mutableStateOf(false) }
+    if (askOpen) AskLibraryDialog(dao, openDocument = open) { askOpen = false }
+    if (ledgerOpen) ReceiptLedgerDialog(dao, selectedIds = selection) { ledgerOpen = false; finishSelection() }
     val info by produceState<Map<String,LibraryInfo>>(emptyMap(),groups,attempt) {
         try { value=withContext(Dispatchers.IO) { inspectPages(groups) } }
         catch(e:CancellationException){ throw e }
@@ -347,6 +351,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     }
                     AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
                     AraFilterChip(stringResource(R.string.import_files),false,onClick=importFiles)
+                    AraFilterChip(stringResource(R.string.rag_title),false){ askOpen = true }
                     types.forEach { type ->
                         AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
                     }
@@ -381,6 +386,9 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     Text(selection.size.toString())
                     TextButton(enabled=!copying,onClick={changeVault(selection.toSet());finishSelection()}) {
                         Text(stringResource(if(vault) R.string.vault_out else R.string.vault_in))
+                    }
+                    TextButton(enabled=!copying,onClick={ ledgerOpen = true }) {
+                        Text(stringResource(R.string.ledger_export_csv))
                     }
                     if(folder!=2) TextButton(enabled=!copying && selection.size<=20,onClick={
                         val targets=docs.filter { it.id in selection }

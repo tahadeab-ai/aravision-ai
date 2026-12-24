@@ -52,4 +52,21 @@ class EnhancementTest {
             assertArrayEquals(full.copyOfRange(96*41,full.size),strip)
         }
     }
+    @Test fun eraseHandwritingSuppressesColoredInkAndPencil(){
+        val white=gray(245)
+        val blackText=gray(15)
+        val bluePen=0xff1e56d9.toInt()
+        val redPen=0xffd62828.toInt()
+        val faintPencil=gray(185)
+        val src=IntArray(32*32){white}
+        src[10]=blackText
+        src[11]=bluePen
+        src[12]=redPen
+        src[13]=faintPencil
+        val out=process(src,32,0,32,Preset.ERASE_HANDWRITING,Tune(),4)
+        assertTrue("Printed black text must stay dark", (out[10] and 255) < 40)
+        assertEquals("Blue pen ink must be erased to white", gray(255), out[11])
+        assertEquals("Red pen ink must be erased to white", gray(255), out[12])
+        assertEquals("Faint pencil must be erased to white", gray(255), out[13])
+    }
 }

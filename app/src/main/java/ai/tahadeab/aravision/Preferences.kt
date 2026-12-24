@@ -299,32 +299,50 @@ private fun StudioCard(tool:Tool,modifier:Modifier,available:Boolean=true){
 }
 
 @Composable
-internal fun ToolsScreen(scan: (Int, Boolean) -> Unit, importFiles: () -> Unit, library: () -> Unit) {
+internal fun ToolsScreen(
+    scan: (Int, Boolean) -> Unit,
+    importFiles: () -> Unit,
+    library: () -> Unit,
+    dao: ai.tahadeab.aravision.core.database.LibraryDao? = null,
+    openDocument: (String) -> Unit = {},
+) {
     var translation by remember { mutableStateOf(false) }
+    var qrOpen by remember { mutableStateOf(false) }
+    var pageNumOpen by remember { mutableStateOf(false) }
+    var diffOpen by remember { mutableStateOf(false) }
+    var ragOpen by remember { mutableStateOf(false) }
     if(translation) TranslationDialog { translation=false }
+    if(qrOpen) QrStudioDialog { qrOpen=false }
+    if(pageNumOpen) PageNumberingDialog { pageNumOpen=false }
+    if(diffOpen) DocumentDiffDialog(dao) { diffOpen=false }
+    if(ragOpen && dao != null) AskLibraryDialog(dao, openDocument = openDocument) { ragOpen=false }
     Page(R.string.studio_title) {
         ToolGroup(R.string.studio_ai,
+            Tool(R.string.rag_title, askAiIcon) { if (dao != null) ragOpen = true else library() },
             Tool(R.string.studio_restore,Icons.Default.Star) { scan(9,true) },
             Tool(R.string.import_edit,photoIcon) { scan(0,true) },
             Tool(R.string.studio_ocr,Icons.Default.Search,library),
-            Tool(R.string.studio_translation,Icons.Default.Edit) { translation=true })
+            Tool(R.string.studio_translation,Icons.Default.Send) { translation=true })
         ToolGroup(R.string.studio_capture,
             Tool(R.string.book, bookIcon) { scan(1,false) },
             Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },
             Tool(R.string.receipt, receiptIcon) { scan(2,false) },
-            Tool(R.string.studio_board, Icons.Default.Edit) { scan(7,false) },
+            Tool(R.string.studio_board, Icons.Default.Create) { scan(7,false) },
             Tool(R.string.home_scan, scanIcon) { scan(0,false) },
-            Tool(R.string.batch, batchIcon) { scan(3,false) })
+            Tool(R.string.batch, batchIcon) { scan(3,false) },
+            Tool(R.string.qr_studio_title, qrIcon) { qrOpen = true })
         val editor=rememberOrganizer()
         val open=rememberPdfPicker()
         val sign=rememberPdfPicker(true)
         ToolGroup(R.string.studio_pdf,
             Tool(R.string.read_pdf,bookIcon,open),
-            Tool(R.string.merge_docs,batchIcon){editor(true)},
+            Tool(R.string.merge_docs,mergeIcon){editor(true)},
             Tool(R.string.organize_docs,Icons.Default.List){editor(false)},
-            Tool(R.string.studio_sign,Icons.Default.Edit,sign))
+            Tool(R.string.studio_sign,Icons.Default.Edit,sign),
+            Tool(R.string.page_numbers_title,pageNumberIcon){ pageNumOpen = true },
+            Tool(R.string.diff_title,diffIcon){ diffOpen = true })
         Detail(stringResource(R.string.pdf_instructions))
-        ConversionTools()
+        ConversionTools(dao)
         ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library,Icons.Default.List,library))
     }
 }

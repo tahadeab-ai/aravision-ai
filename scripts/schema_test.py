@@ -53,3 +53,18 @@ with sqlite3.connect(":memory:") as migration:
     migration.execute("DELETE FROM pages")
     assert matches("receipt")==[]
 print("FTS5 migration, update and removal OK")
+
+v4 = json.loads(next(Path("core/database/schemas").glob("*/4.json")).read_text())["database"]
+assert v4["version"] == 4
+v4_docs = next(e for e in v4["entities"] if e["tableName"] == "documents")
+assert any(f["columnName"] == "expiryEpochMs" for f in v4_docs["fields"])
+with sqlite3.connect(":memory:") as m4:
+    for e in v3["entities"]:
+        for stmt in [e, *e.get("indices", [])]:
+            m4.execute(stmt["createSql"].replace("${TABLE_NAME}", e["tableName"]))
+    m4.execute("INSERT INTO documents(id,title,updatedAt) VALUES('d1','Passport',100)")
+    m4.execute("ALTER TABLE documents ADD COLUMN expiryEpochMs INTEGER")
+    assert m4.execute("SELECT id,title,updatedAt,expiryEpochMs FROM documents").fetchall() == [("d1", "Passport", 100, None)]
+    m4.execute("UPDATE documents SET expiryEpochMs=1800000000000 WHERE id='d1'")
+    assert m4.execute("SELECT expiryEpochMs FROM documents WHERE id='d1'").fetchone()[0] == 1800000000000
+print("Room v3 -> v4 ExpiryMigration OK")

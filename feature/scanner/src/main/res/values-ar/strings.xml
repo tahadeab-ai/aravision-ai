@@ -72,6 +72,7 @@
     <string name="tone_doc">مستند</string>
     <string name="tone_binary">أبيض وأسود</string>
     <string name="tone_adaptive">عتبة تكيفية</string>
+    <string name="tone_erase_ink">مسح الخط</string>
     <string name="tone_light">السطوع</string>
     <string name="tone_contrast">التباين</string>
     <string name="tone_saturation">التشبّع</string>

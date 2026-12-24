@@ -4,8 +4,17 @@ import ai.tahadeab.aravision.workspaceString as stringResource
 import ai.tahadeab.aravision.feature.scanner.readMedia
 import ai.tahadeab.aravision.feature.scanner.PDF_TYPE
 
+import ai.tahadeab.aravision.core.database.LibraryDao
+import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
+import ai.tahadeab.aravision.core.inference.OfflineText
+import ai.tahadeab.aravision.core.opencv.DetectorModels
+import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
+import ai.tahadeab.aravision.core.opencv.TextModels
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import kotlinx.coroutines.flow.first
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
@@ -34,17 +43,283 @@ private enum class Mode(val title:Int) {
     return { show=true }
 }
 
-@Composable internal fun ConversionTools() {
+@Composable internal fun ConversionTools(dao: LibraryDao? = null) {
     var mode by remember { mutableStateOf<Mode?>(null) }
     var protectMode by remember { mutableStateOf<Boolean?>(null) }
+    var wordOpen by remember { mutableStateOf(false) }
+    var longImageOpen by remember { mutableStateOf(false) }
+    var ledgerOpen by remember { mutableStateOf(false) }
     ToolGroup(R.string.cv_title, *(Mode.values().map {
-        Tool(it.title, if(it==Mode.IMAGE || it==Mode.PAGE) photoIcon else batchIcon){ mode=it }
+        val icon = when (it) {
+            Mode.PDF -> imagesToPdfIcon
+            Mode.PAGE -> photoIcon
+            Mode.IMAGE -> Icons.Default.Build
+            Mode.OPT -> compressIcon
+        }
+        Tool(it.title, icon) { mode = it }
     } + listOf(
-        Tool(R.string.pdf_protect, Icons.Default.Lock){ protectMode = true },
-        Tool(R.string.pdf_unlock, Icons.Default.Edit){ protectMode = false },
+        Tool(R.string.cv_word, wordIcon) { wordOpen = true },
+        Tool(R.string.cv_long_image, longImageIcon) { longImageOpen = true },
+        Tool(R.string.ledger_title, ledgerIcon) { ledgerOpen = true },
+        Tool(R.string.pdf_protect, Icons.Default.Lock) { protectMode = true },
+        Tool(R.string.pdf_unlock, unlockIcon) { protectMode = false },
     )).toTypedArray())
-    mode?.let { Converter(it){mode=null} }
+    mode?.let { Converter(it) { mode = null } }
     protectMode?.let { encrypt -> PdfSecurityDialog(encrypt) { protectMode = null } }
+    if (wordOpen) WordExportDialog(dao) { wordOpen = false }
+    if (longImageOpen) LongImageDialog { longImageOpen = false }
+    if (ledgerOpen && dao != null) ReceiptLedgerDialog(dao) { ledgerOpen = false }
+}
+
+@Composable private fun WordExportDialog(dao: LibraryDao?, close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var staged by remember { mutableStateOf<File?>(null) }
+    var savedDocs by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(dao) {
+        if (dao != null) {
+            runCatching { savedDocs = dao.recent().first().map { it.id to it.title } }
+        }
+    }
+    val saveDocx = rememberLauncherForActivityResult(
+        CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    ) { uri ->
+        val f = staged
+        if (uri != null && f != null) {
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { saveDocument(context, uri, f) }
+                    status = R.string.cv_done
+                } catch (_: Exception) {
+                    status = R.string.cv_fail
+                } finally {
+                    f.delete()
+                    staged = null
+                    busy = false
+                }
+            }
+        }
+    }
+    val pickSource = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        status = 0
+        scope.launch {
+            try {
+                val out = withContext(Dispatchers.IO) {
+                    val mime = context.contentResolver.getType(uri).orEmpty()
+                    val isPdf = mime.contains("pdf")
+                    val src = File.createTempFile("word-in-", if (isPdf) ".pdf" else ".img", context.cacheDir)
+                    val dst = File.createTempFile("word-out-", ".docx", context.cacheDir)
+                    try {
+                        readMedia(context.contentResolver, uri, src, 33554432L)
+                        val text = if (isPdf) {
+                            PDDocument.load(src).use { doc -> PDFTextStripper().getText(doc).orEmpty() }
+                        } else {
+                            val vlm = AraDegDocRuntime(
+                                nativeLibDir = File(context.applicationInfo.nativeLibraryDir),
+                                modelsDir = File(context.filesDir, "models/vlm"),
+                                cacheDir = context.cacheDir,
+                                releaseDetector = { runCatching { NcnnYoloSegDetector(context.filesDir, DetectorModels).release() } },
+                            )
+                            if (vlm.canRunVlm()) vlm.ocr(src.readBytes())
+                            else {
+                                val root = File(context.noBackupFilesDir, "ocr")
+                                TextModels.prepare(root, requireNotNull(coroutineContext[Job]))
+                                val bmp = decode(src, 2200)
+                                try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                            }
+                        }
+                        DocxWriter.write(dst, "AraVision", text)
+                        dst
+                    } finally { src.delete() }
+                }
+                staged = out
+                saveDocx.launch("AraVision.docx")
+            } catch (_: Exception) {
+                status = R.string.cv_fail
+            } finally { busy = false }
+        }
+    }
+    Dialog(close) {
+        AraGlassSurface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.cv_word), style = MaterialTheme.typography.titleLarge)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (status != 0) Text(stringResource(status))
+                Button(enabled = !busy, onClick = {
+                    runCatching { pickSource.launch(arrayOf("application/pdf", "image/*")) }.onFailure { status = R.string.cv_fail }
+                }) { Text(stringResource(R.string.cv_pick)) }
+                if (savedDocs.isNotEmpty() && dao != null) {
+                    Text(stringResource(R.string.diff_from_library), style = MaterialTheme.typography.labelSmall)
+                    savedDocs.take(6).forEach { (id, docTitle) ->
+                        OutlinedButton(enabled = !busy, onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val dst = withContext(Dispatchers.IO) {
+                                        val body = dao.pages(id).mapNotNull { it.ocrText }.joinToString("\n\n")
+                                        File.createTempFile("word-lib-", ".docx", context.cacheDir).also {
+                                            DocxWriter.write(it, docTitle, body)
+                                        }
+                                    }
+                                    staged = dst
+                                    saveDocx.launch("$docTitle.docx")
+                                } catch (_: Exception) {
+                                    status = R.string.cv_fail
+                                } finally { busy = false }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(docTitle, maxLines = 1) }
+                    }
+                }
+                TextButton(close) { Text(stringResource(R.string.close)) }
+            }
+        }
+    }
+}
+
+@Composable private fun LongImageDialog(close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var png by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableIntStateOf(0) }
+    var staged by remember { mutableStateOf<File?>(null) }
+    val save = rememberLauncherForActivityResult(CreateDocument(if (png) "image/png" else "image/jpeg")) { uri ->
+        val f = staged
+        if (uri != null && f != null) {
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { saveDocument(context, uri, f) }
+                    status = R.string.cv_done
+                } catch (_: Exception) {
+                    status = R.string.cv_fail
+                } finally {
+                    f.delete()
+                    staged = null
+                    busy = false
+                }
+            }
+        }
+    }
+    val pick = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        busy = true
+        status = 0
+        scope.launch {
+            try {
+                val out = withContext(Dispatchers.IO) {
+                    val dir = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "long-").toFile()
+                    val dst = File.createTempFile("long-out-", if (png) ".png" else ".jpg", context.cacheDir)
+                    try {
+                        val files = uris.take(30).mapIndexed { i, u ->
+                            File(dir, "$i.img").also { f -> readMedia(context.contentResolver, u, f, 16_777_216L) }
+                        }
+                        LongImageExporter.export(
+                            sources = files,
+                            output = dst,
+                            png = png,
+                            decodePage = { f, edge -> decode(f, edge) },
+                        )
+                        dst
+                    } finally { dir.deleteRecursively() }
+                }
+                staged = out
+                save.launch(if (png) "AraVision-Long.png" else "AraVision-Long.jpg")
+            } catch (_: Exception) {
+                status = R.string.cv_fail
+            } finally { busy = false }
+        }
+    }
+    Dialog(close) {
+        AraGlassSurface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.cv_long_image), style = MaterialTheme.typography.titleLarge)
+                PdfChoice(listOf("JPEG", "PNG"), if (png) 1 else 0) { png = it == 1 }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (status != 0) Text(stringResource(status))
+                Button(enabled = !busy, onClick = {
+                    runCatching { pick.launch(arrayOf("image/*")) }.onFailure { status = R.string.cv_fail }
+                }) { Text(stringResource(R.string.cv_pick)) }
+                TextButton(close) { Text(stringResource(R.string.close)) }
+            }
+        }
+    }
+}
+
+@Composable internal fun PageNumberingDialog(close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var position by remember { mutableStateOf(PageNumbering.Position.BOTTOM_CENTER) }
+    var format by remember { mutableStateOf(PageNumbering.Format.NUMBER_OF_TOTAL) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableIntStateOf(0) }
+    var staged by remember { mutableStateOf<File?>(null) }
+    val save = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
+        val f = staged
+        if (uri != null && f != null) {
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { saveDocument(context, uri, f) }
+                    status = R.string.cv_done
+                } catch (_: Exception) {
+                    status = R.string.cv_fail
+                } finally {
+                    f.delete()
+                    staged = null
+                    busy = false
+                }
+            }
+        }
+    }
+    val pick = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        status = 0
+        scope.launch {
+            try {
+                val out = withContext(Dispatchers.IO) {
+                    val src = File.createTempFile("num-in-", ".pdf", context.cacheDir)
+                    val dst = File.createTempFile("num-out-", ".pdf", context.cacheDir)
+                    try {
+                        readMedia(context.contentResolver, uri, src, 33554432L)
+                        PageNumbering.stamp(src, dst, PageNumbering.Options(position = position, format = format))
+                        dst
+                    } finally { src.delete() }
+                }
+                staged = out
+                save.launch("AraVision-Numbered.pdf")
+            } catch (_: Exception) {
+                status = R.string.cv_fail
+            } finally { busy = false }
+        }
+    }
+    Dialog(close) {
+        AraGlassSurface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.page_numbers_title), style = MaterialTheme.typography.titleLarge)
+                PdfChoice(
+                    listOf(stringResource(R.string.page_num_pos_left), stringResource(R.string.page_num_pos_center), stringResource(R.string.page_num_pos_right)),
+                    position.ordinal,
+                ) { position = PageNumbering.Position.values()[it] }
+                PdfChoice(
+                    listOf(stringResource(R.string.page_num_format_single), stringResource(R.string.page_num_format_total)),
+                    format.ordinal,
+                ) { format = PageNumbering.Format.values()[it] }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (status != 0) Text(stringResource(status))
+                Button(enabled = !busy, onClick = {
+                    runCatching { pick.launch(arrayOf("application/pdf")) }.onFailure { status = R.string.cv_fail }
+                }) { Text(stringResource(R.string.cv_pick)) }
+                TextButton(close) { Text(stringResource(R.string.close)) }
+            }
+        }
+    }
 }
 
 @Composable private fun PdfSecurityDialog(encrypt: Boolean, close: () -> Unit) {

@@ -45,7 +45,7 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
         catch(_:OutOfMemoryError){thumbs.clear()}
     }
     val names=listOf(R.string.original,R.string.tone_doc,R.string.gray,R.string.tone_adaptive,
-        R.string.tone_auto,R.string.tone_binary)
+        R.string.tone_auto,R.string.tone_binary,R.string.tone_erase_ink)
     val controls=listOf(R.string.tone_light,R.string.tone_contrast,R.string.tone_saturation,
         R.string.tone_sharp,R.string.tone_noise,R.string.tone_shadow,R.string.tone_warmth)
     val t=r.tune
@@ -55,7 +55,7 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f))){
         Column {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                for(p in listOf(Preset.ORIGINAL,Preset.AUTO,Preset.MAGIC_COLOR,Preset.GRAYSCALE,Preset.BINARY,Preset.BW_HIGH_CONTRAST)){
+                for(p in listOf(Preset.ORIGINAL,Preset.AUTO,Preset.MAGIC_COLOR,Preset.GRAYSCALE,Preset.BINARY,Preset.BW_HIGH_CONTRAST,Preset.ERASE_HANDWRITING)){
                     val active=p==r.preset && (p!=Preset.ORIGINAL || t==Tune())
                     Surface(onClick={apply(r.copy(preset=p,tune=if(p==Preset.ORIGINAL) Tune() else t))},
                         enabled=enabled,shape=MaterialTheme.shapes.medium,
