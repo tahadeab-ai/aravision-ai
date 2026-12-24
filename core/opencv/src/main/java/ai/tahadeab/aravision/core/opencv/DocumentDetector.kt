@@ -114,11 +114,30 @@ class NcnnYoloSegDetector(filesDir:File,registry:DetectorRegistry):DocumentDetec
             Imgproc.findContours(binary,contours,hierarchy,Imgproc.RETR_EXTERNAL,Imgproc.CHAIN_APPROX_SIMPLE)
             val largest=contours.maxByOrNull { Imgproc.contourArea(it) } ?: return null
             if(Imgproc.contourArea(largest)<512)return null
-            largest.convertTo(curve,CvType.CV_32F)
-            Imgproc.approxPolyDP(curve,poly,Imgproc.arcLength(curve,true)*.025,true)
-            val points=if(poly.total()==4L)poly.toArray() else Array(4){Point()}.also { Imgproc.minAreaRect(curve).points(it) }
-            val quad=Geometry.order(points.map { Geometry.Pt((it.x/79).coerceIn(0.0,1.0),(it.y/79).coerceIn(0.0,1.0)) }.toTypedArray())
-            return if(Geometry.validCrop(quad))DetectionResult(quad,id) else null
+            val hullIdx=MatOfInt()
+            val hullPoints=try {
+                Imgproc.convexHull(largest,hullIdx)
+                val srcPts=largest.toArray()
+                hullIdx.toArray().map { srcPts[it] }.toTypedArray()
+            } finally { hullIdx.release() }
+            val hullCurve=MatOfPoint2f(*hullPoints)
+            try {
+                val peri=Imgproc.arcLength(hullCurve,true)
+                var bestQuad:Array<Point>?=null
+                for(eps in doubleArrayOf(0.015,0.02,0.025,0.035,0.045,0.06,0.08)) {
+                    Imgproc.approxPolyDP(hullCurve,poly,peri*eps,true)
+                    if(poly.total()==4L) {
+                        bestQuad=poly.toArray()
+                        break
+                    }
+                }
+                val points=bestQuad ?: Array(4){Point()}.also { Imgproc.minAreaRect(hullCurve).points(it) }
+                val rawQuad=Geometry.order(points.map { Geometry.Pt((it.x/79).coerceIn(0.0,1.0),(it.y/79).coerceIn(0.0,1.0)) }.toTypedArray())
+                val refined=refineCornersWithGradient(rawQuad,yPlane,width,height)
+                return if(Geometry.validCrop(refined))DetectionResult(refined,id)
+                    else if(Geometry.validCrop(rawQuad))DetectionResult(rawQuad,id)
+                    else null
+            } finally { hullCurve.release() }
         } finally {
             contours.forEach { it.release() }
             hierarchy.release(); curve.release(); poly.release(); binary.release()
@@ -157,4 +176,38 @@ fun DocumentDetector.detectBitmap(bitmap:Bitmap):Array<Geometry.Pt>? {
         uv[2*i+1]=(128+((128*r-107*g-21*b) shr 8)).coerceIn(0,255).toByte()
     }
     return detect(y,uv,w,h,0)?.quad
+}
+
+// Local gradient-edge refinement snaps coarse 80x80 mask corners toward crisp page edges.
+internal fun refineCornersWithGradient(
+    quad:Array<Geometry.Pt>,
+    yPlane:ByteArray,
+    width:Int,
+    height:Int,
+    radiusPx:Int=8
+):Array<Geometry.Pt> {
+    if(width<32 || height<32 || yPlane.size!=width*height) return quad
+    return Array(quad.size) { idx ->
+        val cx=(quad[idx].x*(width-1)).toInt().coerceIn(radiusPx+1,width-radiusPx-2)
+        val cy=(quad[idx].y*(height-1)).toInt().coerceIn(radiusPx+1,height-radiusPx-2)
+        var bestX=cx
+        var bestY=cy
+        var bestScore=-1
+        for(dy in -radiusPx..radiusPx) {
+            val y=cy+dy
+            val row=y*width
+            for(dx in -radiusPx..radiusPx) {
+                val x=cx+dx
+                val gx=kotlin.math.abs((yPlane[row+x+1].toInt() and 255)-(yPlane[row+x-1].toInt() and 255))
+                val gy=kotlin.math.abs((yPlane[row+width+x].toInt() and 255)-(yPlane[row-width+x].toInt() and 255))
+                val score=gx+gy
+                if(score>bestScore) {
+                    bestScore=score
+                    bestX=x
+                    bestY=y
+                }
+            }
+        }
+        if(bestScore>=28) Geometry.Pt(bestX.toDouble()/(width-1),bestY.toDouble()/(height-1)) else quad[idx]
+    }
 }

@@ -235,7 +235,7 @@
     <string name="first_scan">Start your first scan</string>
     <string name="model_partial">Resume download</string>
     <string name="model_ready">Files verified</string>
-    <string name="model_pack">Model files only. Local inference is unavailable in this build.</string>
+    <string name="model_pack">On-device VLM inference ready when model files are verified.</string>
     <string name="studio_capture">Smart Capture</string>
     <string name="studio_id">ID 2-in-1</string>
     <string name="studio_board">Whiteboard</string>
@@ -280,4 +280,18 @@
     <string name="share_full">Original PDF or full-size scans</string>
     <string name="share_text_note">Extract text on each page before sharing text.</string>
     <string name="id_hint">Both sides on one page</string>
+    <string name="scanner_engine_title">Scanner engine</string>
+    <string name="scanner_engine_mlkit">Pro Scanner (ML Kit · On-Device)</string>
+    <string name="scanner_engine_standalone">Standalone Scanner (YOLO11n-seg v1.1.0 + OpenCV)</string>
+    <string name="export_docx">Export Word (.docx)</string>
+    <string name="pdf_protect">Protect PDF</string>
+    <string name="pdf_unlock">Unlock PDF</string>
+    <string name="pdf_password_hint">Enter PDF password</string>
+    <string name="ask_document">Ask Document</string>
+    <string name="ask_document_hint">Ask a question about this page…</string>
+    <string name="qr_business_card">QR &amp; Business Card</string>
+    <string name="add_contact">Add to Contacts</string>
+    <string name="share_original">Original</string>
+    <string name="share_under_2mb">Under 2 MB</string>
+    <string name="share_under_1mb">Under 1 MB</string>
 </resources>
