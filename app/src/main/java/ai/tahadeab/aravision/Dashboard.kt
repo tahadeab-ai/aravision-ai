@@ -90,7 +90,7 @@ internal fun Dashboard(
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                 val tile = Modifier.weight(1f).fillMaxHeight()
                 AraActionCard(stringResource(R.string.home_scan), scanIcon, tile, detail=stringResource(R.string.studio_scan_hint), onClick = startScan)
-                AraActionCard(stringResource(R.string.rag_title), askAiIcon, tile, detail=stringResource(R.string.studio_input), onClick={ askLibrary = true })
+                AraActionCard(stringResource(R.string.studio_ai_hero), Icons.Default.Star, tile, detail=stringResource(R.string.studio_input), onClick=tools)
             }
         }
         item(span=full) {
@@ -100,6 +100,15 @@ internal fun Dashboard(
                 }
                 AraGlassSurface(Modifier.weight(1f).padding(3.dp),shape=Ara.capsule) {
                     TextButton(modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(6.dp),onClick=importFiles) { Icon(Icons.Default.List,null,Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.import_files)) }
+                }
+            }
+        }
+        item(span = full) {
+            AraGlassSurface(Modifier.fillMaxWidth(), shape = Ara.capsule, raised = false) {
+                TextButton(modifier = Modifier.fillMaxWidth(), onClick = { askLibrary = true }) {
+                    Icon(askAiIcon, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.rag_title))
                 }
             }
         }

@@ -31,7 +31,9 @@ class WorkspaceTest {
         override suspend fun cover(id:String):PageEntity?=null
         override suspend fun pages(id:String)=emptyList<PageEntity>()
         override suspend fun rename(id:String,title:String)=Unit
+        override suspend fun updateExpiry(id:String,expiryEpochMs:Long?)=Unit
         override fun textMatches(query:androidx.room.RoomRawQuery)=kotlinx.coroutines.flow.flowOf(emptyList<String>())
+        override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
         override suspend fun storeText(pageId:String,text:String) = Unit
         override suspend fun insertDocument(document:DocumentEntity)=Unit
         override suspend fun addFolders(rows:List<Folder>)=Unit
