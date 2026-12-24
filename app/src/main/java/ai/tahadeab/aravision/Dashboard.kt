@@ -108,7 +108,7 @@ internal fun Dashboard(
                     Triple(R.string.batch, batchIcon, { scan(3, false) }),
                     Triple(R.string.studio_id, Icons.Default.Person, { scan(5, false) }),
                     Triple(R.string.studio_restore, Icons.Default.Star, { scan(9,true) }),
-                    Triple(R.string.merge_docs, batchIcon, { editor(true) }),
+                    Triple(R.string.merge_docs, Icons.Default.Add, { editor(true) }),
                     Triple(R.string.studio_sign, Icons.Default.Edit, sign),
                     Triple(R.string.studio_compress, receiptIcon, compress),
                     Triple(R.string.studio_translation, translateIcon, { translate=true })

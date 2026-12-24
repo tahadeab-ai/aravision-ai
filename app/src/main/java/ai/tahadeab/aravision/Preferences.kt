@@ -61,6 +61,9 @@ internal class WorkspaceSettings(private val prefs: SharedPreferences) {
     var auto: Boolean
         get() = flag("auto")
         set(value) { prefs.edit().putBoolean("auto", value).apply() }
+    var scannerEngine: Int
+        get() = number("scanner_engine", 0)
+        set(value) { prefs.edit().putInt("scanner_engine", value).apply() }
     var hide: Boolean
         get() = flag("hide")
         set(value) { prefs.edit().putBoolean("hide", value).apply() }

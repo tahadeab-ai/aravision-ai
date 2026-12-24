@@ -246,9 +246,18 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.mandatorySystemGestures).padding(8.dp)) {
             Column(Modifier.fillMaxSize().padding(end=rail),
                 horizontalAlignment=Alignment.CenterHorizontally) {
-                glass {
+                Surface(
+                    color = Color(0xA60B1020),
+                    contentColor = Color.White,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                ) {
                     SliderRow {
-                        TextButton(onClick=exit,enabled=available){Text(stringResource(R.string.exit_scan))}
+                        TextButton(
+                            onClick = exit,
+                            enabled = available,
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                        ) { Text(stringResource(R.string.exit_scan), color = Color.White) }
                         if(ready) Toggle(R.string.lock_capture,auto,available){
                             cancel()
                             s.failed=false
@@ -259,7 +268,11 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                             Toggle(R.string.torch,torch,available){torch=!torch;flashOn=false}
                         }
 
-                        TextButton(onClick=language,enabled=available){Text(stringResource(R.string.switch_language))}
+                        TextButton(
+                            onClick = language,
+                            enabled = available,
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                        ) { Text(stringResource(R.string.switch_language), color = Color.White) }
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
