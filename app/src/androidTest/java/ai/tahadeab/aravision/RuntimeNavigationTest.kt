@@ -315,7 +315,7 @@ class RuntimeNavigationTest {
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan_",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         paired("library-list")
-        ui.onNodeWithText("New folder").performScrollTo().performClick()
+        ui.onNodeWithText("+ New folder").performScrollTo().performClick()
         ui.onNodeWithTag("folder-input").performTextInput("Receipts")
         ui.onNodeWithText("Save").performClick()
         waitText("Receipts")

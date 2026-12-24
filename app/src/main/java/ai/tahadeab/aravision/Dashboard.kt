@@ -108,7 +108,7 @@ internal fun Dashboard(
                     Triple(R.string.batch, batchIcon, { scan(3, false) }),
                     Triple(R.string.studio_id, Icons.Default.Person, { scan(5, false) }),
                     Triple(R.string.studio_restore, Icons.Default.Star, { scan(9,true) }),
-                    Triple(R.string.merge_docs, batchIcon, { editor(true) }),
+                    Triple(R.string.merge_docs, Icons.Default.Add, { editor(true) }),
                     Triple(R.string.studio_sign, Icons.Default.Edit, sign),
                     Triple(R.string.studio_compress, receiptIcon, compress),
                     Triple(R.string.studio_translation, translateIcon, { translate=true })
@@ -117,8 +117,7 @@ internal fun Dashboard(
                 shortcuts.chunked(count).forEach { group ->
                     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
                         group.forEach { (title, icon, action) ->
-                            AraToolCard(stringResource(title), icon, Modifier.weight(1f).fillMaxHeight(), action,
-                                if(title==R.string.studio_id) stringResource(R.string.id_hint) else null)
+                            AraToolCard(stringResource(title), icon, Modifier.weight(1f).fillMaxHeight(), action, null)
                         }
                     }
                 }

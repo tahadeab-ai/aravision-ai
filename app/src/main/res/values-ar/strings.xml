@@ -235,7 +235,7 @@
     <string name="first_scan">ابدأ أول مسح</string>
     <string name="model_partial">متابعة التنزيل</string>
     <string name="model_ready">تم التحقق من الملفات</string>
-    <string name="model_pack">هذه ملفات النموذج فقط. لا يدعم هذا الإصدار تشغيل النموذج محليًا.</string>
+    <string name="model_pack">الاستدلال المحلي جاهز عند التحقق من ملفات النموذج.</string>
     <string name="studio_capture">التقاط ذكي</string>
     <string name="studio_id">بطاقة الهوية</string>
     <string name="studio_board">سبورة</string>
@@ -280,4 +280,18 @@
     <string name="share_full">ملف PDF الأصلي أو صور المسح بالحجم الكامل</string>
     <string name="share_text_note">استخرج النص من كل صفحة قبل مشاركته.</string>
     <string name="id_hint">وجهان في صفحة واحدة</string>
+    <string name="scanner_engine_title">محرّك المسح</string>
+    <string name="scanner_engine_mlkit">الماسح الاحترافي (ML Kit على الجهاز)</string>
+    <string name="scanner_engine_standalone">الماسح المستقل (YOLO11n-seg v1.1.0 + OpenCV)</string>
+    <string name="export_docx">تصدير Word (.docx)</string>
+    <string name="pdf_protect">حماية PDF بكلمة مرور</string>
+    <string name="pdf_unlock">إلغاء حماية PDF</string>
+    <string name="pdf_password_hint">أدخل كلمة مرور PDF</string>
+    <string name="ask_document">اسأل المستند</string>
+    <string name="ask_document_hint">اكتب سؤالك حول هذه الصفحة…</string>
+    <string name="qr_business_card">رمز QR وبطاقة العمل</string>
+    <string name="add_contact">إضافة إلى جهات الاتصال</string>
+    <string name="share_original">الأصلي</string>
+    <string name="share_under_2mb">أقل من 2 ميجابايت</string>
+    <string name="share_under_1mb">أقل من 1 ميجابايت</string>
 </resources>

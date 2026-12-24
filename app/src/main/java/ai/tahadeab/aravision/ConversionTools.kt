@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,10 +36,82 @@ private enum class Mode(val title:Int) {
 
 @Composable internal fun ConversionTools() {
     var mode by remember { mutableStateOf<Mode?>(null) }
-    ToolGroup(R.string.cv_title,*Mode.values().map {
-        Tool(it.title,if(it==Mode.IMAGE || it==Mode.PAGE) photoIcon else batchIcon){ mode=it }
-    }.toTypedArray())
+    var protectMode by remember { mutableStateOf<Boolean?>(null) }
+    ToolGroup(R.string.cv_title, *(Mode.values().map {
+        Tool(it.title, if(it==Mode.IMAGE || it==Mode.PAGE) photoIcon else batchIcon){ mode=it }
+    } + listOf(
+        Tool(R.string.pdf_protect, Icons.Default.Lock){ protectMode = true },
+        Tool(R.string.pdf_unlock, Icons.Default.Edit){ protectMode = false },
+    )).toTypedArray())
     mode?.let { Converter(it){mode=null} }
+    protectMode?.let { encrypt -> PdfSecurityDialog(encrypt) { protectMode = null } }
+}
+
+@Composable private fun PdfSecurityDialog(encrypt: Boolean, close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var status by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var staged by remember { mutableStateOf<File?>(null) }
+    val save = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
+        val f = staged
+        if(uri != null && f != null) {
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { saveDocument(context, uri, f) }
+                    status = R.string.cv_done
+                } catch(_: Exception) {
+                    status = R.string.cv_fail
+                } finally {
+                    f.delete()
+                    staged = null
+                    busy = false
+                }
+            }
+        }
+    }
+    val pick = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if(uri != null && password.isNotBlank()) {
+            busy = true
+            status = 0
+            scope.launch {
+                try {
+                    val out = withContext(Dispatchers.IO) {
+                        val src = File.createTempFile("sec-in-", ".pdf", context.cacheDir)
+                        val dst = File.createTempFile("sec-out-", ".pdf", context.cacheDir)
+                        try {
+                            readMedia(context.contentResolver, uri, src, 33554432L)
+                            if(encrypt) PdfSecurity.protect(src, dst, password)
+                            else PdfSecurity.unlock(src, dst, password)
+                            dst
+                        } finally { src.delete() }
+                    }
+                    staged = out
+                    save.launch(if(encrypt) "protected.pdf" else "unlocked.pdf")
+                } catch(_: Exception) {
+                    status = R.string.cv_fail
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    Dialog(close) {
+        AraGlassSurface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(if(encrypt) R.string.pdf_protect else R.string.pdf_unlock), style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.pdf_password_hint)) }, singleLine = true)
+                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(status != 0) Text(stringResource(status))
+                Button(enabled = !busy && password.isNotBlank(), onClick = {
+                    runCatching { pick.launch(arrayOf("application/pdf")) }.onFailure { status = R.string.cv_fail }
+                }) { Text(stringResource(R.string.cv_pick)) }
+                TextButton(close) { Text(stringResource(R.string.close)) }
+            }
+        }
+    }
 }
 
 internal fun transferBytes(input:InputStream,out:OutputStream,limit:Long,active:()->Unit):Long {

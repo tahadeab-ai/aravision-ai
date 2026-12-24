@@ -211,7 +211,54 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
     }
     val txt=rememberLauncherForActivityResult(CreateDocument("text/plain")) { save(it,false) }
     val md=rememberLauncherForActivityResult(CreateDocument("text/markdown")) { save(it,false) }
+    val docx=rememberLauncherForActivityResult(CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
+        if(uri==null) return@rememberLauncherForActivityResult
+        execute {
+            val tmp=File.createTempFile("doc-",".docx",ctx.cacheDir)
+            try {
+                ai.tahadeab.aravision.core.pdf.DocxWriter.write(tmp,title,result)
+                saveDocument(ctx,uri,tmp)
+            } finally { tmp.delete() }
+        }
+    }
     val pdf=rememberLauncherForActivityResult(CreateDocument("application/pdf")) { save(it,true) }
+    var askOpen by remember(page.id) { mutableStateOf(false) }
+    var question by remember(page.id) { mutableStateOf("") }
+    var askAnswer by remember(page.id) { mutableStateOf("") }
+    val vlmRuntime = remember(ctx) {
+        ai.tahadeab.aravision.core.inference.AraDegDocRuntime(
+            nativeLibDir = File(ctx.applicationInfo.nativeLibraryDir),
+            modelsDir = File(ctx.filesDir, "models/vlm"),
+            cacheDir = ctx.cacheDir,
+            releaseDetector = {
+                runCatching { ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector(ctx.filesDir, ai.tahadeab.aravision.core.opencv.DetectorModels).release() }
+            },
+        )
+    }
+    if(askOpen) AlertDialog(
+        onDismissRequest={ askOpen=false },
+        title={ Text(stringResource(R.string.ask_document)) },
+        text={
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(question, { question=it }, label={ Text(stringResource(R.string.ask_document_hint)) })
+                if(askAnswer.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer { Text(askAnswer) }
+                if(error) Text(stringResource(R.string.ocr_error))
+            }
+        },
+        confirmButton={
+            TextButton(enabled=task==null && question.isNotBlank(), onClick={
+                execute {
+                    val bytes = checkedSource(File(ctx.filesDir,"scans"), source).readBytes()
+                    askAnswer = if(vlmRuntime.canRunVlm()) {
+                        vlmRuntime.askDocument(bytes, question)
+                    } else {
+                        ai.tahadeab.aravision.core.inference.summarizeLocal("$question\n$result")
+                    }
+                }
+            }) { Text(stringResource(R.string.ask_document)) }
+        },
+        dismissButton={ TextButton({ askOpen=false }) { Text(stringResource(R.string.close)) } },
+    )
     TextButton({show=true}) { Text(stringResource(R.string.studio_ocr)) }
     if(translating) TranslationDialog(result) { translating=false }
     if(show) AlertDialog(onDismissRequest={task?.cancel();show=false},
@@ -221,25 +268,43 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             if(task!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(result.isEmpty()) Text(stringResource(R.string.ocr_download))
             else {
-                TextButton({translating=true}) { Text(stringResource(R.string.translate_summary)) }
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    TextButton({translating=true}) { Text(stringResource(R.string.translate_summary)) }
+                    TextButton({askOpen=true}) { Text(stringResource(R.string.ask_document)) }
+                    TextButton({
+                        val card = ai.tahadeab.aravision.core.common.BusinessCardParser.parse(result)
+                        val intent = android.content.Intent(android.provider.ContactsContract.Intents.Insert.ACTION).apply {
+                            type = android.provider.ContactsContract.RawContacts.CONTENT_TYPE
+                            if(card.name.isNotBlank()) putExtra(android.provider.ContactsContract.Intents.Insert.NAME, card.name)
+                            card.phone?.let { putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, it) }
+                            card.email?.let { putExtra(android.provider.ContactsContract.Intents.Insert.EMAIL, it) }
+                        }
+                        runCatching { ctx.startActivity(intent) }.onFailure { error=true }
+                    }) { Text(stringResource(R.string.add_contact)) }
+                }
                 androidx.compose.foundation.text.selection.SelectionContainer { Text(result) }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton({androidx.core.content.ContextCompat.getSystemService(ctx,android.content.ClipboardManager::class.java)
                         ?.setPrimaryClip(android.content.ClipData.newPlainText(title,result))}) { Text(stringResource(R.string.ocr_copy)) }
                     TextButton({txt.launch("$title.txt")}) { Text(".txt") }
                     TextButton({md.launch("$title.md")}) { Text(".md") }
+                    TextButton({docx.launch("$title.docx")}) { Text(".docx") }
                     TextButton({pdf.launch("$title.pdf")}) { Text(stringResource(R.string.ocr_pdf)) }
                 }
             }
         }},
         confirmButton={TextButton(enabled=task==null,onClick={
             execute {
-                val root=File(ctx.noBackupFilesDir,"ocr")
                 val job=currentCoroutineContext().job
-                ai.tahadeab.aravision.core.opencv.TextModels.prepare(root,job)
-                val bitmap=decode(checkedSource(File(ctx.filesDir,"scans"),source),2400)
-                val text=try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }
-                    finally { bitmap.recycle() }
+                val text = if(vlmRuntime.canRunVlm()) {
+                    vlmRuntime.ocr(checkedSource(File(ctx.filesDir,"scans"), source).readBytes())
+                } else {
+                    val root=File(ctx.noBackupFilesDir,"ocr")
+                    ai.tahadeab.aravision.core.opencv.TextModels.prepare(root,job)
+                    val bitmap=decode(checkedSource(File(ctx.filesDir,"scans"),source),2400)
+                    try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }
+                        finally { bitmap.recycle() }
+                }
                 job.ensureActive()
                 check(text.isNotBlank())
                 dao.storeText(page.id,text)
