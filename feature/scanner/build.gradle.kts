@@ -30,7 +30,7 @@ dependencies {
     listOf("camera2", "lifecycle", "view").forEach { implementation("androidx.camera:camera-$it:1.4.2") }
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
     implementation(project(":core:common"))
-    implementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
 }
