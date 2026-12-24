@@ -75,7 +75,9 @@ internal fun FolderControls(
                 TextButton({ navigate(current.parent) }) { Text("↑ " + catalog.path(current)) }
                 TextButton({ show(R.string.org_rename, current.name) }) { Text(stringResource(R.string.org_rename)) }
             }
-            TextButton({ show(R.string.org_new) }) { Text(stringResource(R.string.org_new)) }
+            AraGlassSurface(shape = Ara.capsule, raised = false) {
+                TextButton({ show(R.string.org_new) }) { Text("+ " + stringResource(R.string.org_new)) }
+            }
             catalog.folders.filter { it.parent == branch }.forEach { child ->
                 OutlinedButton({ navigate(child.id) }) { Text(child.name) }
             }

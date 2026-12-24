@@ -6,7 +6,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.*
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -128,7 +131,51 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                 .associate { (item,res)->item to stringResource(res) }
             val label:(AraDestination)->String={ labels.getValue(it) }
             val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
-            val startScan:()->Unit={ scan(settings.mode,false) }
+            val scope = rememberCoroutineScope()
+            val mlkitLauncher = rememberLauncherForActivityResult(StartIntentSenderForResult()) { res ->
+                if (res.resultCode == android.app.Activity.RESULT_OK && res.data != null) {
+                    val result = GmsDocumentScanningResult.fromActivityResultIntent(res.data)
+                    val pages = result?.pages.orEmpty()
+                    if (pages.isNotEmpty()) {
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val dir = File(ctx.filesDir, "scans").apply { mkdirs() }
+                                    val docId = UUID.randomUUID().toString()
+                                    val entities = pages.mapIndexedNotNull { idx, page ->
+                                        val out = File(dir, "${UUID.randomUUID()}.jpg")
+                                        ctx.contentResolver.openInputStream(page.imageUri)?.use { input ->
+                                            out.outputStream().use { input.copyTo(it) }
+                                        } ?: return@mapIndexedNotNull null
+                                        PageEntity(UUID.randomUUID().toString(), docId, idx, out.path)
+                                    }
+                                    if (entities.isNotEmpty()) {
+                                        val now = System.currentTimeMillis()
+                                        dao.save(DocumentEntity(docId, "Scan_${DateFormat.getDateInstance(DateFormat.SHORT, Locale.US).format(Date(now)).replace('/', '-')}", now), entities)
+                                    }
+                                }
+                                tab = 2
+                            } catch (_: Exception) {
+                                scan(settings.mode, false)
+                            }
+                        }
+                    }
+                }
+            }
+            val startScan: () -> Unit = {
+                if (settings.scannerEngine == 0 && host != null) {
+                    MlKitProScanner.buildIntentSender(
+                        activity = host,
+                        onReady = { sender ->
+                            try { mlkitLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+                            catch (_: Exception) { scan(settings.mode, false) }
+                        },
+                        onError = { scan(settings.mode, false) },
+                    )
+                } else {
+                    scan(settings.mode, false)
+                }
+            }
             val scanLabel=stringResource(R.string.scan)
             Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,bottomBar={
                 if(showNav && !wide) AraFloatingNavigation(active,label,scanLabel,startScan,navigate)
@@ -300,21 +347,25 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     }
                     AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
                     AraFilterChip(stringResource(R.string.import_files),false,onClick=importFiles)
-                    AraFilterChip(stringResource(if(vault) R.string.vault_lock else R.string.vault_title),vault) {
-                        changeVault(emptySet())
-                    }
                     types.forEach { type ->
                         AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
                     for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs)) {
                         AraFolderCard(stringResource(label),stringResource(R.string.count,locations[i].orEmpty().size),
-                            if(i==1) Icons.Default.List else Icons.Default.Delete,Modifier.width(158.dp),
+                            if(i==1) Icons.Default.List else Icons.Default.Delete,Modifier.weight(1f),
                             selected=folder==i) {
                             folder=if(folder==i)0 else i;format=null;finishSelection()
                         }
                     }
+                    AraFolderCard(
+                        stringResource(if(vault) R.string.vault_lock else R.string.vault_title),
+                        stringResource(R.string.studio_local),
+                        Icons.Default.Lock,
+                        Modifier.weight(1f),
+                        selected=vault,
+                    ) { changeVault(emptySet()) }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
                     for((mode,label) in listOf(LibraryOrder.DATE to R.string.sort_new,
