@@ -1,9 +1,11 @@
 package ai.tahadeab.aravision.core.inference
 
-enum class DocumentTask { OCR, RESTORE, TRANSLATE, TABLE }
+enum class DocumentTask { OCR, RESTORE, ASK, SUMMARIZE, TRANSLATE, TABLE }
 
-// The UI only offers installed capabilities. No model or network service ships here.
 fun interface AraDocKit {
-    fun supports(task:DocumentTask):Boolean
-    companion object { val unavailable=AraDocKit { false } }
+    fun supports(task: DocumentTask): Boolean
+    companion object {
+        val unavailable = AraDocKit { false }
+        fun fromRuntime(runtime: AraDegDocRuntime): AraDocKit = AraDocKit { runtime.canRunVlm() }
+    }
 }
