@@ -83,6 +83,10 @@ interface LibraryDao {
     fun textMatches(query:RoomRawQuery):Flow<List<String>>
     @RawQuery
     suspend fun searchPageIds(query:RoomRawQuery):List<String>
+    @Query("SELECT * FROM pages WHERE id IN (:ids)")
+    suspend fun pagesByIds(ids:List<String>):List<PageEntity>
+    @Query("SELECT * FROM pages WHERE ocrText IS NOT NULL AND ocrText != '' ORDER BY documentId, position LIMIT :limit")
+    suspend fun ocrPages(limit:Int):List<PageEntity>
     @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
     suspend fun storeText(pageId:String,text:String)
     @Insert suspend fun insertDocument(document: DocumentEntity)
@@ -138,9 +142,12 @@ fun LibraryDao.findText(input:String):Flow<List<String>> {
         onBindStatement={ it.bindText(1,words.joinToString(" AND ")) }))
 }
 
-suspend fun LibraryDao.searchMatchingPageIds(input:String):List<String> {
+suspend fun LibraryDao.searchMatchingPageIds(input:String,limit:Int=30):List<String> {
     val words=Regex("[\\p{L}\\p{N}]+").findAll(input.take(256)).take(12).map { "\"${it.value}\"*" }.toList()
     if(words.isEmpty()) return emptyList()
-    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search WHERE page_search MATCH ? LIMIT 40",
-        onBindStatement={ it.bindText(1,words.joinToString(" OR ")) }))
+    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search WHERE page_search MATCH ? ORDER BY bm25(page_search) LIMIT ?",
+        onBindStatement={
+            it.bindText(1,words.joinToString(" OR "))
+            it.bindLong(2,limit.coerceIn(1,100).toLong())
+        }))
 }

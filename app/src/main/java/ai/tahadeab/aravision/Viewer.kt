@@ -244,11 +244,9 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
     val vlmRuntime = remember(ctx) {
         ai.tahadeab.aravision.core.inference.AraDegDocRuntime(
             nativeLibDir = File(ctx.applicationInfo.nativeLibraryDir),
-            modelsDir = File(ctx.filesDir, "models/vlm"),
+            modelsDir = ai.tahadeab.aravision.core.opencv.VlmFiles.modelsDir(ctx.filesDir),
             cacheDir = ctx.cacheDir,
-            releaseDetector = {
-                runCatching { ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector(ctx.filesDir, ai.tahadeab.aravision.core.opencv.DetectorModels).release() }
-            },
+            releaseDetector = { ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector.releaseActive() },
         )
     }
     if(askOpen) AlertDialog(

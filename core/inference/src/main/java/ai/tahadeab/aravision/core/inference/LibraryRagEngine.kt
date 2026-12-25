@@ -109,7 +109,7 @@ object LibraryRagEngine {
         chunks: List<PageChunk>,
         topK: Int = 5,
         vlmReady: Boolean = false,
-        vlmRunner: ((prompt: String) -> String)? = null,
+        vlmRunner: ((prompt: String, topCitation: Citation) -> String)? = null,
     ): RagResult {
         val citations = rankChunks(question, chunks, topK)
         if (citations.isEmpty()) {
@@ -117,7 +117,7 @@ object LibraryRagEngine {
         }
         if (vlmReady && vlmRunner != null) {
             val prompt = buildGroundedPrompt(question, citations)
-            val generated = runCatching { vlmRunner(prompt) }.getOrNull()?.trim()
+            val generated = runCatching { vlmRunner(prompt, citations.first()) }.getOrNull()?.trim()
             if (!generated.isNullOrBlank()) {
                 return RagResult(answer = generated, citations = citations, usedVlm = true, needsVlmDownload = false)
             }

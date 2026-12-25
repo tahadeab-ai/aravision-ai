@@ -81,6 +81,30 @@ internal fun verifiedModel(file:File,expected:String, bytes:Long?=null):Boolean 
 class NcnnYoloSegDetector(filesDir:File,registry:DetectorRegistry):DocumentDetector {
     override val id="yolo11n_doc_seg"
     private var handle=0L
+    companion object {
+        private val activeLock = Any()
+        private val activeInstances = java.util.Collections.newSetFromMap(
+            java.util.WeakHashMap<NcnnYoloSegDetector, Boolean>()
+        )
+
+        /**
+         * Single-Model-In-Memory enforcement: genuinely closes every live active
+         * C++ NCNN detector instance before spawning AraDegDoc VLM (`libllama_mtmd.so`).
+         */
+        fun releaseActive(): Int {
+            val snapshot = synchronized(activeLock) {
+                activeInstances.toList().also { activeInstances.clear() }
+            }
+            var released = 0
+            for (detector in snapshot) {
+                if (detector.isReady()) {
+                    detector.release()
+                    released++
+                }
+            }
+            return released
+        }
+    }
     init {
         try {
             val pins=registry.approvedPins(id)
@@ -91,6 +115,7 @@ class NcnnYoloSegDetector(filesDir:File,registry:DetectorRegistry):DocumentDetec
                 OpenCVLoader.initLocal()){
                 System.loadLibrary("aradetector")
                 handle=create(param.path,bin.path)
+                if(handle!=0L) synchronized(activeLock) { activeInstances.add(this) }
             }
         } catch(_:Exception) { handle=0 } catch(_:LinkageError) { handle=0 }
     }
@@ -99,6 +124,7 @@ class NcnnYoloSegDetector(filesDir:File,registry:DetectorRegistry):DocumentDetec
     private external fun destroy(handle:Long)
     @Synchronized override fun isReady()=handle!=0L
     @Synchronized override fun release(){
+        synchronized(activeLock) { activeInstances.remove(this) }
         if(handle!=0L){ destroy(handle); handle=0 }
     }
     @Synchronized override fun detect(yPlane:ByteArray,uvPlane:ByteArray?,width:Int,height:Int,rotationDeg:Int):DetectionResult? {

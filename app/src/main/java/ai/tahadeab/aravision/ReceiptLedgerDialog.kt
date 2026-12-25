@@ -17,6 +17,7 @@ import ai.tahadeab.aravision.core.database.LibraryDao
 import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
 import ai.tahadeab.aravision.core.opencv.DetectorModels
 import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
+import ai.tahadeab.aravision.core.opencv.VlmFiles
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.io.File
@@ -36,11 +37,9 @@ internal fun ReceiptLedgerDialog(
     val vlmRuntime = remember(ctx) {
         AraDegDocRuntime(
             nativeLibDir = File(ctx.applicationInfo.nativeLibraryDir),
-            modelsDir = File(ctx.filesDir, "models/vlm"),
+            modelsDir = VlmFiles.modelsDir(ctx.filesDir),
             cacheDir = ctx.cacheDir,
-            releaseDetector = {
-                runCatching { NcnnYoloSegDetector(ctx.filesDir, DetectorModels).release() }
-            },
+            releaseDetector = { NcnnYoloSegDetector.releaseActive() },
         )
     }
 

@@ -43,6 +43,8 @@ class DraftTest {
         override suspend fun updateExpiry(id:String,expiryEpochMs:Long?)=Unit
         override fun textMatches(query:androidx.room.RoomRawQuery)=kotlinx.coroutines.flow.flowOf(emptyList<String>())
         override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
+        override suspend fun pagesByIds(ids:List<String>)=rows.filter { it.id in ids }
+        override suspend fun ocrPages(limit:Int)=rows.filter { !it.ocrText.isNullOrBlank() }.take(limit)
         override suspend fun storeText(pageId:String,text:String) = Unit
         override suspend fun insertDocument(document:DocumentEntity)=Unit
         override suspend fun addFolders(rows:List<Folder>)=Unit

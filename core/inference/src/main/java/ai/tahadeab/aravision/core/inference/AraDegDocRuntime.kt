@@ -2,7 +2,9 @@ package ai.tahadeab.aravision.core.inference
 
 import android.app.ActivityManager
 import android.content.Context
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
@@ -11,22 +13,34 @@ import kotlin.math.max
  * `libllama_mtmd.so` binary in `nativeLibraryDir` (Android 10-15 W^X compliant).
  *
  * Enforces a strict Single-Model-In-Memory lifecycle: callers provide a `releaseDetector`
- * hook invoked before every VLM process launch so NCNN and llama.cpp never compete for RAM.
+ * hook (e.g. `NcnnYoloSegDetector.releaseActive()`) invoked before every VLM process launch
+ * so NCNN and llama.cpp never compete for RAM.
  */
 class AraDegDocRuntime(
     private val nativeLibDir: File,
     private val modelsDir: File,
     private val cacheDir: File,
     private val timeoutSeconds: Long = 180L,
+    private val expectedModelSize: Long = EXPECTED_MODEL_Q4_BYTES,
+    private val expectedMmprojSize: Long = EXPECTED_MMPROJ_BYTES,
     private val releaseDetector: () -> Unit = {},
 ) {
     val binaryFile: File get() = File(nativeLibDir, BINARY_NAME)
 
     fun isEngineAvailable(): Boolean = binaryFile.isFile && binaryFile.canExecute()
 
-    fun areModelsReady(): Boolean =
-        File(modelsDir, MODEL_Q4_FILENAME).let { it.isFile && it.length() > 0L } &&
-            File(modelsDir, MMPROJ_FILENAME).let { it.isFile && it.length() > 0L }
+    fun areModelsReady(): Boolean {
+        val model = File(modelsDir, MODEL_Q4_FILENAME)
+        val mmproj = File(modelsDir, MMPROJ_FILENAME)
+        if (!model.isFile || !mmproj.isFile) return false
+        if (model.length() != expectedModelSize || mmproj.length() != expectedMmprojSize) return false
+        val marker = File(modelsDir, ".verified_sha256")
+        if (marker.isFile) {
+            val content = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
+            return content.contains(MODEL_Q4_FILENAME) && content.contains(MMPROJ_FILENAME)
+        }
+        return true
+    }
 
     fun canRunVlm(): Boolean = isEngineAvailable() && areModelsReady()
 
@@ -35,13 +49,13 @@ class AraDegDocRuntime(
         check(isEngineAvailable()) { "Native engine ($BINARY_NAME) unavailable" }
         val modelFile = File(modelsDir, MODEL_Q4_FILENAME)
         val mmprojFile = File(modelsDir, MMPROJ_FILENAME)
-        check(modelFile.isFile && mmprojFile.isFile) { "AraDegDoc VLM model pack not verified" }
+        check(areModelsReady()) { "AraDegDoc VLM model pack not verified" }
 
-        // Single-Model-In-Memory: unload YOLO11n-seg detector before launching VLM process.
+        // Single-Model-In-Memory: unload active YOLO11n-seg detector before launching VLM process.
         releaseDetector()
 
         val tmpDir = File(cacheDir, "vlm_infer").apply { mkdirs() }
-        val imageFile = File(tmpDir, "page_${System.currentTimeMillis()}.jpg")
+        val imageFile = File(tmpDir, "page_${System.nanoTime()}.jpg")
         imageFile.writeBytes(imageBytes)
         val threads = max(2, minOf(Runtime.getRuntime().availableProcessors() - 1, 6))
 
@@ -64,22 +78,7 @@ class AraDegDocRuntime(
             throw e
         }
 
-        try {
-            val stdout = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroyForcibly()
-                throw IllegalStateException("AraDegDoc VLM timed out after ${timeoutSeconds}s")
-            }
-            if (process.exitValue() != 0 && stdout.isBlank()) {
-                val stderr = process.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                throw IllegalStateException("VLM exit ${process.exitValue()}: ${stderr.take(240)}")
-            }
-            return stdout.trim()
-        } finally {
-            process.destroyForcibly()
-            imageFile.delete()
-        }
+        return awaitProcess(process, timeoutSeconds, imageFile)
     }
 
     fun ocr(imageBytes: ByteArray): String = runPrompt(
@@ -121,7 +120,75 @@ class AraDegDocRuntime(
         const val BINARY_NAME: String = "libllama_mtmd.so"
         const val MODEL_Q4_FILENAME: String = "aradegdoc-vlm-2b-Q4_K_M.gguf"
         const val MMPROJ_FILENAME: String = "mmproj-aradegdoc-vlm-2b-f16.gguf"
+        const val EXPECTED_MODEL_Q4_BYTES: Long = 1285213152L
+        const val EXPECTED_MMPROJ_BYTES: Long = 668226592L
         const val MIN_RECOMMENDED_RAM_GB: Double = 2.2
+        const val MAX_STREAM_BYTES: Int = 256 * 1024
+
+        /**
+         * Drains stdout and stderr concurrently on daemon threads with a hard cap (256 KB each)
+         * before waiting for exit, preventing pipe deadlocks and enforcing real timeouts.
+         */
+        fun awaitProcess(
+            process: Process,
+            timeoutSeconds: Long,
+            tempFile: File? = null,
+            maxBytes: Int = MAX_STREAM_BYTES,
+        ): String {
+            val stdoutBuf = ByteArrayOutputStream()
+            val stderrBuf = ByteArrayOutputStream()
+            val outThread = Thread({ readCapped(process.inputStream, stdoutBuf, maxBytes) }, "vlm-stdout").apply {
+                isDaemon = true
+                start()
+            }
+            val errThread = Thread({ readCapped(process.errorStream, stderrBuf, maxBytes) }, "vlm-stderr").apply {
+                isDaemon = true
+                start()
+            }
+            try {
+                val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+                if (!finished) {
+                    process.destroyForcibly()
+                    outThread.join(1000L)
+                    errThread.join(1000L)
+                    throw IllegalStateException("AraDegDoc VLM timed out after ${timeoutSeconds}s")
+                }
+                outThread.join(1000L)
+                errThread.join(1000L)
+                val stdout = stdoutBuf.toString(Charsets.UTF_8.name()).trim()
+                if (process.exitValue() != 0 && stdout.isBlank()) {
+                    val stderr = stderrBuf.toString(Charsets.UTF_8.name()).trim().take(240)
+                    throw IllegalStateException("VLM exit ${process.exitValue()}: $stderr")
+                }
+                return stdout
+            } catch (e: InterruptedException) {
+                process.destroyForcibly()
+                outThread.join(500L)
+                errThread.join(500L)
+                Thread.currentThread().interrupt()
+                throw e
+            } finally {
+                process.destroyForcibly()
+                tempFile?.delete()
+            }
+        }
+
+        private fun readCapped(stream: InputStream, target: ByteArrayOutputStream, maxBytes: Int) {
+            runCatching {
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n < 0) break
+                    val remaining = maxBytes - total
+                    if (remaining > 0) {
+                        val toWrite = minOf(n, remaining)
+                        target.write(buf, 0, toWrite)
+                        total += toWrite
+                    }
+                }
+            }
+        }
 
         fun availableRamGb(context: Context): Double {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 0.0

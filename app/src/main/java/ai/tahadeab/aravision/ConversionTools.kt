@@ -10,6 +10,7 @@ import ai.tahadeab.aravision.core.inference.OfflineText
 import ai.tahadeab.aravision.core.opencv.DetectorModels
 import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
 import ai.tahadeab.aravision.core.opencv.TextModels
+import ai.tahadeab.aravision.core.opencv.VlmFiles
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
 import kotlinx.coroutines.flow.first
@@ -119,9 +120,9 @@ private enum class Mode(val title:Int) {
                         } else {
                             val vlm = AraDegDocRuntime(
                                 nativeLibDir = File(context.applicationInfo.nativeLibraryDir),
-                                modelsDir = File(context.filesDir, "models/vlm"),
+                                modelsDir = VlmFiles.modelsDir(context.filesDir),
                                 cacheDir = context.cacheDir,
-                                releaseDetector = { runCatching { NcnnYoloSegDetector(context.filesDir, DetectorModels).release() } },
+                                releaseDetector = { NcnnYoloSegDetector.releaseActive() },
                             )
                             if (vlm.canRunVlm()) vlm.ocr(src.readBytes())
                             else {

@@ -28,17 +28,21 @@ class LibraryRagEngineTest {
 
     @Test
     fun usesVlmRunnerWhenAvailable() {
+        var capturedTop: LibraryRagEngine.Citation? = null
         val res = LibraryRagEngine.ask(
-            question = "annual premium",
+            question = "فاتورة الكهرباء",
             chunks = chunks,
             vlmReady = true,
-            vlmRunner = { prompt ->
-                assertTrue(prompt.contains("[Car Insurance · p.1]"))
-                "The annual premium is 1850 SAR [Car Insurance · p.1]."
+            vlmRunner = { prompt, topCitation ->
+                capturedTop = topCitation
+                assertTrue(prompt.contains("[Electricity Bill · p.2]"))
+                "420 ريال [Electricity Bill · p.2]"
             },
         )
         assertTrue(res.usedVlm)
         assertFalse(res.needsVlmDownload)
-        assertTrue(res.answer.contains("1850 SAR"))
+        assertEquals("Highest-scoring citation must be passed, not first chunk", "d2", capturedTop?.documentId)
+        assertEquals(2, capturedTop?.pageNumber)
+        assertTrue(res.answer.contains("420 ريال"))
     }
 }

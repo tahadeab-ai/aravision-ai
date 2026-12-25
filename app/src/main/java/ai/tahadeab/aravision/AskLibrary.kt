@@ -42,11 +42,9 @@ internal fun AskLibraryDialog(
     val vlmRuntime = remember(ctx) {
         AraDegDocRuntime(
             nativeLibDir = File(ctx.applicationInfo.nativeLibraryDir),
-            modelsDir = File(ctx.filesDir, "models/vlm"),
+            modelsDir = VlmFiles.modelsDir(ctx.filesDir),
             cacheDir = ctx.cacheDir,
-            releaseDetector = {
-                runCatching { NcnnYoloSegDetector(ctx.filesDir, DetectorModels).release() }
-            },
+            releaseDetector = { NcnnYoloSegDetector.releaseActive() },
         )
     }
 
@@ -74,12 +72,11 @@ internal fun AskLibraryDialog(
                             try {
                                 val ragResult = withContext(Dispatchers.IO) {
                                     val docs = dao.recent().first().associateBy { it.id }
-                                    val allPages = dao.allPages().first()
-                                    val hitIds = runCatching { dao.searchMatchingPageIds(question) }.getOrDefault(emptyList()).toSet()
+                                    val hitIds = runCatching { dao.searchMatchingPageIds(question, 30) }.getOrDefault(emptyList())
                                     val candidates = if (hitIds.isNotEmpty()) {
-                                        allPages.filter { it.id in hitIds && !it.ocrText.isNullOrBlank() }
+                                        dao.pagesByIds(hitIds).filter { !it.ocrText.isNullOrBlank() }
                                     } else {
-                                        allPages.filter { !it.ocrText.isNullOrBlank() }
+                                        dao.ocrPages(30)
                                     }
                                     val chunks = candidates.mapNotNull { p ->
                                         val doc = docs[p.documentId] ?: return@mapNotNull null
@@ -92,9 +89,11 @@ internal fun AskLibraryDialog(
                                         topK = 5,
                                         vlmReady = vlmReady,
                                         vlmRunner = if (vlmReady) {
-                                            { prompt ->
-                                                val firstPage = candidates.firstOrNull()
-                                                val imgPath = firstPage?.processedPath ?: firstPage?.originalPath
+                                            { prompt, topCitation ->
+                                                val targetPage = candidates.firstOrNull {
+                                                    it.documentId == topCitation.documentId && it.position == topCitation.pageNumber - 1
+                                                } ?: dao.pages(topCitation.documentId).firstOrNull { it.position == topCitation.pageNumber - 1 }
+                                                val imgPath = targetPage?.processedPath ?: targetPage?.originalPath
                                                 val imgBytes = imgPath?.let { File(it) }?.takeIf { it.isFile }?.readBytes() ?: ByteArray(0)
                                                 if (imgBytes.isNotEmpty()) vlmRuntime.runPrompt(imgBytes, prompt, maxTokens = 384)
                                                 else ""
@@ -141,7 +140,7 @@ internal fun AskLibraryDialog(
                                 scope.launch {
                                     try {
                                         withContext(Dispatchers.IO) {
-                                            VlmFiles.install(ctx.noBackupFilesDir, requireNotNull(coroutineContext[Job])) {}
+                                            VlmFiles.install(ctx.filesDir, requireNotNull(coroutineContext[Job])) {}
                                         }
                                         status = R.string.model_ready
                                     } catch (_: Exception) {
