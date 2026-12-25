@@ -349,7 +349,7 @@
     <string name="secure_redact_badge">طمس آمن (دائم): سيتم حذف النص والبيانات المخفية نهائيًا من الصفحات المطموسة.</string>
     <string name="sc_all">الكل</string>
     <string name="sc_expiring">ينتهي قريبًا</string>
-    <string name="sc_receipts">إيصالات</string>
+    <string name="sc_receipts">إيصالات وفواتير شراء</string>
     <string name="sc_ids">الهويات والجوازات</string>
     <string name="sc_contracts">عقود</string>
     <string name="sc_invoices">فواتير</string>

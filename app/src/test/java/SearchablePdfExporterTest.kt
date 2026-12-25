@@ -1,12 +1,21 @@
-package ai.tahadeab.aravision.core.pdf
+package ai.tahadeab.aravision
 
+import ai.tahadeab.aravision.core.pdf.PdfTextExtractor
+import ai.tahadeab.aravision.core.pdf.SearchablePdfExporter
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class SearchablePdfExporterTest {
     @Test
     fun exportedPdfContainsExtractableOcrText() {
+        PdfTextExtractor.init(RuntimeEnvironment.getApplication())
         val out = File.createTempFile("searchable-", ".pdf")
         try {
             val missingImg = File.createTempFile("empty-", ".jpg").apply { delete() }
@@ -20,7 +29,7 @@ class SearchablePdfExporterTest {
                     )
                 ),
                 outputFile = out,
-                fontFile = null, // Force deterministic JVM fallback
+                fontFile = null,
             )
             assertTrue(out.isFile && out.length() > 0L)
             val extracted = PdfTextExtractor.extract(out)
@@ -33,6 +42,7 @@ class SearchablePdfExporterTest {
 
     @Test
     fun mixedArabicTextDoesNotCrashWithoutSystemFont() {
+        PdfTextExtractor.init(RuntimeEnvironment.getApplication())
         val out = File.createTempFile("searchable-ar-", ".pdf")
         try {
             val missingImg = File.createTempFile("empty-ar-", ".jpg").apply { delete() }

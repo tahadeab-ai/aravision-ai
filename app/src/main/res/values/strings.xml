@@ -349,7 +349,7 @@
     <string name="secure_redact_badge">Secure Redact (Permanent): redacted text and metadata will be permanently stripped from saved pages.</string>
     <string name="sc_all">All</string>
     <string name="sc_expiring">Expiring Soon</string>
-    <string name="sc_receipts">Receipts</string>
+    <string name="sc_receipts">Receipts &amp; Bills</string>
     <string name="sc_ids">IDs &amp; Passports</string>
     <string name="sc_contracts">Contracts</string>
     <string name="sc_invoices">Invoices</string>
