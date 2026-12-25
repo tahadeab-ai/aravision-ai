@@ -37,7 +37,7 @@ class SecureRedactorTest {
             )
             assertTrue(PdfTextExtractor.extract(input).contains("TOP_SECRET_SSN_123_45_6789"))
 
-            val jvmProvider = SecureRedactor.PageImageProvider { _, _, _ -> minimalBlackJpeg }
+            val jvmProvider = SecureRedactor.PageImageProvider { _, _, _, _ -> minimalBlackJpeg }
 
             SecureRedactor.redactPages(
                 inputPdf = input,

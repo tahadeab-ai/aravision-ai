@@ -40,7 +40,7 @@ object SecureRedactor {
      * without requiring Android's native [PdfRenderer].
      */
     fun interface PageImageProvider {
-        fun renderJpeg(pageIndex: Int, boxes: List<NormalizedRect>, mediaBox: PDRectangle): ByteArray
+        fun renderJpeg(pageIndex: Int, boxes: List<NormalizedRect>, widthPt: Float, heightPt: Float): ByteArray
     }
 
     fun redactPages(
@@ -65,7 +65,7 @@ object SecureRedactor {
                         dst.importPage(srcPage)
                     } else {
                         val mediaBox = srcPage.mediaBox ?: PDRectangle.A4
-                        val jpegBytes = provider.renderJpeg(i, boxes, mediaBox)
+                        val jpegBytes = provider.renderJpeg(i, boxes, mediaBox.width, mediaBox.height)
                         val freshPage = PDPage(PDRectangle(mediaBox.width, mediaBox.height))
                         dst.addPage(freshPage)
                         val pdImage = PDImageXObject.createFromByteArray(dst, jpegBytes, "redacted-$i.jpg")
@@ -80,14 +80,14 @@ object SecureRedactor {
         return outputPdf
     }
 
-    private fun androidRendererProvider(inputPdf: File): PageImageProvider = PageImageProvider { pageIndex, boxes, mediaBox ->
+    private fun androidRendererProvider(inputPdf: File): PageImageProvider = PageImageProvider { pageIndex, boxes, widthPt, heightPt ->
         val pfd = ParcelFileDescriptor.open(inputPdf, ParcelFileDescriptor.MODE_READ_ONLY)
         try {
             PdfRenderer(pfd).use { renderer ->
                 renderer.openPage(pageIndex).use { page ->
                     val dpiScale = 2.0f
-                    val w = (mediaBox.width * dpiScale).toInt().coerceIn(300, 2400)
-                    val h = (mediaBox.height * dpiScale).toInt().coerceIn(300, 3400)
+                    val w = (widthPt * dpiScale).toInt().coerceIn(300, 2400)
+                    val h = (heightPt * dpiScale).toInt().coerceIn(300, 3400)
                     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     try {
                         bitmap.eraseColor(Color.WHITE)
