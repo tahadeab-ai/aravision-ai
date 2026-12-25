@@ -23,7 +23,7 @@ class UpgradeTest {
         try {
             runBlocking {
                 if(step=="seed"){
-                    check(c.installedCode==12)
+                    check(c.installedCode==13)
                     val file=File(root,"probe.jpg").apply { writeText("original") }
                     val page=PageEntity(UUID.randomUUID().toString(),id,0,file.path)
                     dao.save(DocumentEntity(id,"probe",10),listOf(page))
@@ -38,7 +38,7 @@ class UpgradeTest {
                 check(File(dao.pages(id).single().originalPath).digest()=="original".toByteArray().sha())
                 check(p.getInt("theme",0)==2)
                 if(step=="upgrade"){
-                    check(c.installedCode==13 && draft.readText()=="draft")
+                    check(c.installedCode==14 && draft.readText()=="draft")
                     check(c.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_DENIED)
                 }
             }

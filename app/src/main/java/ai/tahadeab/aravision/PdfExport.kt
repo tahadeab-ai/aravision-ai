@@ -15,7 +15,12 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
+internal fun PdfExport(
+    title:String,
+    paths:List<String>,
+    enabled:Boolean,
+    ocrTexts:List<String?> = emptyList(),
+) {
     var open by remember { mutableStateOf(false) }
     TextButton(enabled=enabled,onClick={open=true}) { Text("PDF") }
     if(!open) return
@@ -24,6 +29,7 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
     var name by remember { mutableStateOf(title) }
     var options by remember { mutableStateOf(PdfOptions()) }
     var reverse by remember { mutableStateOf(false) }
+    var searchable by remember { mutableStateOf(ocrTexts.any { !it.isNullOrBlank() }) }
     var job by remember { mutableStateOf<Job?>(null) }
     var count by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
@@ -86,6 +92,7 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
                     options=options.copy(quality=Quality.values()[it])
                 }
                 if(paths.size>1) FilterChip(reverse,{reverse=!reverse},{Text(stringResource(R.string.pdf_reverse))})
+                FilterChip(searchable,{searchable=!searchable},{Text(stringResource(R.string.searchable_pdf_option))})
             }
             if(failed) Text(stringResource(R.string.pdf_error))
         }
@@ -95,14 +102,31 @@ internal fun PdfExport(title:String, paths:List<String>, enabled:Boolean) {
                 try { picker.launch(filename) } catch(_:Exception){ failed=true }
             } else runTask {
                 count=0
-                val pages=(if(reverse) paths.reversed() else paths).map { File(it) }
+                val orderedIndices = if(reverse) paths.indices.reversed() else paths.indices.toList()
+                val pages=orderedIndices.map { File(paths[it]) }
                 ready=withContext(Dispatchers.IO) {
                     val dir=File(ctx.cacheDir,"exports")
                     check(dir.isDirectory || dir.mkdirs())
                     dir.listFiles()?.filter { it.name.startsWith("document-") &&
                         it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
                     val target=File(dir,"document-${java.util.UUID.randomUUID()}.pdf")
-                    createPdf(target,pages,options,::decode,{ensureActive()},{count=it})
+                    if(searchable) {
+                        val inputs = orderedIndices.mapIndexed { idx, originalIdx ->
+                            val f = pages[idx]
+                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(f.path, bounds)
+                            SearchablePdfExporter.PageInput(
+                                imageFile = f,
+                                ocrText = ocrTexts.getOrNull(originalIdx),
+                                widthPx = bounds.outWidth.coerceAtLeast(1),
+                                heightPx = bounds.outHeight.coerceAtLeast(1),
+                            )
+                        }
+                        SearchablePdfExporter.export(inputs, target)
+                        count = inputs.size
+                    } else {
+                        createPdf(target,pages,options,::decode,{ensureActive()},{count=it})
+                    }
                     target
                 }
             }

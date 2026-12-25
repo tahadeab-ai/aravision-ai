@@ -32,6 +32,11 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
         if(next!=r){push();change(next,true)}
     }
     val thumbs=remember(source){mutableStateMapOf<Preset,Bitmap>()}
+    val quality by produceState<QualityAdvisor.QualityReport?>(null, source) {
+        value = if (source == null) null else withContext(Dispatchers.Default) {
+            runCatching { QualityAdvisor.analyzeBitmap(source) }.getOrNull()
+        }
+    }
     LaunchedEffect(source){
         if(source==null)return@LaunchedEffect
         try {
@@ -54,6 +59,29 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
         color=MaterialTheme.colorScheme.surface.copy(alpha=.58f),
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f))){
         Column {
+            quality?.let { report ->
+                val badgeText = when {
+                    report.isBlurry -> R.string.quality_blurry
+                    report.hasGlare -> R.string.quality_glare
+                    report.isLowLight -> R.string.quality_low_light
+                    else -> R.string.quality_sharp
+                }
+                val isWarn = !report.isSharp
+                Surface(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    shape = MaterialTheme.shapes.small,
+                    color = if (isWarn) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                ) {
+                    Text(
+                        stringResource(badgeText),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isWarn) MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 for(p in listOf(Preset.ORIGINAL,Preset.AUTO,Preset.MAGIC_COLOR,Preset.GRAYSCALE,Preset.BINARY,Preset.BW_HIGH_CONTRAST,Preset.ERASE_HANDWRITING)){
                     val active=p==r.preset && (p!=Preset.ORIGINAL || t==Tune())

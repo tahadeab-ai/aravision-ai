@@ -93,14 +93,30 @@ import kotlinx.coroutines.*
                 try {
                     val job=currentCoroutineContext()
                     if(marks.any { it.tool==MarkupTool.Blackout }) {
-                        ai.tahadeab.aravision.core.pdf.rasterPdf(tmp,pdf.count,95) { i ->
-                            job.ensureActive()
-                            val bitmap=pdf.image(i,1800).copy(Bitmap.Config.ARGB_8888,true)
-                            val canvas=android.graphics.Canvas(bitmap)
-                            marks.filter { it.visible(i) }.sortedBy { it.tool==MarkupTool.Blackout }.forEach {
-                                it.paint(canvas,bitmap.width.toFloat(),bitmap.height.toFloat(),i)
+                        val boxesByPage = mutableMapOf<Int, MutableList<ai.tahadeab.aravision.core.pdf.SecureRedactor.NormalizedRect>>()
+                        for (i in 0 until pdf.count) {
+                            val pageBlackouts = marks.filter { it.tool == MarkupTool.Blackout && it.visible(i) }
+                            if (pageBlackouts.isNotEmpty()) {
+                                boxesByPage[i] = pageBlackouts.map { m ->
+                                    ai.tahadeab.aravision.core.pdf.SecureRedactor.NormalizedRect(
+                                        left = m.bounds.left.coerceIn(0f, 1f),
+                                        top = m.bounds.top.coerceIn(0f, 1f),
+                                        right = m.bounds.right.coerceIn(0f, 1f),
+                                        bottom = m.bounds.bottom.coerceIn(0f, 1f),
+                                    )
+                                }.toMutableList()
                             }
-                            bitmap
+                        }
+                        val nonBlackout = marks.filter { it.tool != MarkupTool.Blackout }
+                        val annotated = if (nonBlackout.isNotEmpty()) {
+                            File(ctx.cacheDir, "pre-redact-"+UUID.randomUUID()+".pdf").also { pre ->
+                                annotatePdf(ctx, file, pre) { i, aspect -> job.ensureActive(); overlay(nonBlackout, i, aspect) }
+                            }
+                        } else file
+                        try {
+                            ai.tahadeab.aravision.core.pdf.SecureRedactor.redactPages(annotated, tmp, boxesByPage)
+                        } finally {
+                            if (annotated !== file) annotated.delete()
                         }
                     } else annotatePdf(ctx,file,tmp){ i,aspect -> job.ensureActive(); overlay(marks,i,aspect) }
                     job.ensureActive()
@@ -124,6 +140,20 @@ import kotlinx.coroutines.*
                 }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotEmpty()) Text(message)
+                if(tool==MarkupTool.Blackout || marks.any { it.tool==MarkupTool.Blackout }) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    ) {
+                        Text(
+                            ctx.getString(R.string.secure_redact_badge),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
                 Text(if(maxed) ctx.getString(R.string.edit_editing_limit_reached) else
                     ctx.getString(R.string.edit_safety),
                     style=MaterialTheme.typography.labelSmall)

@@ -23,13 +23,16 @@ import java.io.File
 
 @Composable
 internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxSize()) {
+    val ctx=LocalContext.current
     var loaded by remember(path,limit){ mutableStateOf(false) }
     val image by produceState<Bitmap?>(null,path,limit) {
         value=null
         value=withContext(Dispatchers.IO) {
             try {
                 val start=System.nanoTime()
-                decode(File(path),limit).also {
+                val rawFile=File(path)
+                val target=if(VaultCrypto.isEncrypted(rawFile)) VaultCrypto.decryptToEphemeral(rawFile, ctx.cacheDir) else rawFile
+                decode(target,limit).also {
                     if(limit<=160 && BuildConfig.DEBUG) android.util.Log.i("AraThumb",((System.nanoTime()-start)/1000000).toString())
                 }
             } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }
@@ -143,6 +146,15 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 pan=if(zoom==1f) Offset.Zero else pan+delta
             }
             val currentPath = path(i)
+            val quality by produceState<ai.tahadeab.aravision.core.opencv.QualityAdvisor.QualityReport?>(null, currentPath) {
+                value = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val bmp = decode(checkedSource(File(ctx.filesDir, "scans"), currentPath), 320)
+                        try { ai.tahadeab.aravision.core.opencv.QualityAdvisor.analyzeBitmap(bmp) }
+                        finally { bmp.recycle() }
+                    }.getOrNull()
+                }
+            }
             val filtered by produceState<Bitmap?>(null, currentPath, eraseInk) {
                 value = if (!eraseInk) null else withContext(Dispatchers.IO) {
                     runCatching {
@@ -162,6 +174,28 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
                 val bmp = filtered
                 if (eraseInk && bmp != null) Image(bmp.asImageBitmap(), null, transformMod)
                 else Picture(currentPath,1600,transformMod)
+                quality?.let { report ->
+                    val labelRes = when {
+                        report.isBlurry -> R.string.quality_blurry
+                        report.hasGlare -> R.string.quality_glare
+                        report.isLowLight -> R.string.quality_low_light
+                        else -> R.string.quality_sharp
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                        shape = Ara.capsule,
+                        color = if (!report.isSharp) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f)
+                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                    ) {
+                        Text(
+                            stringResource(labelRes),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (!report.isSharp) MaterialTheme.colorScheme.onErrorContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
             }
         }
         if(message!=0) Text(stringResource(message))
@@ -171,7 +205,12 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
             FilterChip(eraseInk,{eraseInk=!eraseInk},{Text(stringResource(R.string.filter_erase_ink))})
             TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
-            PdfExport(doc.title,visible.indices.map { path(it) },!busy)
+            PdfExport(
+                doc.title,
+                visible.indices.map { path(it) },
+                !busy,
+                ocrTexts = visible.map { it.ocrText },
+            )
             TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
             QuickShare(dao,doc,visible.indices.map { path(it) },!busy)
         }

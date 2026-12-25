@@ -174,6 +174,15 @@ class UpdateWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
     private fun File.outputStreamForResume(append:Boolean)=FileOutputStream(this,append)
 }
 
+internal fun Context.maybeAutoCheckUpdates(nowMs: Long = System.currentTimeMillis()) {
+    if (!configured) return
+    val intervalMs = 6L * 60L * 60L * 1000L
+    val last = updates.getLong("last_auto_check_ms", 0L)
+    if (nowMs - last < intervalMs) return
+    updates.edit().putLong("last_auto_check_ms", nowMs).apply()
+    queueUpdate("check")
+}
+
 internal fun Context.queueUpdate(action:String){
     val wm=WorkManager.getInstance(this)
     val network=if(updates.getBoolean("metered",false)) NetworkType.CONNECTED else NetworkType.UNMETERED

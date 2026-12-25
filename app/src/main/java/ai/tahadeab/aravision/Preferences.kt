@@ -215,6 +215,7 @@ internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> 
         }
         DetectorCard()
         PackCard()
+        BenchmarkCard()
         Section(R.string.security_title, Icons.Default.Lock) {
             Toggle(R.string.protect, R.string.protect_desc, state.hide) { state.hide = it }
             Detail(stringResource(R.string.security_detail))
@@ -344,6 +345,45 @@ internal fun ToolsScreen(
         Detail(stringResource(R.string.pdf_instructions))
         ConversionTools(dao)
         ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library,Icons.Default.List,library))
+    }
+}
+
+@Composable
+private fun BenchmarkCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<OnDeviceBenchmark.Report?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    Section(R.string.bench_title, Icons.Default.Build) {
+        Detail(stringResource(R.string.bench_desc))
+        if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+        report?.let { r ->
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Detail(r.toMarkdown())
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
+            Button(enabled = !running, onClick = {
+                running = true
+                copied = false
+                scope.launch {
+                    try {
+                        report = withContext(Dispatchers.Default) { OnDeviceBenchmark.run(ctx) }
+                    } finally {
+                        running = false
+                    }
+                }
+            }) { Text(stringResource(R.string.bench_run)) }
+            if (report != null) {
+                OutlinedButton(onClick = {
+                    val md = report?.toMarkdown().orEmpty()
+                    androidx.core.content.ContextCompat.getSystemService(ctx, android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("AraVision Benchmark", md))
+                    copied = true
+                }) { Text(stringResource(if (copied) R.string.bench_copied else R.string.bench_copy_md)) }
+            }
+        }
     }
 }
 

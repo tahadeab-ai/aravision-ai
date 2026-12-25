@@ -65,7 +65,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     val theme=settings.theme
     var privateIds by remember { mutableStateOf(prefs.getStringSet("private_ids",emptySet()).orEmpty().toSet()) }
     var vault by remember { mutableStateOf(false) }
-    val hide=settings.hide || vault
+    val hide=settings.hide || vault || (opened != null && opened in privateIds)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
@@ -78,12 +78,18 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
             if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP && vault) {
                 vault=false
                 opened=null
+                VaultCrypto.wipeDirectory(File(base.cacheDir, "vault_open"))
             }
         }
         host?.lifecycle?.addObserver(observer)
         onDispose { host?.lifecycle?.removeObserver(observer) }
     }
-    LaunchedEffect(tab) { if(tab!=2) vault=false }
+    LaunchedEffect(tab) {
+        if(tab!=2 && vault) {
+            vault=false
+            VaultCrypto.wipeDirectory(File(base.cacheDir, "vault_open"))
+        }
+    }
     val config=remember(system,language) { Configuration(system).apply {
         val selectedLocale=when(language){
             1->Locale("ar")
@@ -197,17 +203,40 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                         tab==4->ToolsScreen(scan,importFiles, { tab=2 }, dao = dao, openDocument = { opened = it; tab = 2 })
                         else->DocumentRoute(dao,organization,tab,opened,back,privateIds,vault && tab==2) { catalog,docs,loading,dbError,retry ->
                             if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
-                                homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it})
+                                homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it},{tab=3})
                             else key(vault) {
                                 Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,loading,dbError,retry,
                                     vault,{ ids ->
-                                        if(vault && ids.isEmpty()) vault=false
+                                        if(vault && ids.isEmpty()) {
+                                            vault=false
+                                            scope.launch(Dispatchers.IO) { VaultCrypto.wipeDirectory(File(ctx.cacheDir, "vault_open")) }
+                                        }
                                         else if(host!=null) authenticateVault(host,ctx) {
                                             if(tab==2 && opened==null) {
                                                 if(ids.isEmpty()) vault=true
                                                 else {
+                                                    val movingToVault = !vault
                                                     val next=if(vault) privateIds-ids else privateIds+ids
-                                                    if(prefs.edit().putStringSet("private_ids",next).commit()) privateIds=next
+                                                    if(prefs.edit().putStringSet("private_ids",next).commit()) {
+                                                        privateIds=next
+                                                        scope.launch(Dispatchers.IO) {
+                                                            ids.forEach { docId ->
+                                                                runCatching {
+                                                                    dao.pages(docId).forEach { page ->
+                                                                        val orig = File(page.originalPath)
+                                                                        if (movingToVault) VaultCrypto.encryptInPlace(orig)
+                                                                        else VaultCrypto.decryptInPlace(orig)
+                                                                        page.processedPath?.let { pp ->
+                                                                            val proc = File(pp)
+                                                                            if (movingToVault) VaultCrypto.encryptInPlace(proc)
+                                                                            else VaultCrypto.decryptInPlace(proc)
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                            if (!movingToVault) VaultCrypto.wipeDirectory(File(ctx.cacheDir, "vault_open"))
+                                                        }
+                                                    }
                                                     else android.widget.Toast.makeText(ctx,R.string.error_db,android.widget.Toast.LENGTH_LONG).show()
                                                 }
                                             }
@@ -255,6 +284,8 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var onlyStars by rememberSaveable { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(LibraryOrder.DATE) }
     var format by rememberSaveable { mutableStateOf<String?>(null) }
+    var smartCollection by rememberSaveable { mutableStateOf("all") }
+    var labelTarget by remember { mutableStateOf<DocumentEntity?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var pageError by remember(attempt) { mutableStateOf(false) }
     val pages by key(dao,attempt) {
@@ -277,6 +308,35 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var ledgerOpen by remember { mutableStateOf(false) }
     if (askOpen) AskLibraryDialog(dao, openDocument = open) { askOpen = false }
     if (ledgerOpen) ReceiptLedgerDialog(dao, selectedIds = selection) { ledgerOpen = false; selection = emptySet(); selecting = false }
+    labelTarget?.let { targetDoc ->
+        val labelOptions = listOf(
+            "receipt" to R.string.sc_receipts,
+            "id-passport" to R.string.sc_ids,
+            "contract" to R.string.sc_contracts,
+            "invoice" to R.string.sc_invoices,
+            "academic" to R.string.sc_academic,
+            "medical" to R.string.sc_medical,
+        )
+        AlertDialog(
+            onDismissRequest = { labelTarget = null },
+            title = { Text(stringResource(R.string.sc_pick_label)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    labelOptions.forEach { (tag, res) ->
+                        TextButton(onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { dao.addLabels(listOf(Label(targetDoc.id, tag))) }
+                            }
+                            labelTarget = null
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(res))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { labelTarget = null }) { Text(stringResource(R.string.close)) } },
+        )
+    }
     val info by produceState<Map<String,LibraryInfo>>(emptyMap(),groups,attempt) {
         try { value=withContext(Dispatchers.IO) { inspectPages(groups) } }
         catch(e:CancellationException){ throw e }
@@ -303,8 +363,24 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
         }
     }
     val types=remember(current,info){ current.flatMap { info[it.id]?.formats.orEmpty() }.toSortedSet() }
-    val shown=remember(current,info,query,format,order,stars,onlyStars,catalog,indexed) {
-        libraryResults(if(onlyStars) current.filter { it.id in stars } else current,
+    val collectionFiltered=remember(current,smartCollection,catalog,groups) {
+        if(smartCollection=="all") current
+        else if(smartCollection=="expiring") {
+            val now=System.currentTimeMillis()
+            current.filter { ai.tahadeab.aravision.core.common.DocumentIntelligence.isExpiringWithin(it.expiryEpochMs,60L,now) }
+        } else {
+            current.filter { doc ->
+                val tagSet=catalog.tags[doc.id].orEmpty()
+                if(smartCollection in tagSet) true
+                else {
+                    val text=groups[doc.id].orEmpty().mapNotNull { it.ocrText }.joinToString("\n")
+                    text.isNotBlank() && smartCollection in ai.tahadeab.aravision.core.common.DocumentIntelligence.analyze(text).tags
+                }
+            }
+        }
+    }
+    val shown=remember(collectionFiltered,info,query,format,order,stars,onlyStars,catalog,indexed) {
+        libraryResults(if(onlyStars) collectionFiltered.filter { it.id in stars } else collectionFiltered,
             info,if(indexed!=null) "" else query,format,order,catalog.tags)
     }
     fun finishSelection(){ selection=emptySet(); selecting=false }
@@ -343,6 +419,25 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     query=it; finishSelection()
                 }
                 if(query.isNotEmpty() && organization!=null) Text(stringResource(R.string.org_search),style=MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
+                    val collections = listOf(
+                        "all" to R.string.sc_all,
+                        "expiring" to R.string.sc_expiring,
+                        "receipt" to R.string.sc_receipts,
+                        "id-passport" to R.string.sc_ids,
+                        "contract" to R.string.sc_contracts,
+                        "invoice" to R.string.sc_invoices,
+                        "academic" to R.string.sc_academic,
+                        "medical" to R.string.sc_medical,
+                    )
+                    collections.forEach { (keyId, labelRes) ->
+                        AraFilterChip(stringResource(labelRes), smartCollection == keyId) {
+                            smartCollection = keyId
+                            finishSelection()
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
                     AraFilterChip(stringResource(R.string.select_docs),selecting,modifier=Modifier.focusRequester(filters)){ selecting=!selecting;selection=emptySet() }
@@ -443,11 +538,16 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                 else Icon(Icons.Default.List,null)
             },action={
                 if(selecting) Checkbox(doc.id in selection,null)
-                else IconToggleButton(doc.id in stars,{on->
-                    stars=if(on)stars+doc.id else stars-doc.id
-                    prefs.edit().putStringSet("stars",stars).apply()
-                }) {Icon(Icons.Default.Star,stringResource(R.string.starred),
-                    tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { labelTarget = doc }) {
+                        Icon(Icons.Default.Edit, stringResource(R.string.sc_pick_label), tint = MaterialTheme.colorScheme.outline)
+                    }
+                    IconToggleButton(doc.id in stars,{on->
+                        stars=if(on)stars+doc.id else stars-doc.id
+                        prefs.edit().putStringSet("stars",stars).apply()
+                    }) {Icon(Icons.Default.Star,stringResource(R.string.starred),
+                        tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
+                }
             }) {
                 if(!selecting) open(doc.id)
                 else selection=if(doc.id in selection) selection-doc.id else selection+doc.id

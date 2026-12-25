@@ -104,4 +104,8 @@
     <string name="after_image">After</string>
     <string name="compare_images">Compare original and enhanced image</string>
     <string name="smart_restore">Smart restore</string>
+    <string name="quality_blurry">Blurry — consider retaking</string>
+    <string name="quality_glare">Glare detected</string>
+    <string name="quality_low_light">Low light</string>
+    <string name="quality_sharp">Sharp scan ✓</string>
 </resources>

@@ -10,26 +10,40 @@ internal data class Candidate(val state:FeedState,val base:String="",val version
 internal fun interface ReleaseSource { fun check(installed:Int,beta:Boolean):Candidate }
 
 internal fun getSmall(url:String):Reply {
-    val c=URL(url).openConnection() as HttpURLConnection
-    try {
-        c.instanceFollowRedirects=false
-        c.connectTimeout=10000
-        c.readTimeout=15000
-        val code=c.responseCode
-        if(code!=200) return Reply(code,limited=c.getHeaderField("X-RateLimit-Remaining")=="0" ||
-            c.getHeaderField("Retry-After")!=null)
-        val out=java.io.ByteArrayOutputStream()
-        c.inputStream.use {
-            val bytes=ByteArray(8192)
-            while(true){
-                val count=it.read(bytes)
-                if(count<0) break
-                require(out.size()+count<=2097152)
-                out.write(bytes,0,count)
+    var current=url
+    repeat(6){
+        val parsed=URL(current)
+        require(parsed.protocol.equals("https",ignoreCase=true))
+        val c=parsed.openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects=false
+            c.connectTimeout=10000
+            c.readTimeout=15000
+            c.setRequestProperty("User-Agent","AraVision-AI/${BuildConfig.VERSION_NAME}")
+            val code=c.responseCode
+            if(code in listOf(301,302,303,307,308)){
+                val loc=c.getHeaderField("Location") ?: return Reply(code)
+                val next=URL(parsed,loc)
+                if(!next.protocol.equals("https",ignoreCase=true)) return Reply(code)
+                current=next.toString()
+            } else {
+                if(code!=200) return Reply(code,limited=c.getHeaderField("X-RateLimit-Remaining")=="0" ||
+                    c.getHeaderField("Retry-After")!=null)
+                val out=java.io.ByteArrayOutputStream()
+                c.inputStream.use {
+                    val bytes=ByteArray(8192)
+                    while(true){
+                        val count=it.read(bytes)
+                        if(count<0) break
+                        require(out.size()+count<=2097152)
+                        out.write(bytes,0,count)
+                    }
+                }
+                return Reply(code,out.toString("UTF-8"))
             }
-        }
-        return Reply(code,out.toString("UTF-8"))
-    } finally { c.disconnect() }
+        } finally { c.disconnect() }
+    }
+    return Reply(310)
 }
 
 internal fun allowedRepo(repo:String)=repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_-]+"))
@@ -39,6 +53,23 @@ internal class GithubFeed(private val repo:String,private val readAsset:(String)
     override fun check(installed:Int,beta:Boolean):Candidate {
         if(!allowedRepo(repo))
             return Candidate(FeedState.UNAVAILABLE)
+        // Zero-rate-limit direct path for stable releases (bypasses api.github.com 60 req/hr cap).
+        if(!beta){
+            try {
+                val direct=fetch("https://github.com/$repo/releases/latest/download/release.json")
+                if(direct.code==200 && direct.text.isNotBlank()){
+                    val record=org.json.JSONObject(direct.text)
+                    val tag="v"+record.getString("versionName")
+                    val version=record.getInt("versionCode")
+                    if(tag.matches(semverTag) && version>0){
+                        val base="https://github.com/$repo/releases/download/$tag/"
+                        return Candidate(if(version>installed) FeedState.FOUND else FeedState.CURRENT,
+                            base,version,direct.text)
+                    }
+                }
+            } catch(_:IOException){ /* Fall through to API fallback below. */ }
+            catch(_:Exception){ /* Fall through to API fallback below. */ }
+        }
         var latest=Candidate(FeedState.EMPTY)
         try {
             for(page in 1..20){

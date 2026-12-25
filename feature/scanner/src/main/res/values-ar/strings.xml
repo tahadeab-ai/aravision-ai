@@ -104,4 +104,8 @@
     <string name="after_image">بعد</string>
     <string name="compare_images">مقارنة الصورة الأصلية بالمحسّنة</string>
     <string name="smart_restore">ترميم ذكي</string>
+    <string name="quality_blurry">صورة مهزوزة — يُفضّل إعادة التصوير</string>
+    <string name="quality_glare">يوجد وهج أو إضاءة زائدة</string>
+    <string name="quality_low_light">إضاءة منخفضة</string>
+    <string name="quality_sharp">مسح واضح ✓</string>
 </resources>

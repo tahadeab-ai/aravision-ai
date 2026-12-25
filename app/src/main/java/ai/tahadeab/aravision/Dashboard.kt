@@ -31,7 +31,7 @@ internal fun Dashboard(
     retry: () -> Unit, privateMode: Boolean, prefs: SharedPreferences,
     scroll: LazyGridState, query: MutableState<String>,
     startScan: () -> Unit, scan: (Int, Boolean) -> Unit, tools: () -> Unit,
-    library: () -> Unit, open: (String) -> Unit
+    library: () -> Unit, open: (String) -> Unit, openSettings: () -> Unit = {}
 ) {
     val search by query
     val context = LocalContext.current
@@ -69,6 +69,19 @@ internal fun Dashboard(
         documents.filter { ai.tahadeab.aravision.core.common.DocumentIntelligence.isExpiringWithin(it.expiryEpochMs, 60L, now) }
             .sortedBy { it.expiryEpochMs }
             .take(4)
+    }
+    val updatePrefs = remember(context) { context.updates }
+    var updateRev by remember { mutableIntStateOf(0) }
+    DisposableEffect(updatePrefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateRev++ }
+        updatePrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { updatePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val updateStatus = remember(updateRev) { updatePrefs.getString("status", "").orEmpty() }
+    val updateTag = remember(updateRev) { updatePrefs.getString("releaseTag", "").orEmpty() }
+    val showUpdateBanner = (updateStatus == "FOUND" || updateStatus == "READY") && updateTag.isNotBlank()
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) { runCatching { context.maybeAutoCheckUpdates() } }
     }
     if(translate) TranslationDialog { translate=false }
     if(askLibrary) AskLibraryDialog(dao, openDocument = open) { askLibrary = false }
@@ -114,6 +127,31 @@ internal fun Dashboard(
         }
         if (draft) item(span = full) {
             AraSecondaryButton(stringResource(R.string.resume_draft)) { scan(0, false) }
+        }
+        if (showUpdateBanner) item(span = full) {
+            AraGlassSurface(shape = Ara.card, raised = false) {
+                Row(
+                    Modifier.fillMaxWidth().padding(Ara.margin),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.ota_banner_title, updateTag),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            stringResource(if (updateStatus == "READY") R.string.ota_banner_ready else R.string.ota_banner_found),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Spacer(Modifier.width(Ara.sm))
+                    Button(onClick = openSettings) {
+                        Text(stringResource(if (updateStatus == "READY") R.string.install_update else R.string.ota_banner_action))
+                    }
+                }
+            }
         }
         if (expiringDocs.isNotEmpty()) item(span = full) {
             AraGlassSurface(shape = Ara.card, raised = false) {
