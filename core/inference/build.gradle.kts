@@ -20,6 +20,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation(project(":core:common"))
     implementation("com.google.mlkit:translate:17.0.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 }
