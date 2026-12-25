@@ -7,13 +7,16 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import org.junit.Assert.*
 import org.junit.Test
-import java.awt.Color
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
 import java.io.File
-import javax.imageio.ImageIO
+import java.util.Base64
 
 class SecureRedactorTest {
+    // Minimal valid 1x1 black RGB JPEG (pure-JVM, no java.awt/BitmapFactory required).
+    private val minimalBlackJpeg: ByteArray = Base64.getDecoder().decode(
+        "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////" +
+            "wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
+    )
+
     private fun createTwoPagePdf(target: File) {
         PDDocument().use { doc ->
             // Page 0: sensitive secret text
@@ -48,23 +51,7 @@ class SecureRedactorTest {
             createTwoPagePdf(input)
             assertTrue(PdfTextExtractor.extract(input).contains("TOP_SECRET_SSN_123_45_6789"))
 
-            val jvmProvider = SecureRedactor.PageImageProvider { _, boxes, _ ->
-                val img = BufferedImage(400, 560, BufferedImage.TYPE_INT_RGB)
-                val g = img.createGraphics()
-                g.color = Color.WHITE
-                g.fillRect(0, 0, img.width, img.height)
-                g.color = Color.BLACK
-                for (box in boxes) {
-                    g.fillRect(
-                        (box.left * img.width).toInt(),
-                        (box.top * img.height).toInt(),
-                        ((box.right - box.left) * img.width).toInt().coerceAtLeast(1),
-                        ((box.bottom - box.top) * img.height).toInt().coerceAtLeast(1),
-                    )
-                }
-                g.dispose()
-                ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
-            }
+            val jvmProvider = SecureRedactor.PageImageProvider { _, _, _ -> minimalBlackJpeg }
 
             SecureRedactor.redactPages(
                 inputPdf = input,

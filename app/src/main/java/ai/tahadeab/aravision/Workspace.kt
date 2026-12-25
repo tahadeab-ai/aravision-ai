@@ -65,11 +65,11 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     val theme=settings.theme
     var privateIds by remember { mutableStateOf(prefs.getStringSet("private_ids",emptySet()).orEmpty().toSet()) }
     var vault by remember { mutableStateOf(false) }
-    val hide=settings.hide || vault || (opened != null && opened in privateIds)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val hide=settings.hide || vault || (opened != null && opened in privateIds)
     var previous by rememberSaveable { mutableIntStateOf(0) }
     val host=base as? androidx.fragment.app.FragmentActivity
     val system=LocalConfiguration.current

@@ -48,7 +48,7 @@ object OnDeviceBenchmark {
         }
     }
 
-    fun run(context: Context): Report {
+    suspend fun run(context: Context): Report {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memInfo)

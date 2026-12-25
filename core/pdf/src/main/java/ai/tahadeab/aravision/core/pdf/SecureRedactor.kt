@@ -10,7 +10,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
-import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -68,7 +68,7 @@ object SecureRedactor {
                         val jpegBytes = provider.renderJpeg(i, boxes, mediaBox)
                         val freshPage = PDPage(PDRectangle(mediaBox.width, mediaBox.height))
                         dst.addPage(freshPage)
-                        val pdImage = JPEGFactory.createFromByteArray(dst, jpegBytes)
+                        val pdImage = PDImageXObject.createFromByteArray(dst, jpegBytes, "redacted-$i.jpg")
                         PDPageContentStream(dst, freshPage).use { stream ->
                             stream.drawImage(pdImage, 0f, 0f, mediaBox.width, mediaBox.height)
                         }
