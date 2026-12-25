@@ -411,8 +411,8 @@ internal fun TranslationStudio(
                         Button(enabled = canRun, onClick = ::startTranslation) {
                             Text(stringResource(R.string.studio_translation))
                         }
-                        if (mode == TranslationMode.TEXT && inputText.isNotBlank()) {
-                            OutlinedButton(enabled = job == null, onClick = {
+                        if (mode == TranslationMode.TEXT) {
+                            OutlinedButton(enabled = job == null && inputText.isNotBlank(), onClick = {
                                 originalOutput = inputText
                                 translatedOutput = summarizeLocal(inputText)
                             }) { Text(stringResource(R.string.summarize)) }
