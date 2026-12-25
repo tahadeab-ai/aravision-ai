@@ -112,6 +112,10 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         if(uri!=null) pending?.let { export(it,uri) }
         pending=null
     }
+    var askOpen by remember(doc.id) { mutableStateOf(false) }
+    var translateOpen by remember(doc.id) { mutableStateOf(false) }
+    if (askOpen) AiChatStudio(dao = dao, initialDocId = doc.id, openDocument = {}) { askOpen = false }
+    if (translateOpen) TranslationStudio(initialDocId = doc.id, dao = dao) { translateOpen = false }
     Column(Modifier.fillMaxSize()) {
         AraGlassSurface(Modifier.fillMaxWidth(),raised=false) {
         Column(Modifier.fillMaxWidth()) {
@@ -205,6 +209,8 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
             FilterChip(eraseInk,{eraseInk=!eraseInk},{Text(stringResource(R.string.filter_erase_ink))})
             TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
+            TextButton({ askOpen = true }) { Text(stringResource(R.string.chat_ask_short)) }
+            TextButton({ translateOpen = true }) { Text(stringResource(R.string.studio_translation)) }
             PdfExport(
                 doc.title,
                 visible.indices.map { path(it) },
@@ -313,7 +319,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
         dismissButton={ TextButton({ askOpen=false }) { Text(stringResource(R.string.close)) } },
     )
     TextButton({show=true}) { Text(stringResource(R.string.studio_ocr)) }
-    if(translating) TranslationDialog(result) { translating=false }
+    if(translating) TranslationStudio(initialText = result, initialDocId = page.documentId, dao = dao) { translating=false }
     if(show) AlertDialog(onDismissRequest={task?.cancel();show=false},
         title={Text(stringResource(R.string.studio_ocr))},
         text={Column(Modifier.verticalScroll(rememberScrollState())) {

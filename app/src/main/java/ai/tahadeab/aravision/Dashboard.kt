@@ -83,8 +83,8 @@ internal fun Dashboard(
     LaunchedEffect(context) {
         withContext(Dispatchers.IO) { runCatching { context.maybeAutoCheckUpdates() } }
     }
-    if(translate) TranslationDialog { translate=false }
-    if(askLibrary) AskLibraryDialog(dao, openDocument = open) { askLibrary = false }
+    if(translate) TranslationStudio(dao = dao) { translate=false }
+    if(askLibrary) AiChatStudio(dao = dao, openDocument = open) { askLibrary = false }
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), state = scroll,
         contentPadding = PaddingValues(Ara.margin), horizontalArrangement = Arrangement.spacedBy(Ara.gap),
         verticalArrangement = Arrangement.spacedBy(Ara.gap)) {

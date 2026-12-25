@@ -34,6 +34,11 @@ object LibraryRagEngine {
         val needsVlmDownload: Boolean,
     )
 
+    data class ChatTurn(
+        val role: String, // "user" or "assistant"
+        val content: String,
+    )
+
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "from", "what", "when", "where", "who", "how", "are", "was", "were",
         "من", "في", "على", "إلى", "عن", "مع", "ما", "ماذا", "أين", "متى", "كيف", "هل", "هذا", "هذه",
@@ -86,13 +91,64 @@ object LibraryRagEngine {
         return prefix + clean.substring(start, end).trim() + suffix
     }
 
-    fun buildGroundedPrompt(question: String, citations: List<Citation>): String {
+    fun buildGroundedPrompt(question: String, citations: List<Citation>): String =
+        buildConversationalPrompt(question, citations, emptyList())
+
+    /**
+     * Builds a bounded multi-turn AR/EN prompt carrying up to [maxTurns] recent turns
+     * capped at [maxHistoryChars] characters so AraDegDoc 2B's context never overflows.
+     */
+    fun buildConversationalPrompt(
+        question: String,
+        citations: List<Citation>,
+        history: List<ChatTurn> = emptyList(),
+        maxTurns: Int = 3,
+        maxHistoryChars: Int = 600,
+    ): String {
         val isArabic = question.any { it.code in 0x0600..0x06FF }
         val context = citations.joinToString("\n\n") { "${it.label}\n${it.snippet}" }
+        val recentHistory = history.takeLast(maxTurns).map { turn ->
+            val roleLabel = if (turn.role == "user") {
+                if (isArabic) "المستخدم" else "User"
+            } else {
+                if (isArabic) "المساعد" else "Assistant"
+            }
+            val cleaned = turn.content.replace(Regex("\\s+"), " ").trim()
+            "$roleLabel: $cleaned"
+        }
+        val historyBlock = buildString {
+            var used = 0
+            for (line in recentHistory) {
+                if (used >= maxHistoryChars) break
+                val remaining = maxHistoryChars - used
+                val slice = if (line.length > remaining) line.take(remaining) + "…" else line
+                if (isNotEmpty()) append('\n')
+                append(slice)
+                used += slice.length
+            }
+        }
         return if (isArabic) {
-            "أجب بدقة اعتمادًا فقط على المقاطع المرجعية التالية مع ذكر المصدر بصيغة [عنوان المستند · p.X]:\n\n$context\n\nالسؤال: $question"
+            buildString {
+                append("أجب بدقة اعتمادًا فقط على المقاطع المرجعية التالية مع ذكر المصدر بصيغة [عنوان المستند · p.X]. إذا لم تتوفر معلومات كافية فاذكر ذلك بوضوح.\n\n")
+                append(context)
+                if (historyBlock.isNotBlank()) {
+                    append("\n\nسياق المحادثة السابقة:\n")
+                    append(historyBlock)
+                }
+                append("\n\nالسؤال: ")
+                append(question)
+            }
         } else {
-            "Answer accurately using ONLY the cited document excerpts below. Include source citations formatted as [Doc Title · p.X]:\n\n$context\n\nQuestion: $question"
+            buildString {
+                append("Answer accurately using ONLY the cited document excerpts below. Include source citations formatted as [Doc Title · p.X]. If evidence is insufficient, say so clearly.\n\n")
+                append(context)
+                if (historyBlock.isNotBlank()) {
+                    append("\n\nRecent conversation:\n")
+                    append(historyBlock)
+                }
+                append("\n\nQuestion: ")
+                append(question)
+            }
         }
     }
 
@@ -110,13 +166,22 @@ object LibraryRagEngine {
         topK: Int = 5,
         vlmReady: Boolean = false,
         vlmRunner: ((prompt: String, topCitation: Citation) -> String)? = null,
+    ): RagResult = askConversational(question, chunks, emptyList(), topK, vlmReady, vlmRunner)
+
+    fun askConversational(
+        question: String,
+        chunks: List<PageChunk>,
+        history: List<ChatTurn> = emptyList(),
+        topK: Int = 5,
+        vlmReady: Boolean = false,
+        vlmRunner: ((prompt: String, topCitation: Citation) -> String)? = null,
     ): RagResult {
         val citations = rankChunks(question, chunks, topK)
         if (citations.isEmpty()) {
             return RagResult(answer = "", citations = emptyList(), usedVlm = false, needsVlmDownload = !vlmReady)
         }
         if (vlmReady && vlmRunner != null) {
-            val prompt = buildGroundedPrompt(question, citations)
+            val prompt = buildConversationalPrompt(question, citations, history)
             val generated = runCatching { vlmRunner(prompt, citations.first()) }.getOrNull()?.trim()
             if (!generated.isNullOrBlank()) {
                 return RagResult(answer = generated, citations = citations, usedVlm = true, needsVlmDownload = false)

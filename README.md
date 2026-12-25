@@ -1,4 +1,4 @@
-# AraVision AI · v0.6.1
+# AraVision AI · v0.8.0
 
 **Offline-First Arabic Intelligent Document Workspace** for Android 8.0+ (`arm64-v8a`).
 Scan, enhance, organize, convert, search, and analyze documents on-device with zero cloud document processing and optional SHA-256-verified OTA AI model packs.
@@ -34,6 +34,17 @@ Scan, enhance, organize, convert, search, and analyze documents on-device with z
 - **Zero Model Weights in Git/APK:** All AI weights are delivered via optional HTTPS OTA downloads with pinned revision, byte size, and `SHA-256` verification
 - **Database Integrity:** Room `exportSchema = true` (version `4`) with explicit `Migration(2, 3)` (FTS5) and `Migration(3, 4)` (`expiryEpochMs`) — never `fallbackToDestructiveMigration`
 - **Direct Updates:** Signed GitHub Releases (`release.json` + `SHA256SUMS` + certificate pinning)
+
+## Verified Performance (v0.7.0 Hardware Benchmark)
+Measured on physical **Samsung Galaxy Note 10 (`SM-N970U`, `arm64-v8a`, `7458 MiB` RAM)** via `OnDeviceBenchmark` (distinct from historical API 31 emulator baselines in [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+
+| Metric | Value |
+|---|---|
+| Process PSS RAM | **102 MiB** |
+| `QualityAdvisor` (1080p downsampled) | **7 ms** |
+| `YOLO11n-seg v1.1.0` NCNN | **80 ms** |
+| `ERASE_HANDWRITING` (1080p) | **191 ms** |
+| 10-page PDF generation | **633 ms** |
 
 ## Engineering & CI
 - Builds, unit tests, lint, 16 KB ELF verification, APK size checks, and API 31 emulator tests run on GitHub Actions (`Android M2`).

@@ -1,42 +1,91 @@
 package ai.tahadeab.aravision.core.inference
 
 import android.graphics.Bitmap
-import kotlinx.coroutines.tasks.await
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.googlecode.tesseract.android.TessBaseAPI
+import kotlinx.coroutines.tasks.await
 import java.io.File
 
 object OfflineText {
-    @Synchronized fun read(root:File,image:Bitmap):String {
-        val engine=TessBaseAPI()
+    @Synchronized fun read(root: File, image: Bitmap): String {
+        val engine = TessBaseAPI()
         try {
-            check(engine.init(root.absolutePath+File.separator,"ara+eng"))
+            check(engine.init(root.absolutePath + File.separator, "ara+eng"))
             engine.setImage(image)
             return engine.getUTF8Text().orEmpty().trim()
-        } finally { engine.recycle() }
+        } finally {
+            engine.recycle()
+        }
     }
 }
 
-suspend fun translateLocal(text:String,fromArabic:Boolean):String {
+/**
+ * Supported offline on-device ML Kit translation languages.
+ */
+object TranslationSupport {
+    val supportedCodes: List<String> = listOf("ar", "en", "fr", "de", "es", "tr")
+
+    fun detectSourceLang(text: String): String {
+        var arabicCount = 0
+        var latinCount = 0
+        for (ch in text) {
+            when {
+                ch.code in 0x0600..0x06FF || ch.code in 0x0750..0x077F || ch.code in 0x08A0..0x08FF -> arabicCount++
+                ch in 'A'..'Z' || ch in 'a'..'z' -> latinCount++
+            }
+        }
+        return if (arabicCount > 0 && arabicCount >= latinCount / 2) "ar" else "en"
+    }
+
+    fun swapLangs(source: String, target: String): Pair<String, String> = target to source
+
+    fun isSupported(code: String): Boolean = code in supportedCodes
+
+    fun formatBilingual(original: String, translated: String): String {
+        val origParts = original.split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+        val transParts = translated.split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (origParts.isEmpty() && transParts.isEmpty()) return ""
+        val count = maxOf(origParts.size, transParts.size)
+        return buildString {
+            for (i in 0 until count) {
+                if (i > 0) append("\n\n---\n\n")
+                origParts.getOrNull(i)?.let { append(it) }
+                if (origParts.getOrNull(i) != null && transParts.getOrNull(i) != null) append("\n\n")
+                transParts.getOrNull(i)?.let { append(it) }
+            }
+        }
+    }
+}
+
+suspend fun translateLocal(text: String, fromArabic: Boolean): String =
+    translateLocal(text, sourceLang = if (fromArabic) "ar" else "en", targetLang = if (fromArabic) "en" else "ar")
+
+suspend fun translateLocal(text: String, sourceLang: String, targetLang: String): String {
     require(text.isNotBlank())
-    val options=TranslatorOptions.Builder()
-        .setSourceLanguage(if(fromArabic) "ar" else "en")
-        .setTargetLanguage(if(fromArabic) "en" else "ar").build()
-    val engine=Translation.getClient(options)
+    require(TranslationSupport.isSupported(sourceLang)) { "Unsupported source language: $sourceLang" }
+    require(TranslationSupport.isSupported(targetLang)) { "Unsupported target language: $targetLang" }
+    if (sourceLang == targetLang) return text
+    val options = TranslatorOptions.Builder()
+        .setSourceLanguage(sourceLang)
+        .setTargetLanguage(targetLang)
+        .build()
+    val engine = Translation.getClient(options)
     try {
         engine.downloadModelIfNeeded().await()
         return text.chunked(3000).map { engine.translate(it).await() }.joinToString(" ")
-    } finally { engine.close() }
+    } finally {
+        engine.close()
+    }
 }
 
 // Extractive summary preserves original wording in either language.
-fun summarizeLocal(text:String):String {
-    val lines=text.split(Regex("[.!?؟\\n]+")).map { it.trim() }.filter { it.isNotEmpty() }
-    fun tokens(line:String)=line.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length>3 }
-    val weights=lines.flatMap(::tokens).groupingBy { it }.eachCount()
+fun summarizeLocal(text: String): String {
+    val lines = text.split(Regex("[.!?؟\\n]+")).map { it.trim() }.filter { it.isNotEmpty() }
+    fun tokens(line: String) = line.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 3 }
+    val weights = lines.flatMap(::tokens).groupingBy { it }.eachCount()
     return lines.indices.sortedByDescending { i ->
-        val words=tokens(lines[i])
-        words.distinct().sumOf { weights.getValue(it) }.toDouble()/kotlin.math.sqrt(words.size+1.0)
+        val words = tokens(lines[i])
+        words.distinct().sumOf { weights.getValue(it) }.toDouble() / kotlin.math.sqrt(words.size + 1.0)
     }.take(3).sorted().joinToString("\n") { lines[it] }
 }

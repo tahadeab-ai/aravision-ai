@@ -312,11 +312,11 @@ internal fun ToolsScreen(
     var pageNumOpen by remember { mutableStateOf(false) }
     var diffOpen by remember { mutableStateOf(false) }
     var ragOpen by remember { mutableStateOf(false) }
-    if(translation) TranslationDialog { translation=false }
+    if(translation) TranslationStudio(dao = dao) { translation=false }
     if(qrOpen) QrStudioDialog { qrOpen=false }
     if(pageNumOpen) PageNumberingDialog { pageNumOpen=false }
     if(diffOpen) DocumentDiffDialog(dao) { diffOpen=false }
-    if(ragOpen && dao != null) AskLibraryDialog(dao, openDocument = openDocument) { ragOpen=false }
+    if(ragOpen && dao != null) AiChatStudio(dao = dao, openDocument = openDocument) { ragOpen=false }
     Page(R.string.studio_title) {
         ToolGroup(R.string.studio_ai,
             Tool(R.string.rag_title, askAiIcon) { if (dao != null) ragOpen = true else library() },

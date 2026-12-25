@@ -18,6 +18,22 @@ rows/columns and width-keyed rendering on IO. Zoom changes can enqueue fresh ren
 Multi-page export streams JPEG objects, recycles page bitmaps and atomically moves a
 validated file. No change to image quality, camera cadence or database schema planned.
 
+## Physical Device Benchmarks — v0.7.0 (Samsung Galaxy Note 10)
+
+Collected via the built-in `OnDeviceBenchmark` harness on physical ARM64 hardware (**Samsung Galaxy Note 10, `SM-N970U`, `arm64-v8a`, `7458 MiB` RAM**):
+
+| Metric | Value |
+|---|---|
+| ABI | `arm64-v8a` |
+| Device RAM | 7458 MiB |
+| Process PSS RAM | **102 MiB** |
+| `QualityAdvisor` (1080p downsampled) | **7 ms** |
+| `YOLO11n-seg v1.1.0` NCNN | **80 ms** |
+| `ERASE_HANDWRITING` (1080p) | **191 ms** |
+| 10-page PDF generation | **633 ms** |
+
+> **Note:** The physical `SM-N970U` measurements above reflect real `v0.7.0` `arm64-v8a` hardware performance and should not be conflated with the historical API 31 x86_64 debug emulator baseline recorded below.
+
 ## API 31 debug emulator results
 
 [Baseline 9b06541](https://github.com/tahadeab-ai/aravision-ai/actions/runs/50585215854)

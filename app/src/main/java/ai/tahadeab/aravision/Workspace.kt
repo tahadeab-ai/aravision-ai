@@ -306,7 +306,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var confirm by remember { mutableStateOf(false) }
     var askOpen by remember { mutableStateOf(false) }
     var ledgerOpen by remember { mutableStateOf(false) }
-    if (askOpen) AskLibraryDialog(dao, openDocument = open) { askOpen = false }
+    if (askOpen) AiChatStudio(dao = dao, openDocument = open) { askOpen = false }
     if (ledgerOpen) ReceiptLedgerDialog(dao, selectedIds = selection) { ledgerOpen = false; selection = emptySet(); selecting = false }
     labelTarget?.let { targetDoc ->
         val labelOptions = listOf(
