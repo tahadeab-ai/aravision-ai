@@ -3,6 +3,7 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.workspaceString as stringResource
 import ai.tahadeab.aravision.core.database.DocumentEntity
 import ai.tahadeab.aravision.core.database.LibraryDao
+import ai.tahadeab.aravision.core.database.searchMatchingPageIds
 import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
 import ai.tahadeab.aravision.core.inference.LibraryRagEngine
 import ai.tahadeab.aravision.core.inference.OfflineText
