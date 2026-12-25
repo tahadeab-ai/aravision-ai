@@ -10,13 +10,13 @@ import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-// edge-modelops-registry model-v1.0.6. Never accept a checksum from the download.
+// edge-modelops-registry model-v1.0.7. Never accept a checksum from the download.
 object DetectorModels : DetectorRegistry {
     private const val ID = "yolo11n_doc_seg"
-    private const val BASE = "https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn/resolve/0ee5d44a4452de4244589879fcf2801fdaee8e12/"
+    private const val BASE = "https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn/resolve/5b0036a03ec6d6e55cd757765b070c5657e08d21/"
     private val pins = DetectorPins(
         "9c68bf1f3fd07af1adaa5ff3d43562f1d1a1a123674c0a13dbf0feb0f603bd33",
-        "220e7772f3dbafde73df05e8e9168b5abfa7e71af40bcfb33f70516ca868a109",
+        "3ee785329962db6a16d6c86f641650441c7c4a5de78de62dd950cb3dfda5e0a4",
         25136L, 5741616L
     )
     override fun approvedPins(model:String) = pins.takeIf { model == ID }
