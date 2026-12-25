@@ -1,13 +1,16 @@
 package ai.tahadeab.aravision.core.pdf
 
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
-import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
-import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.common.PDStream
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.util.Base64
 
 class SecureRedactorTest {
@@ -17,28 +20,26 @@ class SecureRedactorTest {
             "wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
     )
 
+    private fun addTextPage(doc: PDDocument, text: String) {
+        val page = PDPage(PDRectangle.A4)
+        doc.addPage(page)
+        val fontDict = COSDictionary().apply {
+            setItem(COSName.TYPE, COSName.FONT)
+            setItem(COSName.SUBTYPE, COSName.TYPE1)
+            setItem(COSName.BASE_FONT, COSName.getPDFName("Helvetica"))
+            setItem(COSName.ENCODING, COSName.WIN_ANSI_ENCODING)
+        }
+        val fontsDict = COSDictionary().apply { setItem(COSName.getPDFName("F1"), fontDict) }
+        val resources = page.resources ?: com.tom_roush.pdfbox.pdmodel.PDResources().also { page.resources = it }
+        resources.cosObject.setItem(COSName.FONT, fontsDict)
+        val ops = "BT /F1 14 Tf 50 700 Td ($text) Tj ET\n"
+        page.setContents(PDStream(doc, ByteArrayInputStream(ops.toByteArray(StandardCharsets.ISO_8859_1))))
+    }
+
     private fun createTwoPagePdf(target: File) {
         PDDocument().use { doc ->
-            // Page 0: sensitive secret text
-            val p0 = PDPage(PDRectangle.A4)
-            doc.addPage(p0)
-            PDPageContentStream(doc, p0).use { s ->
-                s.beginText()
-                s.setFont(PDType1Font.HELVETICA, 14f)
-                s.newLineAtOffset(50f, 700f)
-                s.showText("TOP_SECRET_SSN_123_45_6789")
-                s.endText()
-            }
-            // Page 1: unredacted public text
-            val p1 = PDPage(PDRectangle.A4)
-            doc.addPage(p1)
-            PDPageContentStream(doc, p1).use { s ->
-                s.beginText()
-                s.setFont(PDType1Font.HELVETICA, 14f)
-                s.newLineAtOffset(50f, 700f)
-                s.showText("PUBLIC_SUMMARY_PAGE_TWO")
-                s.endText()
-            }
+            addTextPage(doc, "TOP_SECRET_SSN_123_45_6789")
+            addTextPage(doc, "PUBLIC_SUMMARY_PAGE_TWO")
             doc.save(target)
         }
     }
