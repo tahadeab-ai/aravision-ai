@@ -92,7 +92,7 @@ internal fun AskLibraryDialog(
                                             { prompt, topCitation ->
                                                 val targetPage = candidates.firstOrNull {
                                                     it.documentId == topCitation.documentId && it.position == topCitation.pageNumber - 1
-                                                } ?: dao.pages(topCitation.documentId).firstOrNull { it.position == topCitation.pageNumber - 1 }
+                                                }
                                                 val imgPath = targetPage?.processedPath ?: targetPage?.originalPath
                                                 val imgBytes = imgPath?.let { File(it) }?.takeIf { it.isFile }?.readBytes() ?: ByteArray(0)
                                                 if (imgBytes.isNotEmpty()) vlmRuntime.runPrompt(imgBytes, prompt, maxTokens = 384)
