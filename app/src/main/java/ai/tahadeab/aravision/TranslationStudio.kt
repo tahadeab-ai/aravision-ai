@@ -291,8 +291,8 @@ internal fun TranslationStudio(
                             Text(stringResource(R.string.tr_studio_title), style = MaterialTheme.typography.titleLarge)
                             Text(stringResource(R.string.translate_note), style = MaterialTheme.typography.bodySmall)
                         }
-                        IconButton(onClick = { job?.cancel(); dismiss() }) {
-                            Icon(Icons.Default.Close, stringResource(R.string.close))
+                        TextButton(onClick = { job?.cancel(); dismiss() }) {
+                            Text(stringResource(R.string.close))
                         }
                     }
                 }

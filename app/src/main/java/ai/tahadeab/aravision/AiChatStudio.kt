@@ -255,8 +255,8 @@ internal fun AiChatStudio(
                                 Icon(Icons.Default.Delete, stringResource(R.string.chat_clear))
                             }
                         }
-                        IconButton(onClick = { activeJob?.cancel(); close() }) {
-                            Icon(Icons.Default.Close, stringResource(R.string.close))
+                        TextButton(onClick = { activeJob?.cancel(); close() }) {
+                            Text(stringResource(R.string.close))
                         }
                     }
                 }
