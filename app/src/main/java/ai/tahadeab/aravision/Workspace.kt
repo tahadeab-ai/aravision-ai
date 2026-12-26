@@ -406,10 +406,9 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
         }},
         dismissButton={TextButton(onClick={confirm=false}) { Text(stringResource(R.string.close)) }})
     var previewDocId by rememberSaveable { mutableStateOf<String?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 600.dp
-        val listPane: @Composable (Modifier) -> Unit = { mod ->
-    LazyVerticalGrid(columns,mod,contentPadding=PaddingValues(horizontal=if(expanded) 16.dp else inset,vertical=18.dp),
+    val expanded = LocalConfiguration.current.screenWidthDp >= 600
+    Row(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(columns,if(expanded) Modifier.weight(0.40f).fillMaxHeight() else Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=if(expanded) 16.dp else inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item(span={GridItemSpan(maxLineSpan)}) {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(Ara.sm)) {
@@ -560,24 +559,18 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
             }
         }
     }
-        }
         if (expanded) {
-            Row(Modifier.fillMaxSize()) {
-                listPane(Modifier.weight(0.40f).fillMaxHeight())
-                VerticalDivider(Modifier.fillMaxHeight())
+            VerticalDivider(Modifier.fillMaxHeight())
+            BoxWithConstraints(Modifier.weight(0.60f).fillMaxHeight().padding(8.dp)) {
                 val previewDoc = docs.find { it.id == previewDocId } ?: shown.firstOrNull()
-                Box(Modifier.weight(0.60f).fillMaxHeight().padding(8.dp)) {
-                    if (previewDoc != null) {
-                        Viewer(dao, previewDoc, back = { previewDocId = null }, chatDao = chatDao)
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.tablet_preview_hint), style = MaterialTheme.typography.bodyMedium)
-                        }
+                if (previewDoc != null) {
+                    Viewer(dao, previewDoc, back = { previewDocId = null }, chatDao = chatDao)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.tablet_preview_hint), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-        } else {
-            listPane(Modifier.fillMaxSize())
         }
     }
 }
