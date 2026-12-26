@@ -60,7 +60,7 @@ private fun encodeCitations(citations: List<LibraryRagEngine.Citation>): String 
     if (citations.isEmpty()) return "[]"
     fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
     return citations.joinToString(prefix = "[", postfix = "]") { c ->
-        """{"documentId":"${esc(c.documentId)}","documentTitle":"${esc(c.documentTitle)}","pageNumber":${c.pageNumber},"snippet":"${esc(c.snippet)}"}"""
+        """{"documentId":"${esc(c.documentId)}","documentTitle":"${esc(c.documentTitle)}","pageNumber":${c.pageNumber},"snippet":"${esc(c.snippet)}","score":${c.score}}"""
     }
 }
 
@@ -70,8 +70,8 @@ private fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
     fun str(body: String, key: String): String =
         Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(body)?.groupValues?.get(1)
             ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\").orEmpty()
-    fun int(body: String, key: String): Int =
-        Regex(""""$key"\s*:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+    fun int(body: String, key: String, fallback: Int = 1): Int =
+        Regex(""""$key"\s*:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull() ?: fallback
     return objRegex.findAll(json).mapNotNull { m ->
         val body = m.groupValues[1]
         val docId = str(body, "documentId")
@@ -79,8 +79,9 @@ private fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
         else LibraryRagEngine.Citation(
             documentId = docId,
             documentTitle = str(body, "documentTitle"),
-            pageNumber = int(body, "pageNumber"),
+            pageNumber = int(body, "pageNumber", 1),
             snippet = str(body, "snippet"),
+            score = int(body, "score", 0),
         )
     }.toList()
 }
