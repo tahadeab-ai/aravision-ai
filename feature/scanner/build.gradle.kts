@@ -20,7 +20,7 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     implementation(project(":core:opencv"))
     implementation(project(":core:database"))
     implementation("androidx.activity:activity-compose:1.10.1")
