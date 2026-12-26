@@ -1,9 +1,59 @@
 # AraVision AI · v1.0.0
 
-**Offline-First Arabic Intelligent Document Workspace** for Android 8.0+ (`arm64-v8a`).
-Scan, enhance, organize, redact, translate, search, and analyze documents 100% on-device — zero cloud document processing, zero telemetry, zero bundled model weights, and SHA-256-verified OTA AI model packs.
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
+[![Security Scan](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml)
+[![Latest Release](https://img.shields.io/github/v/release/tahadeab-ai/aravision-ai?color=22c55e&label=release)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.0.0)
+[![HF Models](https://img.shields.io/badge/%F0%9F%A4%97%20HF-YOLO11n--seg%20%7C%20AraDegDoc-yellow)](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)
+[![OTA Registry](https://img.shields.io/badge/OTA_Registry-model--v1.0.7-6366F1)](https://github.com/tahadeab-ai/edge-modelops-registry)
+
+## In 30 Seconds
+
+**AraVision AI v1.0.0** is an **offline-first Arabic intelligent document workspace** for Android 8.0+ (`arm64-v8a`, `36.5 MB` signed APK, **16 KB ELF page aligned**). Scan, enhance, organize, redact, translate, search, and chat with documents **100% on-device** — zero cloud document processing, zero telemetry, zero bundled model weights, and SHA-256-verified optional OTA AI model packs.
 
 > **العربية (نظرة عامة):** **AraVision AI v1.0.0** هو مساحة عمل ذكية متكاملة للمستندات العربية تعمل **بدون إنترنت بالكامل** على نظام Android 8.0+ (`arm64-v8a`). يتيح المسح الضوئي المزدوج، تحسين الصور وإزالة خط اليد، استوديو PDF كامل مع التعتيم الإتلافي الحقيقي، الخزنة المشفّرة (`AES-256-GCM` + `FLAG_SECURE`)، الترجمة لـ 6 لغات، المحادثة الذكية متعددة الأدوار (RAG + VLM محلي)، واستخراج البيانات المنظمة — بدون رفع أي مستند إلى السحابة.
+
+| Verified Metric (`SM-N970U` / `v1.0.0` Release) | Measured Value |
+|---|---|
+| Signed Release APK (`AraVision-AI-1.0.0-arm64.apk`) | **36.5 MB** (`38,278,153` bytes, `< 50 MB` gate) |
+| Process PSS RAM (`OnDeviceBenchmark`) | **102 MiB** |
+| `QualityAdvisor` (1080p downsampled) | **7 ms** |
+| `YOLO11n-seg v1.1.0` NCNN | **80 ms** |
+| `ERASE_HANDWRITING` (1080p) | **191 ms** |
+| 10-page PDF generation | **633 ms** |
+
+### Screenshots
+
+| Library Grid (Arabic, Dark) | Library List |
+| :---: | :---: |
+| <img src="docs/screens/library-grid-ar-dark.png" alt="AraVision AI Arabic dark library grid" width="240" /> | <img src="docs/screens/library-list.png" alt="AraVision AI library list view" width="240" /> |
+
+---
+
+## Permissions, Privacy & On-Device Guarantee
+
+- **100% Offline Document Processing:** All document scanning, Tesseract `ara+eng` OCR, local `AraDegDoc` VLM inference, SQLite FTS5 (`bm25`) search/RAG, receipt ledger exports, diffs, and the **`AES-256-GCM` + `FLAG_SECURE`** encrypted vault stay **100% offline on-device**. Scans and metadata never leave your phone.
+- **Zero Telemetry & No Accounts:** No login, analytics, usage metrics, or crash telemetry.
+- **No Cloud App Backups:** `android:allowBackup="false"` prevents Android from uploading app data to cloud backup services. Optional AVB2 backups use a user-chosen passphrase (12–256 chars).
+- **Minimal Network Use:** `android.permission.INTERNET` is used **solely** for optional, user-initiated HTTPS downloads — pinned OTA AI model packs (verified by commit revision, byte size, and `SHA-256`), on-device ML Kit translation language packs, and signed GitHub Release updates. See [PRIVACY.md](PRIVACY.md).
+
+---
+
+## Installation & Quickstart
+
+1. Download the signed `arm64-v8a` APK, `SHA256SUMS`, and `release.json` from the latest GitHub Release:
+   - **[`AraVision AI v1.0.0`](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.0.0)** — `AraVision-AI-1.0.0-arm64.apk` (`38,278,153` bytes)
+   - `SHA-256`: `00db380dab078440726396fd8a6f3e2f8235cbe1d961bb8a02d2bca68ddb4b98`
+2. Verify the checksum before installing:
+   ```bash
+   # Linux / macOS
+   sha256sum -c SHA256SUMS
+
+   # Windows PowerShell
+   Get-FileHash .\AraVision-AI-1.0.0-arm64.apk -Algorithm SHA256
+   ```
+3. Install on Android 8.0+ (`arm64-v8a`). Subsequent updates verify the pinned release signing certificate automatically.
+4. Optionally download SHA-256-verified OCR, page detector, or VLM packs inside the app settings via `edge-modelops-registry` (`model-v1.0.7`).
 
 ---
 
@@ -36,20 +86,6 @@ Scan, enhance, organize, redact, translate, search, and analyze documents 100% o
 
 ---
 
-## Verified Hardware Benchmarks (`SM-N970U`)
-
-Measured on a physical **Samsung Galaxy Note 10 (`SM-N970U`, `arm64-v8a`, `7458 MiB` RAM)** via `OnDeviceBenchmark` (see [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for historical emulator baselines):
-
-| Metric | Measured Value |
-|---|---|
-| Process PSS RAM | **102 MiB** |
-| `QualityAdvisor` (1080p downsampled) | **7 ms** |
-| `YOLO11n-seg v1.1.0` NCNN | **80 ms** |
-| `ERASE_HANDWRITING` (1080p) | **191 ms** |
-| 10-page PDF generation | **633 ms** |
-
----
-
 ## Verified AI Model Ecosystem
 
 Zero model weights are committed to Git or bundled inside the APK. All packs are delivered via optional, SHA-256-verified HTTPS downloads managed through [`tahadeab-ai/edge-modelops-registry`](https://github.com/tahadeab-ai/edge-modelops-registry) (`model-v1.0.7`):
@@ -71,24 +107,15 @@ Zero model weights are committed to Git or bundled inside the APK. All packs are
 
 ---
 
-## Installation & SHA-256 Verification
+## License & Attribution
 
-1. Download the signed APK, `SHA256SUMS`, and `release.json` from the latest GitHub Release:
-   **[`github.com/tahadeab-ai/aravision-ai/releases/latest`](https://github.com/tahadeab-ai/aravision-ai/releases/latest)**
-2. Verify the download checksum before installing:
-   ```bash
-   # Linux / macOS
-   sha256sum -c SHA256SUMS
-
-   # Windows PowerShell
-   Get-FileHash .\aravision-ai-v1.0.0.apk -Algorithm SHA256
-   ```
-3. Compare the output against the matching entry in `SHA256SUMS` / `release.json`.
-4. Install on an Android 8.0+ (`arm64-v8a`) device. Subsequent updates verify the pinned release signing certificate automatically.
+- **App Source Code:** Licensed under **`Apache-2.0`** ([LICENSE](LICENSE)).
+- **Standalone `YOLO11n-seg` OTA Weights:** Distributed separately via Hugging Face ([`tahadhiab/aravision-yolo11n-doc-seg-ncnn`](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)) under **`AGPL-3.0`** (Ultralytics). Not bundled in Git or the APK.
+- See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete dependency and model license audit.
 
 ---
 
-## Documentation & Notices
+## Documentation
 
 - [Release Notes (`v1.0.0` EN / AR)](docs/RELEASE.md)
 - [Performance Benchmarks](docs/PERFORMANCE.md)
