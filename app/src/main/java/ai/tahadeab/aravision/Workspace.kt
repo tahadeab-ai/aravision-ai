@@ -561,7 +561,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     }
         if (expanded) {
             VerticalDivider(Modifier.fillMaxHeight())
-            BoxWithConstraints(Modifier.weight(0.60f).fillMaxHeight().padding(8.dp)) {
+            Box(Modifier.weight(0.60f).fillMaxHeight().padding(8.dp)) {
                 val previewDoc = docs.find { it.id == previewDocId } ?: shown.firstOrNull()
                 if (previewDoc != null) {
                     Viewer(dao, previewDoc, back = { previewDocId = null }, chatDao = chatDao)
