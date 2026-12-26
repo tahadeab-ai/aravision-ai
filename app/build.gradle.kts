@@ -94,7 +94,7 @@ dependencies {
     implementation(project(":core:inference"))
     implementation(project(":feature:scanner"))
     implementation("com.google.zxing:core:3.6.0")
-    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation(project(":feature:library"))
     implementation(project(":feature:sandbox"))
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
