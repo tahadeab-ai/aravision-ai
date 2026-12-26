@@ -53,7 +53,7 @@ jobs:
           python3 scripts/test_apk_security.py
           python3 scripts/verify.py
           python3 scripts/schema_test.py
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: android-i7
