@@ -46,7 +46,7 @@ if __name__ == "__main__":
     old, digest = inspect(sys.argv[1], production, 3, "0.2.1")
     assert digest == "b94aa8664174c56fa762607e6098a723103bce5d2910c903a0886a8a780ac22a"
     assert old == "0197ae213045ceb6ff9d2b271eb4bec532b61ce54aa300304c6cc0960d9171c9"
-    code, version = 15, "0.9.0"
+    code, version = 16, "1.0.0"
     # Protected signing also requires code > LAST_RELEASE_CODE.
     assert code > 9, "Release code must exceed all previous candidate codes"
     preview, _ = inspect(sys.argv[2], production + ".preview23", code, version)
