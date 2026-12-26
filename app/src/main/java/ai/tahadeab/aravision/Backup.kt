@@ -195,7 +195,16 @@ internal object Archive {
     }
 }
 
-internal data class Preview(val hash:List<Byte>,val documents:Int,val pages:Int,val folders:Int,val conflicts:Int)
+internal data class Preview(
+    val hash: List<Byte>,
+    val documents: Int,
+    val pages: Int,
+    val folders: Int,
+    val conflicts: Int,
+    val createdAtMs: Long = 0L,
+) {
+    fun toBackupPreview(): BackupPreview = BackupPreview(documents, pages, folders, createdAtMs)
+}
 
 internal suspend fun exportBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPreferences,root:File,
     drafts:File,title:String,out:OutputStream,password:CharArray,progress:(Long)->Unit) {
@@ -232,7 +241,8 @@ internal suspend fun importBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPre
             val ids=old.docs.map { it.id }.toSet()
             val titles=old.docs.map { it.title }.toSet()
             val preview=Preview(digest.digest().toList(),s.docs.size,s.pages.size,s.folders.size,
-                s.docs.count { it.id in ids || it.title in titles })
+                s.docs.count { it.id in ids || it.title in titles },
+                s.docs.maxOfOrNull { it.updatedAt } ?: 0L)
             if(approved==null) return@withLock preview
             require(approved==preview)
             fun fresh()=UUID.randomUUID().toString()

@@ -305,6 +305,7 @@ internal fun ToolsScreen(
     importFiles: () -> Unit,
     library: () -> Unit,
     dao: ai.tahadeab.aravision.core.database.LibraryDao? = null,
+    chatDao: ai.tahadeab.aravision.core.database.ChatDao? = null,
     openDocument: (String) -> Unit = {},
 ) {
     var translation by remember { mutableStateOf(false) }
@@ -312,18 +313,22 @@ internal fun ToolsScreen(
     var pageNumOpen by remember { mutableStateOf(false) }
     var diffOpen by remember { mutableStateOf(false) }
     var ragOpen by remember { mutableStateOf(false) }
+    var extractOpen by remember { mutableStateOf(false) }
     if(translation) TranslationStudio(dao = dao) { translation=false }
     if(qrOpen) QrStudioDialog { qrOpen=false }
     if(pageNumOpen) PageNumberingDialog { pageNumOpen=false }
     if(diffOpen) DocumentDiffDialog(dao) { diffOpen=false }
-    if(ragOpen && dao != null) AiChatStudio(dao = dao, openDocument = openDocument) { ragOpen=false }
+    if(ragOpen && dao != null) AiChatStudio(dao = dao, chatDao = chatDao, openDocument = openDocument) { ragOpen=false }
+    if(extractOpen) StructuredExtractDialog(dao = dao) { extractOpen=false }
     Page(R.string.studio_title) {
         ToolGroup(R.string.studio_ai,
             Tool(R.string.rag_title, askAiIcon) { if (dao != null) ragOpen = true else library() },
+            Tool(R.string.extract_fields_short, receiptIcon) { extractOpen = true },
             Tool(R.string.studio_restore,Icons.Default.Star) { scan(9,true) },
             Tool(R.string.import_edit,photoIcon) { scan(0,true) },
             Tool(R.string.studio_ocr,Icons.Default.Search,library),
             Tool(R.string.studio_translation,Icons.Default.Send) { translation=true })
+        SmartWorkflowsSection(dao)
         ToolGroup(R.string.studio_capture,
             Tool(R.string.book, bookIcon) { scan(1,false) },
             Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },

@@ -55,6 +55,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val input = if (savedInstanceState == null) externalInput(this,intent) else null
-        setContent { Workspace(db.library(), db.organization(), input) }
+        setContent { Workspace(db.library(), db.organization(), input, db.chat()) }
     }
 }

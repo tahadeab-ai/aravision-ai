@@ -97,11 +97,54 @@ interface LibraryDao {
     suspend fun pages(id: String): List<PageEntity>
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class, Folder::class, Placement::class, Label::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2)], version = 4, exportSchema = true)
+@Entity(
+    tableName = "chat_messages",
+    indices = [Index(value = ["scopeKey", "createdAt"])]
+)
+data class ChatMessageEntity(
+    @PrimaryKey val id: String,
+    val scopeKey: String,
+    val role: String,
+    val content: String,
+    val engine: String,
+    val citationsJson: String,
+    val createdAt: Long,
+) {
+    init {
+        require(scopeKey.isNotBlank())
+        require(role in setOf("user", "assistant"))
+    }
+}
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM chat_messages WHERE scopeKey = :scopeKey ORDER BY createdAt ASC")
+    fun messagesForScope(scopeKey: String): Flow<List<ChatMessageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(message: ChatMessageEntity)
+
+    @Query("DELETE FROM chat_messages WHERE scopeKey = :scopeKey")
+    suspend fun clearScope(scopeKey: String)
+}
+
+@Database(
+    entities = [
+        DocumentEntity::class,
+        PageEntity::class,
+        Folder::class,
+        Placement::class,
+        Label::class,
+        ChatMessageEntity::class,
+    ],
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 5,
+    exportSchema = true,
+)
 abstract class LibraryDb : RoomDatabase() {
     abstract fun organization(): OrganizationDao
     abstract fun library(): LibraryDao
+    abstract fun chat(): ChatDao
 
     companion object {
         val ExpiryMigration = object : Migration(3, 4) {
@@ -110,9 +153,29 @@ abstract class LibraryDb : RoomDatabase() {
             }
         }
 
+        val ChatHistoryMigration = object : Migration(4, 5) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chat_messages` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`scopeKey` TEXT NOT NULL, " +
+                        "`role` TEXT NOT NULL, " +
+                        "`content` TEXT NOT NULL, " +
+                        "`engine` TEXT NOT NULL, " +
+                        "`citationsJson` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_messages_scopeKey_createdAt` " +
+                        "ON `chat_messages` (`scopeKey`, `createdAt`)"
+                )
+            }
+        }
+
         fun open(context: Context): LibraryDb =
             Room.databaseBuilder(context, LibraryDb::class.java, "library.db")
-                .addMigrations(TextMigration, ExpiryMigration)
+                .addMigrations(TextMigration, ExpiryMigration, ChatHistoryMigration)
                 .addCallback(object:RoomDatabase.Callback() {
                     override fun onCreate(connection:SQLiteConnection) = createTextIndex(connection)
                 })

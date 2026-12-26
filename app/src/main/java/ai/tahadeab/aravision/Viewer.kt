@@ -57,7 +57,7 @@ internal fun Updates() {
 }
 
 @Composable
-internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
+internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:ChatDao? = null) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var message by remember { mutableIntStateOf(0) }
@@ -114,8 +114,10 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
     }
     var askOpen by remember(doc.id) { mutableStateOf(false) }
     var translateOpen by remember(doc.id) { mutableStateOf(false) }
-    if (askOpen) AiChatStudio(dao = dao, initialDocId = doc.id, openDocument = {}) { askOpen = false }
+    var extractOpen by remember(doc.id) { mutableStateOf(false) }
+    if (askOpen) AiChatStudio(dao = dao, chatDao = chatDao, initialDocId = doc.id, openDocument = {}) { askOpen = false }
     if (translateOpen) TranslationStudio(initialDocId = doc.id, dao = dao) { translateOpen = false }
+    if (extractOpen) StructuredExtractDialog(dao = dao, initialDocId = doc.id, initialTitle = doc.title) { extractOpen = false }
     Column(Modifier.fillMaxSize()) {
         AraGlassSurface(Modifier.fillMaxWidth(),raised=false) {
         Column(Modifier.fillMaxWidth()) {
@@ -209,6 +211,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit) {
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
             FilterChip(eraseInk,{eraseInk=!eraseInk},{Text(stringResource(R.string.filter_erase_ink))})
             TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
+            TextButton({ extractOpen = true }) { Text(stringResource(R.string.extract_fields_short)) }
             TextButton({ askOpen = true }) { Text(stringResource(R.string.chat_ask_short)) }
             TextButton({ translateOpen = true }) { Text(stringResource(R.string.studio_translation)) }
             PdfExport(

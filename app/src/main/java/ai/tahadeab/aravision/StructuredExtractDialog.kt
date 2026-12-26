@@ -1,0 +1,311 @@
+package ai.tahadeab.aravision
+
+import ai.tahadeab.aravision.workspaceString as stringResource
+import ai.tahadeab.aravision.core.common.StructuredExtractor
+import ai.tahadeab.aravision.core.database.DocumentEntity
+import ai.tahadeab.aravision.core.database.LibraryDao
+import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
+import ai.tahadeab.aravision.core.inference.OfflineText
+import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
+import ai.tahadeab.aravision.core.opencv.TextModels
+import ai.tahadeab.aravision.core.opencv.VlmFiles
+import ai.tahadeab.aravision.feature.scanner.decode
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+
+@Composable
+internal fun StructuredExtractDialog(
+    dao: LibraryDao? = null,
+    initialDocId: String? = null,
+    initialTitle: String = "",
+    initialText: String = "",
+    close: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var docs by remember { mutableStateOf<List<DocumentEntity>>(emptyList()) }
+    var selectedDocId by remember(initialDocId) { mutableStateOf(initialDocId) }
+    var sourceTitle by remember(initialTitle) { mutableStateOf(initialTitle) }
+    var busy by remember { mutableStateOf(false) }
+    var statusRes by remember { mutableIntStateOf(0) }
+
+    var docType by remember { mutableStateOf(StructuredExtractor.DocType.GENERAL) }
+    var confidence by remember { mutableFloatStateOf(0f) }
+    var docNumber by remember { mutableStateOf("") }
+    var issuer by remember { mutableStateOf("") }
+    var issueDate by remember { mutableStateOf("") }
+    var expiryDate by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("") }
+    var subtotal by remember { mutableStateOf("") }
+    var tax by remember { mutableStateOf("") }
+    var total by remember { mutableStateOf("") }
+
+    fun applyExtracted(doc: StructuredExtractor.StructuredDoc) {
+        sourceTitle = doc.title
+        docType = doc.documentType
+        confidence = doc.confidence
+        docNumber = doc.documentNumber.orEmpty()
+        issuer = doc.issuerOrParties.orEmpty()
+        issueDate = doc.issueDate.orEmpty()
+        expiryDate = doc.expiryDate.orEmpty()
+        currency = doc.currency.orEmpty()
+        subtotal = doc.subtotal?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+        tax = doc.tax?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+        total = doc.total?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+    }
+
+    fun currentDoc(): StructuredExtractor.StructuredDoc = StructuredExtractor.StructuredDoc(
+        title = sourceTitle.ifBlank { ctx.getString(R.string.extract_fields_title) },
+        documentType = docType,
+        confidence = confidence,
+        documentNumber = docNumber.trim().takeIf { it.isNotEmpty() },
+        issuerOrParties = issuer.trim().takeIf { it.isNotEmpty() },
+        issueDate = issueDate.trim().takeIf { it.isNotEmpty() },
+        expiryDate = expiryDate.trim().takeIf { it.isNotEmpty() },
+        currency = currency.trim().takeIf { it.isNotEmpty() },
+        subtotal = subtotal.trim().toDoubleOrNull(),
+        tax = tax.trim().toDoubleOrNull(),
+        total = total.trim().toDoubleOrNull(),
+    )
+
+    val vlmRuntime = remember(ctx) {
+        AraDegDocRuntime(
+            nativeLibDir = File(ctx.applicationInfo.nativeLibraryDir),
+            modelsDir = VlmFiles.modelsDir(ctx.filesDir),
+            cacheDir = ctx.cacheDir,
+            releaseDetector = { NcnnYoloSegDetector.releaseActive() },
+        )
+    }
+
+    suspend fun extractForDoc(docId: String, title: String) {
+        val db = dao ?: return
+        busy = true
+        statusRes = 0
+        try {
+            val extracted = withContext(Dispatchers.IO) {
+                val pages = db.pages(docId)
+                var text = pages.mapNotNull { it.ocrText }.filter { it.isNotBlank() }.joinToString("\n")
+                if (text.isBlank() && pages.isNotEmpty()) {
+                    val firstPage = pages.first()
+                    val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
+                    if (vlmRuntime.canRunVlm()) {
+                        text = vlmRuntime.ocr(src.readBytes())
+                    } else {
+                        val root = File(ctx.noBackupFilesDir, "ocr")
+                        TextModels.prepare(root, currentCoroutineContext()[Job]!!)
+                        val bmp = decode(src, 2200)
+                        text = try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                    }
+                    if (text.isNotBlank()) db.storeText(firstPage.id, text)
+                }
+                var parsed = StructuredExtractor.extract(text, title)
+                if (vlmRuntime.canRunVlm() && pages.isNotEmpty()) {
+                    val firstPage = pages.first()
+                    val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
+                    val vlmJson = runCatching { vlmRuntime.extractTableJson(src.readBytes()) }.getOrNull()
+                    parsed = StructuredExtractor.refineWithJson(parsed, vlmJson)
+                }
+                parsed
+            }
+            applyExtracted(extracted)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            statusRes = R.string.cv_fail
+        } finally {
+            busy = false
+        }
+    }
+
+    LaunchedEffect(initialText, initialTitle) {
+        if (initialText.isNotBlank()) {
+            applyExtracted(StructuredExtractor.extract(initialText, initialTitle.ifBlank { "Document" }))
+        }
+    }
+
+    LaunchedEffect(dao, initialDocId) {
+        if (dao != null) {
+            docs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+            val pickId = initialDocId ?: docs.firstOrNull()?.id
+            if (initialText.isBlank() && pickId != null) {
+                selectedDocId = pickId
+                val pickTitle = docs.firstOrNull { it.id == pickId }?.title ?: initialTitle
+                extractForDoc(pickId, pickTitle)
+            }
+        }
+    }
+
+    val saveJson = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val tmp = File.createTempFile("struct-", ".json", ctx.cacheDir)
+                    try {
+                        tmp.writeText(StructuredExtractor.toJson(currentDoc()), Charsets.UTF_8)
+                        saveDocument(ctx, uri, tmp)
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+                statusRes = R.string.cv_done
+            } catch (_: Exception) {
+                statusRes = R.string.cv_fail
+            }
+        }
+    }
+
+    val saveCsv = rememberLauncherForActivityResult(CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val tmp = File.createTempFile("struct-", ".csv", ctx.cacheDir)
+                    try {
+                        tmp.writeText(StructuredExtractor.toCsv(listOf(currentDoc())), Charsets.UTF_8)
+                        saveDocument(ctx, uri, tmp)
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+                statusRes = R.string.cv_done
+            } catch (_: Exception) {
+                statusRes = R.string.cv_fail
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = close,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        GlassWorkspace {
+            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
+                AraGlassSurface(
+                    Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(0.92f).padding(12.dp),
+                    raised = true,
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.extract_fields_title), style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    stringResource(R.string.extract_confidence, (confidence * 100).toInt()),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            TextButton(onClick = close) { Text(stringResource(R.string.close)) }
+                        }
+
+                        if (dao != null && docs.isNotEmpty() && initialText.isBlank()) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                docs.take(15).forEach { d ->
+                                    FilterChip(
+                                        selected = selectedDocId == d.id,
+                                        enabled = !busy,
+                                        onClick = {
+                                            selectedDocId = d.id
+                                            scope.launch { extractForDoc(d.id, d.title) }
+                                        },
+                                        label = { Text(d.title, maxLines = 1) },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(stringResource(R.string.extract_doc_type), style = MaterialTheme.typography.labelLarge)
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                StructuredExtractor.DocType.entries.forEach { t ->
+                                    FilterChip(
+                                        selected = docType == t,
+                                        onClick = { docType = t },
+                                        label = { Text(t.name) },
+                                    )
+                                }
+                            }
+                            OutlinedTextField(docNumber, { docNumber = it }, label = { Text(stringResource(R.string.extract_field_number)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(issuer, { issuer = it }, label = { Text(stringResource(R.string.extract_field_issuer)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(issueDate, { issueDate = it }, label = { Text(stringResource(R.string.extract_field_issue_date)) }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(expiryDate, { expiryDate = it }, label = { Text(stringResource(R.string.extract_field_expiry_date)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(currency, { currency = it }, label = { Text(stringResource(R.string.extract_field_currency)) }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(subtotal, { subtotal = it }, label = { Text(stringResource(R.string.extract_field_subtotal)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(tax, { tax = it }, label = { Text(stringResource(R.string.extract_field_tax)) }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(total, { total = it }, label = { Text(stringResource(R.string.extract_field_total)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            }
+                        }
+
+                        if (statusRes != 0) Text(stringResource(statusRes), style = MaterialTheme.typography.bodySmall)
+
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = {
+                                val json = StructuredExtractor.toJson(currentDoc())
+                                ContextCompat.getSystemService(ctx, ClipboardManager::class.java)
+                                    ?.setPrimaryClip(ClipData.newPlainText("AraVision JSON", json))
+                                statusRes = R.string.bench_copied
+                            }) { Text(stringResource(R.string.extract_copy_json)) }
+                            Button(onClick = { runCatching { saveJson.launch("structured.json") } }) {
+                                Text(stringResource(R.string.extract_save_json))
+                            }
+                            Button(onClick = { runCatching { saveCsv.launch("structured.csv") } }) {
+                                Text(stringResource(R.string.extract_save_csv))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

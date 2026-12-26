@@ -68,3 +68,38 @@ with sqlite3.connect(":memory:") as m4:
     m4.execute("UPDATE documents SET expiryEpochMs=1800000000000 WHERE id='d1'")
     assert m4.execute("SELECT expiryEpochMs FROM documents WHERE id='d1'").fetchone()[0] == 1800000000000
 print("Room v3 -> v4 ExpiryMigration OK")
+
+v5 = json.loads(next(Path("core/database/schemas").glob("*/5.json")).read_text())["database"]
+assert v5["version"] == 5
+v5_chat = next(e for e in v5["entities"] if e["tableName"] == "chat_messages")
+assert {f["columnName"] for f in v5_chat["fields"]} == {
+    "id", "scopeKey", "role", "content", "engine", "citationsJson", "createdAt"
+}
+assert any(idx["name"] == "index_chat_messages_scopeKey_createdAt" for idx in v5_chat.get("indices", []))
+with sqlite3.connect(":memory:") as m5:
+    for e in v4["entities"]:
+        for stmt in [e, *e.get("indices", [])]:
+            m5.execute(stmt["createSql"].replace("${TABLE_NAME}", e["tableName"]))
+    m5.execute("INSERT INTO documents(id,title,updatedAt,expiryEpochMs) VALUES('d1','Invoice',100,NULL)")
+    m5.execute(v5_chat["createSql"].replace("${TABLE_NAME}", "chat_messages"))
+    for idx in v5_chat.get("indices", []):
+        m5.execute(idx["createSql"].replace("${TABLE_NAME}", "chat_messages"))
+    m5.execute(
+        "INSERT INTO chat_messages VALUES('m1','library','user','Hello','rag','[]',1000)"
+    )
+    m5.execute(
+        "INSERT INTO chat_messages VALUES('m2','library','assistant','Hi','rag','[]',2000)"
+    )
+    m5.execute(
+        "INSERT INTO chat_messages VALUES('m3','doc:d1','user','Total?','vlm','[]',1500)"
+    )
+    assert m5.execute(
+        "SELECT id FROM chat_messages WHERE scopeKey='library' ORDER BY createdAt ASC"
+    ).fetchall() == [("m1",), ("m2",)]
+    plan = [row[-1] for row in m5.execute(
+        "EXPLAIN QUERY PLAN SELECT * FROM chat_messages WHERE scopeKey='library' ORDER BY createdAt ASC"
+    )]
+    assert any("index_chat_messages_scopeKey_createdAt" in row for row in plan), plan
+    m5.execute("DELETE FROM chat_messages WHERE scopeKey='library'")
+    assert m5.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 1
+print("Room v4 -> v5 ChatHistoryMigration OK")

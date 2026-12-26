@@ -1,6 +1,8 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.workspaceString as stringResource
+import ai.tahadeab.aravision.core.database.ChatDao
+import ai.tahadeab.aravision.core.database.ChatMessageEntity
 import ai.tahadeab.aravision.core.database.DocumentEntity
 import ai.tahadeab.aravision.core.database.LibraryDao
 import ai.tahadeab.aravision.core.database.searchMatchingPageIds
@@ -26,9 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,11 +43,12 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.io.File
+import java.util.UUID
 
 private enum class ChatScope { ALL_LIBRARY, SELECTED_DOC, ATTACHED_IMAGE }
 
 private data class ChatMessage(
-    val id: Long,
+    val id: String,
     val isUser: Boolean,
     val text: String,
     val citations: List<LibraryRagEngine.Citation> = emptyList(),
@@ -53,9 +56,61 @@ private data class ChatMessage(
     val needsVlmDownload: Boolean = false,
 )
 
+private fun encodeCitations(citations: List<LibraryRagEngine.Citation>): String {
+    if (citations.isEmpty()) return "[]"
+    fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+    return citations.joinToString(prefix = "[", postfix = "]") { c ->
+        """{"documentId":"${esc(c.documentId)}","documentTitle":"${esc(c.documentTitle)}","pageNumber":${c.pageNumber},"snippet":"${esc(c.snippet)}"}"""
+    }
+}
+
+private fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
+    if (json.isBlank() || json == "[]") return emptyList()
+    val objRegex = Regex("""\{([^}]+)\}""")
+    fun str(body: String, key: String): String =
+        Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(body)?.groupValues?.get(1)
+            ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\").orEmpty()
+    fun int(body: String, key: String): Int =
+        Regex(""""$key"\s*:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+    return objRegex.findAll(json).mapNotNull { m ->
+        val body = m.groupValues[1]
+        val docId = str(body, "documentId")
+        if (docId.isBlank()) null
+        else LibraryRagEngine.Citation(
+            documentId = docId,
+            documentTitle = str(body, "documentTitle"),
+            pageNumber = int(body, "pageNumber"),
+            snippet = str(body, "snippet"),
+        )
+    }.toList()
+}
+
+private fun ChatMessageEntity.toUi(): ChatMessage = ChatMessage(
+    id = id,
+    isUser = role == "user",
+    text = content,
+    citations = decodeCitations(citationsJson),
+    usedVlm = engine == "vlm",
+)
+
+private fun exportChatMarkdown(scopeKey: String, messages: List<ChatMessage>): String = buildString {
+    appendLine("# AraVision AI Chat ($scopeKey)")
+    appendLine()
+    for (msg in messages) {
+        appendLine(if (msg.isUser) "## User" else "## Assistant${if (msg.usedVlm) " (AraDegDoc VLM 2B)" else " (Local RAG)"}")
+        appendLine(msg.text)
+        if (msg.citations.isNotEmpty()) {
+            appendLine()
+            appendLine("**Sources:** " + msg.citations.joinToString(", ") { it.label })
+        }
+        appendLine()
+    }
+}
+
 @Composable
 internal fun AiChatStudio(
     dao: LibraryDao,
+    chatDao: ChatDao? = null,
     initialDocId: String? = null,
     openDocument: (String) -> Unit,
     close: () -> Unit,
@@ -71,11 +126,18 @@ internal fun AiChatStudio(
     var selectedDocId by remember(initialDocId) { mutableStateOf(initialDocId) }
     var attachedImageUri by remember { mutableStateOf<Uri?>(null) }
 
+    val scopeKey = remember(chatScope, selectedDocId) {
+        when (chatScope) {
+            ChatScope.SELECTED_DOC -> selectedDocId?.let { "doc:$it" } ?: "library"
+            else -> "library"
+        }
+    }
+
     var input by remember { mutableStateOf("") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
-    var nextId by remember { mutableLongStateOf(1L) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var downloading by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var statusRes by remember { mutableIntStateOf(0) }
 
     val vlmRuntime = remember(ctx) {
@@ -94,6 +156,16 @@ internal fun AiChatStudio(
         }
     }
 
+    LaunchedEffect(chatDao, scopeKey) {
+        if (chatDao != null && chatScope != ChatScope.ATTACHED_IMAGE) {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { chatDao.messagesForScope(scopeKey).first() }.getOrDefault(emptyList())
+            }
+            messages.clear()
+            messages.addAll(saved.map { it.toUi() })
+        }
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
@@ -105,15 +177,37 @@ internal fun AiChatStudio(
         }
     }
 
+    fun persist(msg: ChatMessage, key: String) {
+        if (chatDao == null || chatScope == ChatScope.ATTACHED_IMAGE) return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                chatDao.insert(
+                    ChatMessageEntity(
+                        id = msg.id,
+                        scopeKey = key,
+                        role = if (msg.isUser) "user" else "assistant",
+                        content = msg.text,
+                        engine = if (msg.usedVlm) "vlm" else "rag",
+                        citationsJson = encodeCitations(msg.citations),
+                        createdAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+    }
+
     fun send(questionText: String) {
         val q = questionText.trim()
         if (q.isEmpty() || activeJob != null) return
         input = ""
         statusRes = 0
+        val currentScopeKey = scopeKey
         val history = messages.takeLast(6).map {
             LibraryRagEngine.ChatTurn(role = if (it.isUser) "user" else "assistant", content = it.text)
         }
-        messages.add(ChatMessage(id = nextId++, isUser = true, text = q))
+        val userMsg = ChatMessage(id = UUID.randomUUID().toString(), isUser = true, text = q)
+        messages.add(userMsg)
+        persist(userMsg, currentScopeKey)
 
         activeJob = scope.launch {
             try {
@@ -126,7 +220,7 @@ internal fun AiChatStudio(
                                 ?: error("Cannot read image")
                             if (vlmReady) {
                                 val ans = vlmRuntime.askDocument(bytes, q)
-                                ChatMessage(id = nextId++, isUser = false, text = ans, usedVlm = true)
+                                ChatMessage(id = UUID.randomUUID().toString(), isUser = false, text = ans, usedVlm = true)
                             } else {
                                 val tmp = File.createTempFile("chat-img-", ".jpg", ctx.cacheDir)
                                 try {
@@ -138,7 +232,7 @@ internal fun AiChatStudio(
                                     val chunk = LibraryRagEngine.PageChunk("img", ctx.getString(R.string.chat_scope_image), 0, text)
                                     val rag = LibraryRagEngine.askConversational(q, listOf(chunk), history, topK = 3, vlmReady = false)
                                     ChatMessage(
-                                        id = nextId++,
+                                        id = UUID.randomUUID().toString(),
                                         isUser = false,
                                         text = rag.answer.ifBlank { ctx.getString(R.string.rag_no_matches) },
                                         usedVlm = false,
@@ -171,7 +265,7 @@ internal fun AiChatStudio(
                                 } else null,
                             )
                             ChatMessage(
-                                id = nextId++,
+                                id = UUID.randomUUID().toString(),
                                 isUser = false,
                                 text = rag.answer.ifBlank { ctx.getString(R.string.rag_no_matches) },
                                 citations = rag.citations,
@@ -209,7 +303,7 @@ internal fun AiChatStudio(
                                 } else null,
                             )
                             ChatMessage(
-                                id = nextId++,
+                                id = UUID.randomUUID().toString(),
                                 isUser = false,
                                 text = rag.answer.ifBlank { ctx.getString(R.string.rag_no_matches) },
                                 citations = rag.citations,
@@ -220,6 +314,7 @@ internal fun AiChatStudio(
                     }
                 }
                 messages.add(reply)
+                persist(reply, currentScopeKey)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -230,192 +325,229 @@ internal fun AiChatStudio(
         }
     }
 
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.chat_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    activeJob?.cancel()
+                    messages.clear()
+                    val keyToClear = scopeKey
+                    if (chatDao != null && chatScope != ChatScope.ATTACHED_IMAGE) {
+                        scope.launch(Dispatchers.IO) { runCatching { chatDao.clearScope(keyToClear) } }
+                    }
+                }) { Text(stringResource(R.string.chat_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+
     Dialog(
         onDismissRequest = { activeJob?.cancel(); close() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         GlassWorkspace {
-            Column(
-                Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // Header
-                AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.chat_studio_title), style = MaterialTheme.typography.titleLarge)
-                            Text(stringResource(R.string.rag_subtitle), style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (messages.isNotEmpty()) {
-                            IconButton(onClick = { activeJob?.cancel(); messages.clear() }) {
-                                Icon(Icons.Default.Delete, stringResource(R.string.chat_clear))
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
+                val expanded = maxWidth >= 600.dp
+                val containerModifier = if (expanded) {
+                    Modifier.widthIn(max = 880.dp).fillMaxWidth().fillMaxHeight(0.92f).padding(16.dp)
+                } else {
+                    Modifier.fillMaxSize().padding(12.dp)
+                }
+                Column(
+                    containerModifier,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Header
+                    AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.chat_studio_title), style = MaterialTheme.typography.titleLarge)
+                                Text(stringResource(R.string.rag_subtitle), style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (messages.isNotEmpty()) {
+                                IconButton(onClick = {
+                                    val md = exportChatMarkdown(scopeKey, messages)
+                                    ContextCompat.getSystemService(ctx, ClipboardManager::class.java)
+                                        ?.setPrimaryClip(ClipData.newPlainText("AraVision Chat", md))
+                                    statusRes = R.string.chat_exported_md
+                                }) {
+                                    Icon(Icons.Default.Share, stringResource(R.string.chat_export_md))
+                                }
+                                IconButton(onClick = { confirmClear = true }) {
+                                    Icon(Icons.Default.Delete, stringResource(R.string.chat_clear))
+                                }
+                            }
+                            TextButton(onClick = { activeJob?.cancel(); close() }) {
+                                Text(stringResource(R.string.close))
                             }
                         }
-                        TextButton(onClick = { activeJob?.cancel(); close() }) {
-                            Text(stringResource(R.string.close))
-                        }
                     }
-                }
 
-                // 3 Scope Chips
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilterChip(chatScope == ChatScope.ALL_LIBRARY, { chatScope = ChatScope.ALL_LIBRARY }, { Text(stringResource(R.string.chat_scope_library)) })
-                    FilterChip(chatScope == ChatScope.SELECTED_DOC, { chatScope = ChatScope.SELECTED_DOC }, { Text(stringResource(R.string.chat_scope_doc)) })
-                    FilterChip(chatScope == ChatScope.ATTACHED_IMAGE, {
-                        if (attachedImageUri == null) runCatching { imagePicker.launch(arrayOf("image/*")) }
-                        else chatScope = ChatScope.ATTACHED_IMAGE
-                    }, { Text(stringResource(R.string.chat_scope_image)) })
-                }
-
-                if (chatScope == ChatScope.SELECTED_DOC && savedDocs.isNotEmpty()) {
+                    // 3 Scope Chips
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        savedDocs.take(15).forEach { doc ->
-                            FilterChip(
-                                selected = selectedDocId == doc.id,
-                                onClick = { selectedDocId = doc.id },
-                                label = { Text(doc.title, maxLines = 1) },
-                            )
+                        FilterChip(chatScope == ChatScope.ALL_LIBRARY, { chatScope = ChatScope.ALL_LIBRARY }, { Text(stringResource(R.string.chat_scope_library)) })
+                        FilterChip(chatScope == ChatScope.SELECTED_DOC, { chatScope = ChatScope.SELECTED_DOC }, { Text(stringResource(R.string.chat_scope_doc)) })
+                        FilterChip(chatScope == ChatScope.ATTACHED_IMAGE, {
+                            if (attachedImageUri == null) runCatching { imagePicker.launch(arrayOf("image/*")) }
+                            else chatScope = ChatScope.ATTACHED_IMAGE
+                        }, { Text(stringResource(R.string.chat_scope_image)) })
+                    }
+
+                    if (chatScope == ChatScope.SELECTED_DOC && savedDocs.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            savedDocs.take(15).forEach { doc ->
+                                FilterChip(
+                                    selected = selectedDocId == doc.id,
+                                    onClick = { selectedDocId = doc.id },
+                                    label = { Text(doc.title, maxLines = 1) },
+                                )
+                            }
                         }
                     }
-                }
 
-                // 1-Tap Bilingual Smart Prompt Chips
-                val quickPrompts = listOf(
-                    R.string.chat_prompt_summarize,
-                    R.string.chat_prompt_dates,
-                    R.string.chat_prompt_explain,
-                    R.string.chat_prompt_translate,
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    quickPrompts.forEach { res ->
-                        val label = stringResource(res)
-                        AssistChip(onClick = { send(label) }, label = { Text(label) }, enabled = activeJob == null)
+                    // 1-Tap Bilingual Smart Prompt Chips
+                    val quickPrompts = listOf(
+                        R.string.chat_prompt_summarize,
+                        R.string.chat_prompt_dates,
+                        R.string.chat_prompt_explain,
+                        R.string.chat_prompt_translate,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        quickPrompts.forEach { res ->
+                            val label = stringResource(res)
+                            AssistChip(onClick = { send(label) }, label = { Text(label) }, enabled = activeJob == null)
+                        }
                     }
-                }
 
-                // Chat Thread
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(messages, key = { it.id }) { msg ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (msg.isUser) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                modifier = Modifier.widthIn(max = 320.dp),
+                    // Chat Thread
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(messages, key = { it.id }) { msg ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start,
                             ) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (!msg.isUser) {
-                                        Text(
-                                            stringResource(if (msg.usedVlm) R.string.chat_badge_vlm else R.string.chat_badge_rag),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                    SelectionContainer {
-                                        Text(msg.text, style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                    if (!msg.isUser) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            TextButton(
-                                                onClick = {
-                                                    ContextCompat.getSystemService(ctx, ClipboardManager::class.java)
-                                                        ?.setPrimaryClip(ClipData.newPlainText("AraVision AI", msg.text))
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                            ) { Text(stringResource(R.string.ocr_copy), style = MaterialTheme.typography.labelSmall) }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (msg.isUser) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                    modifier = Modifier.widthIn(max = if (expanded) 560.dp else 320.dp),
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (!msg.isUser) {
+                                            Text(
+                                                stringResource(if (msg.usedVlm) R.string.chat_badge_vlm else R.string.chat_badge_rag),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
-                                    }
-                                    if (msg.citations.isNotEmpty()) {
-                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            msg.citations.forEach { citation ->
-                                                AssistChip(
-                                                    onClick = { close(); openDocument(citation.documentId) },
-                                                    label = { Text(citation.label, maxLines = 1) },
-                                                )
+                                        SelectionContainer {
+                                            Text(msg.text, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        if (!msg.isUser) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                TextButton(
+                                                    onClick = {
+                                                        ContextCompat.getSystemService(ctx, ClipboardManager::class.java)
+                                                            ?.setPrimaryClip(ClipData.newPlainText("AraVision AI", msg.text))
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                                ) { Text(stringResource(R.string.ocr_copy), style = MaterialTheme.typography.labelSmall) }
                                             }
                                         }
-                                    }
-                                    if (msg.needsVlmDownload) {
-                                        OutlinedButton(
-                                            enabled = !downloading,
-                                            onClick = {
-                                                downloading = true
-                                                scope.launch {
-                                                    try {
-                                                        withContext(Dispatchers.IO) {
-                                                            VlmFiles.install(ctx.filesDir, requireNotNull(coroutineContext[Job])) {}
-                                                        }
-                                                        statusRes = R.string.model_ready
-                                                    } catch (_: Exception) {
-                                                        statusRes = R.string.model_network
-                                                    } finally {
-                                                        downloading = false
-                                                    }
+                                        if (msg.citations.isNotEmpty()) {
+                                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                msg.citations.forEach { citation ->
+                                                    AssistChip(
+                                                        onClick = { close(); openDocument(citation.documentId) },
+                                                        label = { Text(citation.label, maxLines = 1) },
+                                                    )
                                                 }
-                                            },
-                                        ) { Text(stringResource(R.string.rag_download_vlm)) }
+                                            }
+                                        }
+                                        if (msg.needsVlmDownload) {
+                                            OutlinedButton(
+                                                enabled = !downloading,
+                                                onClick = {
+                                                    downloading = true
+                                                    scope.launch {
+                                                        try {
+                                                            withContext(Dispatchers.IO) {
+                                                                VlmFiles.install(ctx.filesDir, requireNotNull(coroutineContext[Job])) {}
+                                                            }
+                                                            statusRes = R.string.model_ready
+                                                        } catch (_: Exception) {
+                                                            statusRes = R.string.model_network
+                                                        } finally {
+                                                            downloading = false
+                                                        }
+                                                    }
+                                                },
+                                            ) { Text(stringResource(R.string.rag_download_vlm)) }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                if (activeJob != null || downloading) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        LinearProgressIndicator(Modifier.weight(1f))
-                        if (activeJob != null) {
-                            TextButton(onClick = { activeJob?.cancel() }) {
-                                Text(stringResource(R.string.chat_stop))
+                    if (activeJob != null || downloading) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            LinearProgressIndicator(Modifier.weight(1f))
+                            if (activeJob != null) {
+                                TextButton(onClick = { activeJob?.cancel() }) {
+                                    Text(stringResource(R.string.chat_stop))
+                                }
                             }
                         }
                     }
-                }
-                if (statusRes != 0) Text(stringResource(statusRes), style = MaterialTheme.typography.bodySmall)
+                    if (statusRes != 0) Text(stringResource(statusRes), style = MaterialTheme.typography.bodySmall)
 
-                // Composer
-                AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        IconButton(onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } }) {
-                            Icon(Icons.Default.Add, stringResource(R.string.chat_attach_image))
-                        }
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = { input = it },
-                            placeholder = { Text(stringResource(R.string.rag_hint)) },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 3,
-                            enabled = activeJob == null,
-                        )
-                        IconButton(
-                            enabled = activeJob == null && input.isNotBlank(),
-                            onClick = { send(input) },
+                    // Composer
+                    AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(Icons.Default.Send, stringResource(R.string.rag_ask_button))
+                            IconButton(onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } }) {
+                                Icon(Icons.Default.Add, stringResource(R.string.chat_attach_image))
+                            }
+                            OutlinedTextField(
+                                value = input,
+                                onValueChange = { input = it },
+                                placeholder = { Text(stringResource(R.string.rag_hint)) },
+                                modifier = Modifier.weight(1f),
+                                maxLines = 3,
+                                enabled = activeJob == null,
+                            )
+                            IconButton(
+                                enabled = activeJob == null && input.isNotBlank(),
+                                onClick = { send(input) },
+                            ) {
+                                Icon(Icons.Default.Send, stringResource(R.string.rag_ask_button))
+                            }
                         }
                     }
                 }

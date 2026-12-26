@@ -115,13 +115,27 @@ jobs:
           with zipfile.ZipFile(f) as z:
               assert {p.split("/")[1] for p in z.namelist() if p.endswith(".so")} == {"arm64-v8a"}
           v = env["version"]
+          notes_en = env.get("RELEASE_NOTES_EN", "").strip()
+          notes_ar = env.get("RELEASE_NOTES_AR", "").strip()
+          if not notes_en or not notes_ar:
+              doc_path = Path("docs/RELEASE.md")
+              if doc_path.is_file():
+                  txt = doc_path.read_text(encoding="utf-8")
+                  for line in txt.splitlines():
+                      if line.startswith("EN:") and not notes_en:
+                          notes_en = line.split(":", 1)[1].strip()
+                      elif line.startswith("AR:") and not notes_ar:
+                          notes_ar = line.split(":", 1)[1].strip()
+          if not notes_en:
+              notes_en = f"AraVision AI {v}: structured extraction, persistent AI chat, smart workflows, and adaptive tablet UI."
+          if not notes_ar:
+              notes_ar = f"AraVision AI {v}: استخراج البيانات المنظمة، سجل المحادثة الذكية، التدفقات السريعة، وواجهة الأجهزة اللوحية."
           data = dict(versionName=v, versionCode=int(env["code"]), channel="stable",
               package="ai.tahadeab.aravision", abi="arm64-v8a", minSdk=26,
               signer=env["PIN"], bytes=f.stat().st_size, sha256=hashlib.sha256(f.read_bytes()).hexdigest(),
               expiry=int(time.time())+180*86400,
               url=f"https://github.com/tahadeab-ai/aravision-ai/releases/download/v{v}/{f.name}",
-              notes=dict(en="New glass interface, faster scanning and direct updates.",
-                         ar="واجهة زجاجية جديدة وتحسينات للمسح والتحديث المباشر."))
+              notes=dict(en=notes_en, ar=notes_ar))
           if env["METADATA_PIN"]:
               key = base64.b64decode(env["METADATA_KEY"], validate=True)
               pub = subprocess.check_output(["openssl","pkey","-pubout","-outform","DER"], input=key)

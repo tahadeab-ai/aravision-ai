@@ -45,7 +45,7 @@ import java.text.DateFormat
 private val Gutter = Ara.margin
 
 @Composable
-internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, incoming:Incoming? = null){
+internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, incoming:Incoming? = null, chatDao:ChatDao? = null){
     val contextForRecovery = LocalContext.current
     LaunchedEffect(dao) {
         withContext(Dispatchers.IO) {
@@ -200,8 +200,8 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                             }){tab=2}
                         }
                         tab==3->SettingsScreen(settings) { organization?.let { BackupControls(dao,it,prefs) } }
-                        tab==4->ToolsScreen(scan,importFiles, { tab=2 }, dao = dao, openDocument = { opened = it; tab = 2 })
-                        else->DocumentRoute(dao,organization,tab,opened,back,privateIds,vault && tab==2) { catalog,docs,loading,dbError,retry ->
+                        tab==4->ToolsScreen(scan,importFiles, { tab=2 }, dao = dao, chatDao = chatDao, openDocument = { opened = it; tab = 2 })
+                        else->DocumentRoute(dao,organization,tab,opened,back,privateIds,vault && tab==2,chatDao) { catalog,docs,loading,dbError,retry ->
                             if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
                                 homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it},{tab=3})
                             else key(vault) {
@@ -241,7 +241,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                                                 }
                                             }
                                         }
-                                    }) { opened=it }
+                                    }, chatDao = chatDao) { opened=it }
                             }
                         }
                     }
@@ -253,7 +253,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
 }
 
 @Composable
-private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,opened:String?,back:()->Unit,privateIds:Set<String>,vault:Boolean,
+private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,opened:String?,back:()->Unit,privateIds:Set<String>,vault:Boolean,chatDao:ChatDao?=null,
     content:@Composable (Catalog,List<DocumentEntity>,Boolean,Boolean,()->Unit)->Unit){
     var retry by remember { mutableIntStateOf(0) }
     var dbError by remember(dao,retry) { mutableStateOf(false) }
@@ -270,7 +270,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     when {
         dbError && (tab==2 || opened!=null)->AraErrorState(stringResource(R.string.error_db),
             stringResource(R.string.home_retry)){retry++}
-        selected!=null->Viewer(dao,selected,back)
+        selected!=null->Viewer(dao,selected,back,chatDao)
         opened!=null && rows==null->AraLoadingState(stringResource(R.string.loading))
         opened!=null->LaunchedEffect(opened){ back() }
         else->content(catalog,docs,rows==null,dbError){ retry++ }
@@ -278,7 +278,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
 }
 
 @Composable private fun Shelf(importFiles:()->Unit,organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
-    prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,vault:Boolean,changeVault:(Set<String>)->Unit,open:(String)->Unit){
+    prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,vault:Boolean,changeVault:(Set<String>)->Unit,chatDao:ChatDao?=null,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
     var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
@@ -306,7 +306,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var confirm by remember { mutableStateOf(false) }
     var askOpen by remember { mutableStateOf(false) }
     var ledgerOpen by remember { mutableStateOf(false) }
-    if (askOpen) AiChatStudio(dao = dao, openDocument = open) { askOpen = false }
+    if (askOpen) AiChatStudio(dao = dao, chatDao = chatDao, openDocument = open) { askOpen = false }
     if (ledgerOpen) ReceiptLedgerDialog(dao, selectedIds = selection) { ledgerOpen = false; selection = emptySet(); selecting = false }
     labelTarget?.let { targetDoc ->
         val labelOptions = listOf(
@@ -405,7 +405,11 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
             Text(stringResource(R.string.trash_docs))
         }},
         dismissButton={TextButton(onClick={confirm=false}) { Text(stringResource(R.string.close)) }})
-    LazyVerticalGrid(columns,Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=18.dp),
+    var previewDocId by rememberSaveable { mutableStateOf<String?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val expanded = maxWidth >= 600.dp
+        val listPane: @Composable (Modifier) -> Unit = { mod ->
+    LazyVerticalGrid(columns,mod,contentPadding=PaddingValues(horizontal=if(expanded) 16.dp else inset,vertical=18.dp),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item(span={GridItemSpan(maxLineSpan)}) {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(Ara.sm)) {
@@ -549,9 +553,31 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                         tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
                 }
             }) {
-                if(!selecting) open(doc.id)
+                if(!selecting) {
+                    if (expanded) previewDocId = doc.id else open(doc.id)
+                }
                 else selection=if(doc.id in selection) selection-doc.id else selection+doc.id
             }
+        }
+    }
+        }
+        if (expanded) {
+            Row(Modifier.fillMaxSize()) {
+                listPane(Modifier.weight(0.40f).fillMaxHeight())
+                VerticalDivider(Modifier.fillMaxHeight())
+                val previewDoc = docs.find { it.id == previewDocId } ?: shown.firstOrNull()
+                Box(Modifier.weight(0.60f).fillMaxHeight().padding(8.dp)) {
+                    if (previewDoc != null) {
+                        Viewer(dao, previewDoc, back = { previewDocId = null }, chatDao = chatDao)
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(stringResource(R.string.tablet_preview_hint), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        } else {
+            listPane(Modifier.fillMaxSize())
         }
     }
 }
@@ -626,7 +652,13 @@ private fun BackupControls(dao:LibraryDao,org:OrganizationDao,prefs:SharedPrefer
         Text(stringResource(R.string.backup_progress,bytes.coerceAtLeast(0)/1024))
         TextButton(enabled=bytes>=0,onClick={job?.cancel()}){ Text(stringResource(R.string.backup_cancel)) }
     } else if(info!=null){
-        Text(stringResource(R.string.backup_preview,info.documents,info.pages,info.folders,info.conflicts))
+        val summary: BackupPreview = info.toBackupPreview()
+        val formattedDate = remember(summary.createdAtMs) {
+            if (summary.createdAtMs > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(summary.createdAtMs))
+            else "—"
+        }
+        Text(stringResource(R.string.backup_preview,summary.documentCount,summary.pageCount,summary.folderCount,info.conflicts))
+        Text(stringResource(R.string.backup_created_at, formattedDate), style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment=Alignment.CenterVertically){
             Checkbox(settings,{settings=it})
             Text(stringResource(R.string.backup_settings))

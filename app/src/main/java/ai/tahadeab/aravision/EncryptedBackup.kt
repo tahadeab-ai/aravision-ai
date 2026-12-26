@@ -8,9 +8,46 @@ import javax.crypto.spec.*
 
 internal class UnsupportedBackup : IOException()
 
+internal data class BackupPreview(
+    val documentCount: Int,
+    val pageCount: Int,
+    val folderCount: Int,
+    val createdAtMs: Long,
+)
+
 internal object EncryptedBackup {
     private const val BLOCK = 262144
     private val magic = "AVB2".toByteArray()
+
+    /**
+     * Authenticates and inspects an AVB2 backup archive without mutating the active database.
+     */
+    fun inspect(file: File, passphrase: String): BackupPreview {
+        val stage = File.createTempFile("avb-inspect-", ".dir").apply {
+            delete()
+            mkdirs()
+        }
+        return try {
+            val password = passphrase.toCharArray()
+            try {
+                file.inputStream().buffered().use { input ->
+                    val plain = open(input, password) {}
+                    val snapshot = Archive.read(plain, stage)
+                    val latestDocTs = snapshot.docs.maxOfOrNull { it.updatedAt } ?: file.lastModified()
+                    BackupPreview(
+                        documentCount = snapshot.docs.size,
+                        pageCount = snapshot.pages.size,
+                        folderCount = snapshot.folders.size,
+                        createdAtMs = latestDocTs,
+                    )
+                }
+            } finally {
+                password.fill('\u0000')
+            }
+        } finally {
+            stage.deleteRecursively()
+        }
+    }
 
     private fun key(password: CharArray, header: ByteArray): SecretKey {
         require(password.size in 12..256)
