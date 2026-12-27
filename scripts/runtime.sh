@@ -29,6 +29,7 @@ adb logcat -c
     adb exec-out screencap -p > runtime-evidence/studio-probe.png
     adb logcat -d -v raw -s AraUiTest:I | tail -40 > runtime-evidence/studio-steps.txt
     adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true
+    adb logcat -d -v raw -s AndroidRuntime:E TestRunner:E | grep -E 'Exception|Error|StudioNavigationTest.kt' | tail -18 || true
 ) &
 studio_probe=$!
 timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.StudioNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > runtime-evidence/studio.txt 2>&1 || studio_status=$?

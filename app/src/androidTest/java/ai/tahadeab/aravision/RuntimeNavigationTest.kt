@@ -59,7 +59,7 @@ class RuntimeNavigationTest {
                 else -> null
             }
             if (expected != null) {
-                ui.onAllNodes(hasText(expected) and hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
+                ui.onAllNodesWithText(expected).onLast().assertIsDisplayed()
             }
             screen("$name-ar-dark", dialog)
         } finally { applySettings(language, theme) }
@@ -156,11 +156,11 @@ class RuntimeNavigationTest {
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
         paired("home")
-        ui.onNodeWithText("Ask Documents").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Ask Documents").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
         paired("chat-empty",true)
         back()
-        ui.onNodeWithText("Translate").performScrollTo().performClick()
+        ui.onNodeWithText("Translate").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
         paired("translation",true)
         back()

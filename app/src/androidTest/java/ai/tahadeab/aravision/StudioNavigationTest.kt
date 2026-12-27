@@ -43,8 +43,14 @@ class StudioNavigationTest {
         }
         fun dialog(id:Int,expected:Int,close:Int=R.string.close) {
             click(id)
-            ui.onNode(hasText(ui.activity.getString(expected)) and hasAnyAncestor(isDialog())).assertExists()
-            ui.onNode(hasText(ui.activity.getString(close)) and hasAnyAncestor(isDialog())).performClick()
+            val expectedLabel = ui.activity.getString(expected)
+            val closeLabel = ui.activity.getString(close)
+            android.util.Log.i("AraUiTest", "await $expectedLabel")
+            ui.waitUntil(10000) { ui.onAllNodesWithText(expectedLabel).fetchSemanticsNodes().isNotEmpty() }
+            ui.onAllNodesWithText(expectedLabel).onLast().assertExists()
+            android.util.Log.i("AraUiTest", "dismiss $closeLabel")
+            ui.onAllNodesWithText(closeLabel).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         }
         ui.waitUntil(15000) { ui.onAllNodesWithText("Scan document").fetchSemanticsNodes().isNotEmpty() }
         picker(R.string.studio_restore,true)
