@@ -42,6 +42,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -204,55 +205,60 @@ internal fun SmartWorkflowsDialog(
                     WorkflowKind.EXAM_TO_SEARCHABLE_PDF -> {
                         val pages = withContext(Dispatchers.IO) { dao.pages(doc.id) }
                         updateStep(0, StepStatus.RUNNING)
-                        val cleaned = withContext(Dispatchers.IO) {
-                            pages.map { page ->
-                                val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
-                                val bmp = decode(src, 1600)
-                                val erased = try {
-                                    enhance(bmp, Preset.ERASE_HANDWRITING)
-                                } finally {
-                                    bmp.recycle()
-                                }
-                                val out = File.createTempFile("wf-clean-", ".jpg", ctx.cacheDir)
-                                try {
-                                    out.outputStream().use { erased.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                                    SearchablePdfExporter.PageInput(out, page.ocrText, erased.width, erased.height)
-                                } finally {
-                                    erased.recycle()
+                        val temporary = mutableListOf<File>()
+                        var output: File? = null
+                        try {
+                            check(pages.isNotEmpty())
+                            val cleaned = withContext(Dispatchers.IO) {
+                                pages.map { page ->
+                                    currentCoroutineContext().ensureActive()
+                                    val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
+                                    val bmp = decode(src, 1600)
+                                    val erased = try { enhance(bmp, Preset.ERASE_HANDWRITING) }
+                                        finally { bmp.recycle() }
+                                    try {
+                                        val out = File.createTempFile("wf-clean-", ".jpg", ctx.cacheDir)
+                                        temporary.add(out)
+                                        out.outputStream().use { check(erased.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+                                        SearchablePdfExporter.PageInput(out, null, erased.width, erased.height)
+                                    } finally { erased.recycle() }
                                 }
                             }
-                        }
-                        updateStep(0, StepStatus.DONE)
-
-                        currentStep = 1
-                        updateStep(1, StepStatus.RUNNING)
-                        val job = currentCoroutineContext()[Job]!!
-                        val withOcr = withContext(Dispatchers.IO) {
-                            cleaned.mapIndexed { idx, input ->
-                                val txt = input.ocrText.orEmpty().ifBlank {
-                                    val root = File(ctx.noBackupFilesDir, "ocr")
-                                    TextModels.prepare(root, job)
-                                    val bmp = decode(input.imageFile, 1600)
-                                    try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                            updateStep(0, StepStatus.DONE)
+                            currentStep = 1
+                            updateStep(1, StepStatus.RUNNING)
+                            // Derived text belongs only to the cleaned export. Never write it to the source page.
+                            val revisions = withContext(Dispatchers.IO) {
+                                val root = File(ctx.noBackupFilesDir, "ocr")
+                                TextModels.prepare(root, currentCoroutineContext()[Job]!!)
+                                cleaned.map { input ->
+                                    currentCoroutineContext().ensureActive()
+                                    ImageRevision.recognize(input.imageFile) { file ->
+                                        val bmp = decode(file, 1600)
+                                        try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                                    }
                                 }
-                                if (txt.isNotBlank() && idx < pages.size) dao.storeText(pages[idx].id, txt)
-                                input.copy(ocrText = txt)
                             }
-                        }
-                        updateStep(1, StepStatus.DONE)
-
-                        currentStep = 2
-                        updateStep(2, StepStatus.RUNNING)
-                        val pdfFile = withContext(Dispatchers.IO) {
-                            val out = File.createTempFile("wf-exam-", ".pdf", ctx.cacheDir)
-                            try {
-                                SearchablePdfExporter.export(withOcr, out)
-                            } finally {
-                                cleaned.forEach { it.imageFile.delete() }
+                            check(revisions.any { it.text.isNotBlank() })
+                            updateStep(1, StepStatus.DONE)
+                            currentStep = 2
+                            updateStep(2, StepStatus.RUNNING)
+                            val pdfFile = withContext(Dispatchers.IO) {
+                                val out = File.createTempFile("wf-exam-", ".pdf", ctx.cacheDir)
+                                output = out
+                                val inputs = cleaned.zip(revisions) { input, revision ->
+                                    currentCoroutineContext().ensureActive()
+                                    input.copy(ocrText = checkNotNull(revision.textFor(input.imageFile)))
+                                }
+                                SearchablePdfExporter.export(inputs, out)
+                                out
                             }
-                            out
+                            pendingFile = pdfFile
+                            output = null
+                        } finally {
+                            temporary.forEach { it.delete() }
+                            output?.delete()
                         }
-                        pendingFile = pdfFile
                         pendingMime = "application/pdf"
                         pendingName = "${doc.title}_searchable.pdf"
                         updateStep(2, StepStatus.DONE)

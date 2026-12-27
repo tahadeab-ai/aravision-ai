@@ -1,3 +1,16 @@
+# AraVision v2 engineering checkpoints
+
+Branch `feat/aravision-v2-production` | baseline `11a8af2` (1.0.0 / 16). Hybrid, production app and separate research. Standards `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
+
+- IN_PROGRESS v1.1: bind OCR to final pixels, validate bilingual PDF extraction, optimize Room and verify migration, scanner settings and lifecycle.
+- IN_PROGRESS v1.2: adaptive Compose screens, navigation, accessibility and bilingual runtime evidence.
+- TODO v1.3: capture quality and ScanBench.
+- TODO v1.4: retrieval, extraction and model management.
+- TODO v2: integration, cloud QA, physical ARM64 checks and release review. No publishing.
+- Baseline Android M2 51961514675 and Security 51961514729 passed. Branch checks pending. Next: run OCR regressions in Actions.
+
+## Historical evidence (superseded checkpoint)
+
 # AraVision AI execution checkpoint
 
 - Current task: T29 CI_VERIFIED · final approval gate, production BLOCKED. Last completed: T28 by user acceptance for preparation. Physical checks remain open. [Acceptance matrix and manual checks](T28_QA.md).
