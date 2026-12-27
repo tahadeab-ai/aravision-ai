@@ -47,8 +47,8 @@ object LibraryRagEngine {
 
     private val marks = Regex("[\\u0640\\u064B-\\u065F\\u0670]")
     private fun normalize(value: String): String = marks.replace(value.lowercase(), "")
-        .replace('\\u0623', '\\u0627').replace('\\u0625', '\\u0627').replace('\\u0622', '\\u0627')
-        .replace('\\u0649', '\\u064A').map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+        .replace('\u0623', '\u0627').replace('\u0625', '\u0627').replace('\u0622', '\u0627')
+        .replace('\u0649', '\u064A').map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
 
     fun queryTerms(query: String): List<String> =
         Regex("[\\p{L}\\p{N}]+")
