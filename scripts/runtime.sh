@@ -22,8 +22,26 @@ adb shell pm clear "$pkg"
 timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.BackupTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/backup.txt
 grep -q 'OK (1 test)' runtime-evidence/backup.txt
 adb shell pm clear "$pkg"
-timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.StudioNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/studio.txt
-grep -q 'OK (1 test)' runtime-evidence/studio.txt
+studio_status=0
+adb logcat -c
+(
+    sleep 70
+    adb exec-out screencap -p > runtime-evidence/studio-probe.png
+    adb logcat -d -v raw -s AraUiTest:I | tail -40 > runtime-evidence/studio-steps.txt
+    adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true
+) &
+studio_probe=$!
+timeout 180 adb shell am instrument -w -e class ai.tahadeab.aravision.StudioNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > runtime-evidence/studio.txt 2>&1 || studio_status=$?
+kill "$studio_probe" 2>/dev/null || true
+wait "$studio_probe" 2>/dev/null || true
+grep -q 'OK (1 test)' runtime-evidence/studio.txt || studio_status=1
+if [ "$studio_status" -ne 0 ]; then
+    adb logcat -d -v raw -s AraUiTest:I | tail -40
+    adb exec-out screencap -p > runtime-evidence/studio-failure.png
+    tail -30 runtime-evidence/studio.txt
+    adb shell am force-stop "$pkg"
+fi
+# Preserve independent navigation evidence even when the studio check failed.
 adb shell setprop log.tag.AraVisionCV DEBUG
 status=0
 for attempt in 1 2; do
@@ -89,3 +107,5 @@ done
 adb shell dumpsys gfxinfo "$pkg" > runtime-evidence/frames.txt
 adb shell dumpsys meminfo "$pkg" > runtime-evidence/memory.txt
 bash scripts/upgrade.sh
+
+test "$studio_status" -eq 0

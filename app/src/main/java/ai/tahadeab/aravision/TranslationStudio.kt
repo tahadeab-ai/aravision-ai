@@ -93,7 +93,7 @@ internal fun TranslationStudio(
 
     LaunchedEffect(dao, mode) {
         if (dao != null && mode == TranslationMode.SAVED_DOC) {
-            savedDocs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+            savedDocs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
             if (selectedDocId == null && savedDocs.isNotEmpty()) selectedDocId = savedDocs.first().id
         }
     }
@@ -175,7 +175,7 @@ internal fun TranslationStudio(
                         TranslationMode.SAVED_DOC -> {
                             val db = requireNotNull(dao)
                             val docId = requireNotNull(selectedDocId)
-                            val pages = db.pages(docId)
+                            val pages = db.toolPages(ctx, docId)
                             require(pages.isNotEmpty())
                             val origParts = mutableListOf<String>()
                             val transParts = mutableListOf<String>()

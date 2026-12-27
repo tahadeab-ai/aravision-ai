@@ -110,23 +110,30 @@ internal fun StructuredExtractDialog(
         statusRes = 0
         try {
             val extracted = withContext(Dispatchers.IO) {
-                val pages = db.pages(docId)
-                var text = pages.mapNotNull { it.ocrText }.filter { it.isNotBlank() }.joinToString("\n")
-                if (text.isBlank() && pages.isNotEmpty()) {
-                    val firstPage = pages.first()
-                    val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
-                    if (vlmRuntime.canRunVlm()) {
-                        text = vlmRuntime.ocr(src.readBytes())
-                    } else {
+                val pages = db.toolPages(ctx, docId)
+                val sources = pages.map { page ->
+                    val cached = page.ocrText.orEmpty()
+                    val text = if (cached.isNotBlank()) cached else {
+                        val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
+                        val job = currentCoroutineContext()[Job]!!
+                        val vision = vlmRuntime.canRunVlm()
                         val root = File(ctx.noBackupFilesDir, "ocr")
-                        TextModels.prepare(root, currentCoroutineContext()[Job]!!)
-                        val bmp = decode(src, 2200)
-                        text = try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                        if (!vision) TextModels.prepare(root, job)
+                        val recognized = ImageRevision.recognize(src) { file ->
+                            if (vision) vlmRuntime.ocr(file.readBytes()) else {
+                                val bmp = decode(file, 2200)
+                                try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                            }
+                        }
+                        checkNotNull(recognized.textFor(src)).also {
+                            if (it.isNotBlank()) db.storeText(page.id, it)
+                        }
                     }
-                    if (text.isNotBlank()) db.storeText(firstPage.id, text)
+                    page.position + 1 to text
                 }
-                var parsed = StructuredExtractor.locate(StructuredExtractor.extract(text, title),
-                    pages.map { it.position + 1 to it.ocrText.orEmpty() })
+                val text = sources.joinToString("\n") { it.second }
+                check(text.isNotBlank())
+                var parsed = StructuredExtractor.locate(StructuredExtractor.extract(text, title), sources)
                 if (vlmRuntime.canRunVlm() && pages.isNotEmpty()) {
                     val firstPage = pages.first()
                     val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
@@ -153,7 +160,7 @@ internal fun StructuredExtractDialog(
 
     LaunchedEffect(dao, initialDocId) {
         if (dao != null) {
-            docs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+            docs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
             val pickId = initialDocId ?: docs.firstOrNull()?.id
             if (initialText.isBlank() && pickId != null) {
                 selectedDocId = pickId

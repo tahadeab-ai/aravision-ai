@@ -126,6 +126,7 @@ class WorkspaceTest {
     fun landscapeReview()=exerciseReview(true)
 
     private fun exerciseReview(landscape:Boolean){
+        ui.activity.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).commit()
         val app=shadowOf(ui.activity.application)
         app.denyPermissions(android.Manifest.permission.CAMERA)
         val resolver=shadowOf(ui.activity.contentResolver)
@@ -290,6 +291,7 @@ class WorkspaceTest {
     @Test @Config(qualifiers="ar-rSA-ldrtl-w600dp-h960dp-port-night") fun arabic()=checkHome(2f)
     @Test @Config(qualifiers="en-rUS-w840dp-h420dp-land-night") fun landscape()=checkHome(2f)
     private fun navigate(arabic:Boolean, granted:Boolean) {
+        ui.activity.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).commit()
         val app=shadowOf(ui.activity.application)
         val permission=android.Manifest.permission.CAMERA
         if(granted) app.grantPermissions(permission) else app.denyPermissions(permission)
@@ -325,6 +327,7 @@ class WorkspaceTest {
     }
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp")
     fun repeatedEntryAndPermissionReturn() {
+        ui.activity.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).commit()
         val app=shadowOf(ui.activity.application)
         val permission=android.Manifest.permission.CAMERA
         app.denyPermissions(permission)
@@ -346,7 +349,6 @@ class WorkspaceTest {
                 app.grantPermissions(permission)
             }
             ui.onNodeWithText("Close").performClick()
-            if (i in 2..4) ui.onNodeWithTag("nav-Home").performClick()
             ui.onNodeWithText("AraVision AI").assertExists()
         }
     }
@@ -354,4 +356,15 @@ class WorkspaceTest {
     @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicDenied()=navigate(true,false)
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp") fun scanGranted()=navigate(false,true)
     @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicGranted()=navigate(true,true)
+
+    @Test fun toolPickersExcludeTrashedArchivedAndPrivateDocuments() = kotlinx.coroutines.runBlocking {
+        documents.value = listOf(
+            DocumentEntity("active","Active",1),
+            DocumentEntity("vault","Private",2),
+            DocumentEntity("trash","Trash",3,trashed=true),
+            DocumentEntity("archive","Archive",4,archived=true)
+        )
+        ui.activity.getSharedPreferences("workspace",0).edit().putStringSet("private_ids",setOf("vault")).commit()
+        Assert.assertEquals(listOf("active"),dao.toolDocuments(ui.activity).map { it.id })
+    }
 }

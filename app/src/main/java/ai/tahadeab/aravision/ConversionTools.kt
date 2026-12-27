@@ -80,7 +80,7 @@ private enum class Mode(val title:Int) {
     var savedDocs by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     LaunchedEffect(dao) {
         if (dao != null) {
-            runCatching { savedDocs = dao.recent().first().map { it.id to it.title } }
+            runCatching { savedDocs = dao.toolDocuments(context).map { it.id to it.title } }
         }
     }
     val saveDocx = rememberLauncherForActivityResult(
@@ -161,7 +161,7 @@ private enum class Mode(val title:Int) {
                             scope.launch {
                                 try {
                                     val dst = withContext(Dispatchers.IO) {
-                                        val body = dao.pages(id).mapNotNull { it.ocrText }.joinToString("\n\n")
+                                        val body = dao.toolPages(context, id).mapNotNull { it.ocrText }.joinToString("\n\n")
                                         File.createTempFile("word-lib-", ".docx", context.cacheDir).also {
                                             DocxWriter.write(it, docTitle, body)
                                         }

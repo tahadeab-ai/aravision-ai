@@ -3,9 +3,20 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.core.inference.LibraryRagEngine
 import android.content.Context
+import kotlinx.coroutines.flow.first
 
 internal fun Context.excludedFromChat(): Set<String> =
     getSharedPreferences("workspace", Context.MODE_PRIVATE).getStringSet("private_ids", emptySet()).orEmpty().toSet()
+
+internal suspend fun LibraryDao.toolDocuments(ctx: Context): List<DocumentEntity> {
+    val hidden = ctx.excludedFromChat()
+    return recent().first().filterNot { it.archived || it.trashed || it.id in hidden }
+}
+
+internal suspend fun LibraryDao.toolPages(ctx: Context, id: String): List<PageEntity> {
+    require(id !in ctx.excludedFromChat() && activeDocuments(listOf(id)).singleOrNull()?.id == id)
+    return pages(id)
+}
 
 internal suspend fun LibraryDao.libraryEvidence(ctx: Context, query: String, scope: String? = null):
     Pair<List<PageEntity>, List<LibraryRagEngine.PageChunk>> {

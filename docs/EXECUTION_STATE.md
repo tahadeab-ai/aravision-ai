@@ -2,13 +2,18 @@
 
 Branch `feat/aravision-v2-production` | baseline `11a8af2` (1.0.0 / 16). Hybrid, production app and separate research. Standards `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
 
-- IN_PROGRESS v1.1: bind OCR to final pixels, validate bilingual PDF extraction, optimize Room and verify migration, scanner settings and lifecycle.
-- IN_PROGRESS v1.2: adaptive Compose screens, navigation, accessibility and bilingual runtime evidence.
-- TODO v1.3: capture quality and ScanBench.
-- TODO v1.4: retrieval, extraction and model management.
-- TODO v2: integration, cloud QA, physical ARM64 checks and release review. No publishing.
-- Baseline Android M2 51961514675 and Security 51961514729 passed. 4b7099c and 71b1c7c Security passed. 71b1c7c runtime compile caught Kotlin receiver shadowing in Unicode fallback, corrected for next run. Local SQL migrations 1-6 and seven synthetic research checks passed.
-- Implemented for CI review: isolated cleaned-image OCR, PDF fallback and translation layout, Room lifecycle and projections, scoped FTS ordering, scan import and routing. ScanBench protocol only, no real evaluation. Room v6 schema generated in Actions 52064235618 (identity ffc0f7fe72ef3db6431917f6c0f42ae5). Integrated capture guidance, adaptive overlay, Compose revisions and process-wide inference queue. Local parity 493 app / 116 scanner keys, APK security unit checks 3/3. Next: resolve integrated build/runtime failures and inspect screenshots.
+Previous checkpoint: `3a28791`. Current revision is the branch HEAD. Version remains 1.0.0 / 16. No production signing or publication.
+
+| Stage | Status | Evidence and remaining work |
+| --- | --- | --- |
+| Reliability | IN_PROGRESS | Cleaned-page OCR is isolated, final rasters have digests and line geometry, Room v6 and scanner persistence are integrated. Cloud schema 52064235618, identity ffc0f7fe72ef3db6431917f6c0f42ae5. Verify PDF extraction, backup restore and interrupted transfers. |
+| Design | IN_PROGRESS | Home, Library, Tools and Settings, responsive navigation, bilingual controls and runtime captures. Inspect actual screenshots and test large fonts, keyboard, camera and tablet. |
+| Capture | IN_PROGRESS | Local contrast, clipped edges, shadow and motion gates with smoothed overlay. Physical camera calibration and false capture rates remain unmeasured. |
+| Intelligence | IN_PROGRESS | Scoped FTS, input normalization, provenance, review labels, serialized inference and pack controls. No semantic model or calibrated scores. |
+| Evaluation | IN_PROGRESS | Seven synthetic metric tests. No real benchmark or trained model results. See [research protocol](../research/README.md). |
+| Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
+
+Local checks: 534 app and 116 scanner string keys, six SQL migration checks through v6, three APK security unit tests. Android M2 52082327460 and Security 52082327439 target 3a28791. Security passed. 30b4fd2 emulator passed performance, organization, interoperability and backup before StudioNavigationTest timed out. Fixed the invalid unit test index and added isolated runtime diagnostics. Next: confirm Android CI, review captured screens and record verified APK details.
 
 ## Historical evidence (superseded checkpoint)
 

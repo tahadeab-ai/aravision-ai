@@ -109,7 +109,7 @@ internal fun SmartWorkflowsDialog(
     }
 
     LaunchedEffect(dao) {
-        docs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+        docs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
         if (selectedDocId == null) selectedDocId = docs.firstOrNull()?.id
     }
 
@@ -140,7 +140,7 @@ internal fun SmartWorkflowsDialog(
     }
 
     suspend fun ensureOcrText(docId: String): Pair<List<ai.tahadeab.aravision.core.database.PageEntity>, String> {
-        val pages = dao.pages(docId)
+        val pages = dao.toolPages(ctx, docId)
         val combined = StringBuilder()
         val job = currentCoroutineContext()[Job]!!
         for (page in pages) {
@@ -203,7 +203,7 @@ internal fun SmartWorkflowsDialog(
                         openExtractText = text
                     }
                     WorkflowKind.EXAM_TO_SEARCHABLE_PDF -> {
-                        val pages = withContext(Dispatchers.IO) { dao.pages(doc.id) }
+                        val pages = withContext(Dispatchers.IO) { dao.toolPages(ctx, doc.id) }
                         updateStep(0, StepStatus.RUNNING)
                         val temporary = mutableListOf<File>()
                         var output: File? = null
