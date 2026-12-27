@@ -1,39 +1,34 @@
 package ai.tahadeab.aravision.core.pdf
 
-import com.tom_roush.pdfbox.cos.COSDictionary
-import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
-import com.tom_roush.pdfbox.pdmodel.common.PDStream
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
-import java.io.ByteArrayInputStream
+import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
-import java.nio.charset.StandardCharsets
+import java.io.IOException
+import java.text.Bidi
 
-/**
- * Exports a list of page images as a PDF with an invisible selectable OCR text layer
- * (`RenderingMode.NEITHER`) so PDF readers and search tools can index/copy text.
- *
- * Uses on-device Unicode TTF fonts via [PDType0Font.load] when available so Arabic and mixed
- * scripts never crash WinAnsi encoding; falls back to an asset-free raw PDF `/Type1 /Helvetica`
- * font dictionary when no system TTF exists (e.g., headless JVM unit tests without `PDFBoxResourceLoader`).
- */
 object SearchablePdfExporter {
+    /** Top-left pixel coordinates on the final, already cropped and rotated image. */
+    data class OcrLine(
+        val text: String,
+        val leftPx: Float,
+        val topPx: Float,
+        val rightPx: Float,
+        val bottomPx: Float,
+    )
+
     data class PageInput(
         val imageFile: File,
         val ocrText: String? = null,
         val widthPx: Int = 595,
         val heightPx: Int = 842,
-    )
-
-    private val candidateSystemFonts = listOf(
-        "/system/fonts/NotoNaskhArabic-Regular.ttf",
-        "/system/fonts/DroidSansArabic.ttf",
-        "/system/fonts/Roboto-Regular.ttf",
+        val lines: List<OcrLine> = emptyList(),
     )
 
     fun export(
@@ -41,122 +36,126 @@ object SearchablePdfExporter {
         outputFile: File,
         fontFile: File? = findSystemFont(),
     ): File {
-        require(pages.isNotEmpty()) { "At least one page is required" }
-        outputFile.parentFile?.mkdirs()
-
-        PDDocument().use { doc ->
-            val unicodeFont: PDType0Font? = if (fontFile != null && fontFile.isFile) {
-                runCatching { PDType0Font.load(doc, fontFile) }.getOrNull()
-            } else null
-
+        require(pages.size in 1..500)
+        val directory = requireNotNull(outputFile.absoluteFile.parentFile)
+        check(directory.isDirectory || directory.mkdirs())
+        val memory = MemoryUsageSetting.setupMixed(16L * 1024 * 1024).setTempDir(directory)
+        PDDocument(memory).use { doc ->
+            val font = fontFile?.takeIf { it.isFile && it.canRead() }?.let {
+                try {
+                    PDType0Font.load(doc, it)
+                } catch (_: IOException) {
+                    null
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
             for (input in pages) {
-                val wPt = PDRectangle.A4.width
-                val aspect = if (input.widthPx > 0 && input.heightPx > 0) {
-                    input.heightPx.toFloat() / input.widthPx.toFloat()
-                } else {
-                    PDRectangle.A4.height / PDRectangle.A4.width
-                }
-                val hPt = (wPt * aspect).coerceIn(100f, 4000f)
-                val page = PDPage(PDRectangle(wPt, hPt))
+                require(input.widthPx > 0 && input.heightPx > 0)
+                val width = PDRectangle.A4.width
+                val height = (width * input.heightPx / input.widthPx).coerceIn(100f, 4000f)
+                val page = PDPage(PDRectangle(width, height))
                 doc.addPage(page)
-
-                val text = input.ocrText.orEmpty().trim()
-                val hasImage = input.imageFile.isFile && input.imageFile.length() > 0L
-
-                if (unicodeFont != null) {
-                    PDPageContentStream(doc, page).use { stream ->
-                        if (hasImage) {
-                            val image = PDImageXObject.createFromFileByContent(input.imageFile, doc)
-                            stream.drawImage(image, 0f, 0f, wPt, hPt)
-                        }
-                        val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-                        if (lines.isNotEmpty()) {
-                            val fontSize = ((hPt / (lines.size + 4).coerceAtLeast(10)) * 0.72f).coerceIn(6f, 18f)
-                            val lineStep = (hPt - 24f) / lines.size.coerceAtLeast(1)
-                            stream.beginText()
-                            stream.setRenderingMode(RenderingMode.NEITHER)
-                            stream.setFont(unicodeFont, fontSize)
-                            lines.forEachIndexed { idx, line ->
-                                val y = (hPt - 18f - idx * lineStep).coerceAtLeast(6f)
-                                stream.newLineAtOffset(if (idx == 0) 12f else 0f, if (idx == 0) y else -lineStep)
-                                runCatching { stream.showText(line) }
-                            }
-                            stream.endText()
-                        }
+                val fallback = InvisibleUnicodeFont(doc, page)
+                PDPageContentStream(doc, page).use { stream ->
+                    if (input.imageFile.isFile) {
+                        val image = PDImageXObject.createFromFileByContent(input.imageFile, doc)
+                        stream.drawImage(image, 0f, 0f, width, height)
                     }
-                } else {
-                    // Asset-free fallback: draw image (if any) + raw PDF Type1 /Helvetica stream.
-                    if (hasImage) {
-                        PDPageContentStream(doc, page).use { stream ->
-                            val image = PDImageXObject.createFromFileByContent(input.imageFile, doc)
-                            stream.drawImage(image, 0f, 0f, wPt, hPt)
+                    for (line in input.positionedLines()) {
+                        val logical = line.text.replace('\t', ' ')
+                        if (logical.isBlank()) continue
+                        require(logical.length <= 16_000 && Charsets.UTF_16BE.newEncoder().canEncode(logical)) {
+                            "Invalid or oversized OCR line"
                         }
-                    }
-                    val lines = text.lineSequence()
-                        .map { sanitizeForWinAnsi(it.trim()) }
-                        .filter { it.isNotEmpty() }
-                        .toList()
-                    if (lines.isNotEmpty()) {
-                        appendRawInvisibleText(doc, page, lines, hPt)
+                        val visual = visualOrder(logical)
+                        val left = line.leftPx * width / input.widthPx
+                        val bottom = height - line.bottomPx * height / input.heightPx
+                        val boxWidth = (line.rightPx - line.leftPx) * width / input.widthPx
+                        val boxHeight = (line.bottomPx - line.topPx) * height / input.heightPx
+                        val advance = try {
+                            font?.getStringWidth(visual)?.div(1000f)?.takeIf { it > 0f }
+                        } catch (_: IllegalArgumentException) {
+                            // Missing glyph. Preserve the entire line in the Unicode fallback.
+                            null
+                        }
+                        val units = advance ?: (visual.codePointCount(0, visual.length) * .6f)
+                        stream.appendRawCommands("/Span << /ActualText <FEFF${utf16Hex(logical)}> >> BDC\n")
+                        stream.beginText()
+                        stream.setRenderingMode(RenderingMode.NEITHER)
+                        stream.setTextMatrix(Matrix(boxWidth / units, 0f, 0f, boxHeight, left, bottom + boxHeight * .2f))
+                        if (advance != null && font != null) {
+                            stream.setFont(font, 1f)
+                            stream.showText(visual)
+                        } else {
+                            stream.appendRawCommands(fallback.encode(visual))
+                        }
+                        stream.endText()
+                        stream.appendRawCommands("EMC\n")
                     }
                 }
+                fallback.install()
             }
             doc.save(outputFile)
         }
         return outputFile
     }
 
-    private fun appendRawInvisibleText(doc: PDDocument, page: PDPage, lines: List<String>, hPt: Float) {
-        val fontDict = COSDictionary().apply {
-            setItem(COSName.TYPE, COSName.FONT)
-            setItem(COSName.SUBTYPE, COSName.TYPE1)
-            setItem(COSName.BASE_FONT, COSName.getPDFName("Helvetica"))
-            setItem(COSName.ENCODING, COSName.WIN_ANSI_ENCODING)
-        }
-        val resources = page.resources ?: com.tom_roush.pdfbox.pdmodel.PDResources().also { page.resources = it }
-        val resourcesCos = resources.cosObject
-        val fontsDict = (resourcesCos.getDictionaryObject(COSName.FONT) as? COSDictionary)
-            ?: COSDictionary().also { resourcesCos.setItem(COSName.FONT, it) }
-        fontsDict.setItem(COSName.getPDFName("F1"), fontDict)
-
-        val fontSize = ((hPt / (lines.size + 4).coerceAtLeast(10)) * 0.72f).coerceIn(6f, 18f)
-        val lineStep = (hPt - 24f) / lines.size.coerceAtLeast(1)
-        val commands = buildString {
-            appendLine("BT")
-            appendLine("3 Tr") // RenderingMode.NEITHER (invisible, selectable/searchable)
-            appendLine("/F1 $fontSize Tf")
-            lines.forEachIndexed { idx, line ->
-                val escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-                if (idx == 0) {
-                    val y = (hPt - 18f).coerceAtLeast(6f)
-                    appendLine("12 $y Td")
-                } else {
-                    appendLine("0 ${-lineStep} Td")
+    private fun PageInput.positionedLines(): Sequence<OcrLine> {
+        if (lines.isNotEmpty()) {
+            require(lines.size <= 10_000)
+            require(lines.all {
+                it.leftPx >= 0f && it.leftPx < it.rightPx && it.rightPx <= widthPx &&
+                    it.topPx >= 0f && it.topPx < it.bottomPx && it.bottomPx <= heightPx &&
+                    '\n' !in it.text && '\r' !in it.text
+            }) { "OCR bounds must refer to the final image" }
+            if (!ocrText.isNullOrBlank()) {
+                require(ocrText.filterNot(Char::isWhitespace) ==
+                    lines.joinToString("") { it.text }.filterNot(Char::isWhitespace)) {
+                    "OCR text and line geometry disagree"
                 }
-                appendLine("($escaped) Tj")
             }
-            appendLine("ET")
+            return lines.asSequence()
         }
-        val stream = PDStream(doc, ByteArrayInputStream(commands.toByteArray(StandardCharsets.ISO_8859_1)))
-        val existing = page.cosObject.getDictionaryObject(COSName.CONTENTS)
-        if (existing == null) {
-            page.setContents(stream)
-        } else {
-            val arr = if (existing is com.tom_roush.pdfbox.cos.COSArray) existing
-            else com.tom_roush.pdfbox.cos.COSArray().apply { add(existing) }
-            arr.add(stream.cosObject)
-            page.cosObject.setItem(COSName.CONTENTS, arr)
+        // Legacy OCR stores only plain text. Estimate line positions without claiming exact boxes.
+        val text = ocrText.orEmpty()
+        require(text.length <= 1_000_000)
+        val rows = text.lineSequence().filter { it.isNotBlank() }
+        val count = rows.count()
+        require(count <= 10_000)
+        val step = heightPx * .96f / count.coerceAtLeast(1)
+        val size = minOf(step * .8f, widthPx * .03f)
+        return rows.mapIndexed { index, row ->
+            val top = heightPx * .02f + step * index
+            val width = minOf(widthPx * .96f, size * .6f * row.length)
+            val left = if (Bidi(row, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()) {
+                widthPx * .02f
+            } else {
+                widthPx * .98f - width
+            }
+            OcrLine(row, left, top, left + width, top + size)
         }
     }
 
-    private fun findSystemFont(): File? =
-        candidateSystemFonts.map(::File).firstOrNull { it.isFile && it.canRead() }
-
-    internal fun sanitizeForWinAnsi(input: String): String =
-        buildString(input.length) {
-            for (ch in input) {
-                if (ch.code in 0x20..0x7E) append(ch)
-                else if (ch == '\t') append(' ')
+    /** PDF readers reorder visual runs on extraction. ActualText carries the original logical line. */
+    private fun visualOrder(text: String): String {
+        val bidi = Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        if (bidi.isLeftToRight) return text
+        val runs = Array(bidi.runCount) { it }
+        val levels = ByteArray(runs.size) { bidi.getRunLevel(it).toByte() }
+        Bidi.reorderVisually(levels, 0, runs, 0, runs.size)
+        return buildString {
+            if (bidi.isMixed && !bidi.baseIsLeftToRight()) append('\u200F')
+            for (i in runs) {
+                val part = text.substring(bidi.getRunStart(i), bidi.getRunLimit(i))
+                if (bidi.getRunLevel(i) % 2 == 0) append(part) else append(part.reversed())
             }
-        }.trim()
+        }
+    }
+
+    private fun findSystemFont() = sequenceOf(
+        "/system/fonts/NotoNaskhArabic-Regular.ttf",
+        "/system/fonts/DroidSansArabic.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+    ).map(::File).firstOrNull { it.isFile && it.canRead() }
 }

@@ -219,6 +219,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
                 visible.indices.map { path(it) },
                 !busy,
                 ocrTexts = visible.map { it.ocrText },
+                eraseInk = eraseInk,
             )
             TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
             QuickShare(dao,doc,visible.indices.map { path(it) },!busy)

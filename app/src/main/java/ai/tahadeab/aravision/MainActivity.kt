@@ -53,6 +53,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     @Inject lateinit var db: LibraryDb
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ai.tahadeab.aravision.core.pdf.PdfTextExtractor.init(applicationContext)
         enableEdgeToEdge()
         val input = if (savedInstanceState == null) externalInput(this,intent) else null
         setContent { Workspace(db.library(), db.organization(), input, db.chat()) }

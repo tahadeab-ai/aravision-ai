@@ -20,6 +20,7 @@ internal fun PdfExport(
     paths:List<String>,
     enabled:Boolean,
     ocrTexts:List<String?> = emptyList(),
+    eraseInk:Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     TextButton(enabled=enabled,onClick={open=true}) { Text("PDF") }
@@ -110,24 +111,50 @@ internal fun PdfExport(
                     dir.listFiles()?.filter { it.name.startsWith("document-") &&
                         it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
                     val target=File(dir,"document-${java.util.UUID.randomUUID()}.pdf")
-                    if(searchable) {
-                        val inputs = orderedIndices.mapIndexed { idx, originalIdx ->
-                            val f = pages[idx]
-                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            android.graphics.BitmapFactory.decodeFile(f.path, bounds)
-                            SearchablePdfExporter.PageInput(
-                                imageFile = f,
-                                ocrText = ocrTexts.getOrNull(originalIdx),
-                                widthPx = bounds.outWidth.coerceAtLeast(1),
-                                heightPx = bounds.outHeight.coerceAtLeast(1),
-                            )
+                    val temporary = mutableListOf<File>()
+                    try {
+                        val root = File(ctx.noBackupFilesDir, "ocr")
+                        if (searchable) ai.tahadeab.aravision.core.opencv.TextModels.prepare(root, currentCoroutineContext().job)
+                        val rendered = if (!searchable && !eraseInk) pages else pages.map { file ->
+                            ensureActive()
+                            val source = decode(checkedSource(File(ctx.filesDir, "scans"), file.path), options.quality.edge)
+                            try {
+                                val finalImage = if (eraseInk) ai.tahadeab.aravision.core.opencv.enhance(
+                                    source, ai.tahadeab.aravision.core.opencv.Preset.ERASE_HANDWRITING
+                                ) else source
+                                try {
+                                    val tmp = File.createTempFile("pdf-page-", ".jpg", dir)
+                                    temporary.add(tmp)
+                                    tmp.outputStream().use { check(finalImage.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) }
+                                    tmp
+                                } finally { if (finalImage !== source) finalImage.recycle() }
+                            } finally { source.recycle() }
                         }
-                        SearchablePdfExporter.export(inputs, target)
-                        count = inputs.size
-                    } else {
-                        createPdf(target,pages,options,::decode,{ensureActive()},{count=it})
+                        if (searchable) {
+                            val inputs = rendered.mapIndexed { index, file ->
+                                ensureActive()
+                                val bitmap = decode(file, options.quality.edge)
+                                try {
+                                    val revision = ImageRevision.recognize(file) {
+                                        ai.tahadeab.aravision.core.inference.OfflineText.read(root, bitmap)
+                                    }
+                                    count = index + 1
+                                    SearchablePdfExporter.PageInput(file, checkNotNull(revision.textFor(file)), bitmap.width, bitmap.height)
+                                } finally { bitmap.recycle() }
+                            }
+                            check(inputs.any { !it.ocrText.isNullOrBlank() })
+                            SearchablePdfExporter.export(inputs, target)
+                        } else {
+                            createPdf(target,rendered,options,::decode,{ensureActive()},{count=it})
+                        }
+                        ensureActive()
+                        target
+                    } catch (failure: Throwable) {
+                        target.delete()
+                        throw failure
+                    } finally {
+                        temporary.forEach { it.delete() }
                     }
-                    target
                 }
             }
         }) { Text(stringResource(if(file==null) R.string.pdf_create else R.string.save)) }
