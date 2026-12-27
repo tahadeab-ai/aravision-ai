@@ -31,11 +31,11 @@ internal fun DocumentChoice(
     val matches = remember(query,docs) { docs.filter { it.title.contains(query.trim(),ignoreCase=true) } }
     AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.wf_select_doc)) },
         text = {
-            Column {
+            Column(Modifier.fillMaxWidth()) {
                 OutlinedTextField(query,{ query = it },singleLine = true,modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.find)) })
                 Text(stringResource(R.string.count, matches.size),modifier = Modifier.padding(vertical = Ara.sm))
-                LazyColumn(Modifier.heightIn(max = 330.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().height(260.dp)) {
                     items(matches, key = { it.id }) { doc ->
                         Row(Modifier.fillMaxWidth().heightIn(min = Ara.target)
                             .selectable(doc.id == selected,role = Role.RadioButton) { open = false; choose(doc) },

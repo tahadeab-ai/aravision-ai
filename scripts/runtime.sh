@@ -61,6 +61,7 @@ for attempt in 1 2; do
     wait "$probe" 2>/dev/null || true
     adb logcat -d -v raw -s AraUiTest:I | tail -65
     if [ "$status" -ne 124 ]; then break; fi
+    adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. runtime-evidence/ || true
     echo "Instrumentation timeout on attempt $attempt"
     adb shell am force-stop "$pkg"
     adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true

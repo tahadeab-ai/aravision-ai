@@ -22,23 +22,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 import androidx.compose.ui.graphics.drawscope.rotate
-import dev.chrisbanes.haze.*
 import androidx.compose.ui.geometry.Offset
-import android.app.ActivityManager
-import android.os.Build
-
-private val LocalGlass = staticCompositionLocalOf<HazeState?> { null }
 
 @Composable
 internal fun AmbientMeshBackground(dark:Boolean,content:@Composable ()->Unit) {
-    val context=LocalContext.current
-    val enabled=remember(context.applicationContext) {
-        Build.VERSION.SDK_INT>=31 && context.getSystemService(ActivityManager::class.java)?.isLowRamDevice==false
-    }
-    val haze=rememberHazeState(blurEnabled=enabled)
     val canvas=MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(canvas),propagateMinConstraints=true) {
-        Box(Modifier.matchParentSize().then(if(enabled) Modifier.hazeSource(haze) else Modifier)
+        Box(Modifier.matchParentSize()
             .drawWithCache {
                 fun glow(x:Float,y:Float,color:Color)=Brush.radialGradient(
                     listOf(color.copy(alpha=if(dark) .06f else .045f),color.copy(alpha=0f)),
@@ -47,7 +37,7 @@ internal fun AmbientMeshBackground(dark:Boolean,content:@Composable ()->Unit) {
                     glow(.12f,.85f,Ara.indigo),glow(.98f,.94f,Ara.cyan))
                 onDrawBehind { drawRect(canvas); lights.forEach { drawRect(it) } }
             })
-        CompositionLocalProvider(LocalGlass provides if(enabled) haze else null,
+        CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content() }
     }
 }
@@ -61,7 +51,6 @@ fun AraGlassSurface(
     backdrop: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val haze=LocalGlass.current
     val c=MaterialTheme.colorScheme
     val dark=c.background.luminance()<.4f
     val base=if(selected)c.primaryContainer else c.surface
@@ -75,24 +64,16 @@ fun AraGlassSurface(
         Brush.linearGradient(listOf(Color.White.copy(alpha=if(dark).32f else .65f),
             Color.Transparent,edge.copy(alpha=.25f)))
     }
-    val tint=remember(base,dark,haze) {
+    val tint=remember(base,dark) {
         val opacity=if(dark) .97f else .96f
         Brush.linearGradient(listOf(base.copy(alpha=opacity),base.copy(alpha=opacity-.06f)))
     }
     Box(modifier.shadow(if(raised) Ara.lift else 0.dp,shape,ambientColor=Ara.indigo,
         spotColor=Ara.indigo).clip(shape).border(1.dp,sheen,shape),propagateMinConstraints=true) {
         if(backdrop!=null) Box(Modifier.matchParentSize(),content=backdrop)
-        val blur=if(haze!=null && raised) Modifier.hazeEffect(state=haze) {
-            backgroundColor=c.background
-            blurRadius=18.dp
-            noiseFactor=0f
-        } else Modifier
-        val finish=blur.background(tint)
+        val finish=Modifier.background(tint)
         Box(finish,propagateMinConstraints=true) {
-            // Never nest effects backed by the same source (for example the
-            // scan button inside navigation). Descendants retain the glass tint.
-            CompositionLocalProvider(LocalGlass provides null,
-                LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
+            CompositionLocalProvider(LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
                 content()
             }
         }
