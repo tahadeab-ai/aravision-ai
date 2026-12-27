@@ -134,6 +134,8 @@ interface LibraryDao {
     suspend fun searchPageIds(query:RoomRawQuery):List<String>
     @Query("SELECT * FROM pages WHERE id IN (:ids)")
     suspend fun pagesByIds(ids:List<String>):List<PageEntity>
+    @Query("SELECT * FROM documents WHERE id IN (:ids) AND trashed=0 AND archived=0")
+    suspend fun activeDocuments(ids:List<String>):List<DocumentEntity>
     @Query("SELECT * FROM pages WHERE ocrText IS NOT NULL AND ocrText != '' ORDER BY documentId, position LIMIT :limit")
     suspend fun ocrPages(limit:Int):List<PageEntity>
     @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
@@ -275,12 +277,15 @@ fun LibraryDao.findText(input:String):Flow<List<String>> {
         onBindStatement={ it.bindText(1,words.joinToString(" AND ")) }))
 }
 
-suspend fun LibraryDao.searchMatchingPageIds(input:String,limit:Int=30):List<String> {
+suspend fun LibraryDao.searchMatchingPageIds(input:String,limit:Int=30,offset:Int=0,scope:String?=null):List<String> {
     val words=Regex("[\\p{L}\\p{N}]+").findAll(input.take(256)).take(12).map { "\"${it.value}\"*" }.toList()
     if(words.isEmpty()) return emptyList()
-    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search WHERE page_search MATCH ? ORDER BY bm25(page_search) LIMIT ?",
+    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search JOIN documents d ON d.id=page_search.documentId WHERE page_search MATCH ? AND d.trashed=0 AND d.archived=0 AND (? IS NULL OR d.id=?) ORDER BY bm25(page_search),pageId LIMIT ? OFFSET ?",
         onBindStatement={
             it.bindText(1,words.joinToString(" OR "))
-            it.bindLong(2,limit.coerceIn(1,100).toLong())
+            if (scope == null) { it.bindNull(2); it.bindNull(3) }
+            else { it.bindText(2,scope); it.bindText(3,scope) }
+            it.bindLong(4,limit.coerceIn(1,100).toLong())
+            it.bindLong(5,offset.coerceAtLeast(0).toLong())
         }))
 }

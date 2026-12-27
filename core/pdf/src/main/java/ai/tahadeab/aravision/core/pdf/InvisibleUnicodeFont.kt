@@ -25,7 +25,7 @@ internal class InvisibleUnicodeFont(private val document: PDDocument, private va
         while (offset < text.length) {
             val point = text.codePointAt(offset)
             offset += Character.charCount(point)
-            val index = indices.getOrPut(point) { indices.size }
+            val index = this@InvisibleUnicodeFont.indices.getOrPut(point) { this@InvisibleUnicodeFont.indices.size }
             if (bank != index / BANK_SIZE) {
                 if (bank >= 0) append("> Tj\n")
                 bank = index / BANK_SIZE

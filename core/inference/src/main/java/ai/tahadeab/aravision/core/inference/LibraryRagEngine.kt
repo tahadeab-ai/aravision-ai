@@ -15,6 +15,7 @@ object LibraryRagEngine {
         val documentTitle: String,
         val pagePosition: Int,
         val text: String,
+        val bm25Rank: Int? = null,
     )
 
     data class Citation(
@@ -44,9 +45,14 @@ object LibraryRagEngine {
         "من", "في", "على", "إلى", "عن", "مع", "ما", "ماذا", "أين", "متى", "كيف", "هل", "هذا", "هذه",
     )
 
+    private val marks = Regex("[\\u0640\\u064B-\\u065F\\u0670]")
+    private fun normalize(value: String): String = marks.replace(value.lowercase(), "")
+        .replace('\\u0623', '\\u0627').replace('\\u0625', '\\u0627').replace('\\u0622', '\\u0627')
+        .replace('\\u0649', '\\u064A').map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+
     fun queryTerms(query: String): List<String> =
         Regex("[\\p{L}\\p{N}]+")
-            .findAll(query.lowercase().take(256))
+            .findAll(normalize(query.take(256)))
             .map { it.value }
             .filter { it.length >= 2 && it !in stopWords }
             .distinct()
@@ -57,7 +63,7 @@ object LibraryRagEngine {
         val terms = queryTerms(query)
         if (terms.isEmpty() || chunks.isEmpty()) return emptyList()
         return chunks.mapNotNull { chunk ->
-            val lower = chunk.text.lowercase()
+            val lower = normalize(chunk.text)
             if (lower.isBlank()) return@mapNotNull null
             var score = 0
             for (term in terms) {
@@ -67,6 +73,9 @@ object LibraryRagEngine {
                     idx = lower.indexOf(term, idx + term.length)
                 }
             }
+            // Preserve SQLite ordering. An unordered IN lookup must never become a new ranking.
+            if (chunk.bm25Rank != null) score = 100_000 - chunk.bm25Rank
+            else if (terms.size > 1 && lower.contains(terms.joinToString(" "))) score += 10
             if (score == 0) null
             else Citation(
                 documentId = chunk.documentId,
@@ -76,13 +85,13 @@ object LibraryRagEngine {
                 score = score,
             )
         }
-            .sortedByDescending { it.score }
+            .sortedWith(compareByDescending<Citation> { it.score }.thenBy { it.documentId }.thenBy { it.pageNumber })
             .take(topK)
     }
 
     private fun buildSnippet(text: String, terms: List<String>, radius: Int = 110): String {
         val clean = text.replace(Regex("\\s+"), " ").trim()
-        val lower = clean.lowercase()
+        val lower = normalize(clean)
         val firstHit = terms.map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
         val start = (firstHit - radius / 2).coerceAtLeast(0)
         val end = (start + radius * 2).coerceAtMost(clean.length)

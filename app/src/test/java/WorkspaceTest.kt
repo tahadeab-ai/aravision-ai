@@ -49,6 +49,7 @@ class WorkspaceTest {
         override suspend fun updateExpiry(id:String,expiryEpochMs:Long?)=Unit
         override fun textMatches(query:androidx.room.RoomRawQuery)=kotlinx.coroutines.flow.flowOf(emptyList<String>())
         override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
+        override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=emptyList<PageEntity>()
         override suspend fun ocrPages(limit:Int)=emptyList<PageEntity>()
         override suspend fun storeText(pageId:String,text:String) = Unit

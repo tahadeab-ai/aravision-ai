@@ -152,7 +152,8 @@ internal fun AiChatStudio(
 
     LaunchedEffect(dao, chatScope) {
         if (chatScope == ChatScope.SELECTED_DOC) {
-            savedDocs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+            val excluded = ctx.excludedFromChat()
+            savedDocs = dao.recent().first().filterNot { it.trashed || it.archived || it.id in excluded }
             if (selectedDocId == null && savedDocs.isNotEmpty()) selectedDocId = savedDocs.first().id
         }
     }
@@ -246,10 +247,7 @@ internal fun AiChatStudio(
                         }
                         ChatScope.SELECTED_DOC -> {
                             val docId = requireNotNull(selectedDocId)
-                            val docs = dao.recent().first().associateBy { it.id }
-                            val docTitle = docs[docId]?.title ?: "Document"
-                            val pages = dao.pages(docId).filter { !it.ocrText.isNullOrBlank() }
-                            val chunks = pages.map { LibraryRagEngine.PageChunk(docId, docTitle, it.position, it.ocrText.orEmpty()) }
+                            val (pages, chunks) = dao.libraryEvidence(ctx, q, docId)
                             val rag = LibraryRagEngine.askConversational(
                                 question = q,
                                 chunks = chunks,
@@ -275,17 +273,7 @@ internal fun AiChatStudio(
                             )
                         }
                         ChatScope.ALL_LIBRARY -> {
-                            val docs = dao.recent().first().associateBy { it.id }
-                            val hitIds = runCatching { dao.searchMatchingPageIds(q, 30) }.getOrDefault(emptyList())
-                            val candidates = if (hitIds.isNotEmpty()) {
-                                dao.pagesByIds(hitIds).filter { !it.ocrText.isNullOrBlank() }
-                            } else {
-                                dao.ocrPages(30)
-                            }
-                            val chunks = candidates.mapNotNull { p ->
-                                val d = docs[p.documentId] ?: return@mapNotNull null
-                                LibraryRagEngine.PageChunk(d.id, d.title, p.position, p.ocrText.orEmpty())
-                            }
+                            val (candidates, chunks) = dao.libraryEvidence(ctx, q)
                             val rag = LibraryRagEngine.askConversational(
                                 question = q,
                                 chunks = chunks,

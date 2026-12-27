@@ -71,17 +71,7 @@ internal fun AskLibraryDialog(
                         scope.launch {
                             try {
                                 val ragResult = withContext(Dispatchers.IO) {
-                                    val docs = dao.recent().first().associateBy { it.id }
-                                    val hitIds = runCatching { dao.searchMatchingPageIds(question, 30) }.getOrDefault(emptyList())
-                                    val candidates = if (hitIds.isNotEmpty()) {
-                                        dao.pagesByIds(hitIds).filter { !it.ocrText.isNullOrBlank() }
-                                    } else {
-                                        dao.ocrPages(30)
-                                    }
-                                    val chunks = candidates.mapNotNull { p ->
-                                        val doc = docs[p.documentId] ?: return@mapNotNull null
-                                        LibraryRagEngine.PageChunk(doc.id, doc.title, p.position, p.ocrText.orEmpty())
-                                    }
+                                    val (candidates, chunks) = dao.libraryEvidence(ctx, question)
                                     val vlmReady = vlmRuntime.canRunVlm()
                                     LibraryRagEngine.ask(
                                         question = question,

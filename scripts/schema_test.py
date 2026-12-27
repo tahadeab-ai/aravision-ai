@@ -103,3 +103,30 @@ with sqlite3.connect(":memory:") as m5:
     m5.execute("DELETE FROM chat_messages WHERE scopeKey='library'")
     assert m5.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 1
 print("Room v4 -> v5 ChatHistoryMigration OK")
+# Run the production migration SQL on v5 rows, including OCR and out-of-order pages.
+with sqlite3.connect(":memory:") as m6:
+    m6.execute("PRAGMA foreign_keys=ON")
+    for entity in v5["entities"]:
+        for statement in [entity, *entity.get("indices", [])]:
+            m6.execute(statement["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
+    m6.execute("INSERT INTO documents(id,title,updatedAt) VALUES('d','Book',1)")
+    m6.executemany(
+        "INSERT INTO pages(id,documentId,position,originalPath,processedPath,ocrText) VALUES(?,'d',?,?,?,?)",
+        [("b", 1, "second", None, "text"), ("a", 0, "first", "cover", "text")],
+    )
+    upgrade = source.split("fun lifecycleMigration", 1)[1].split("fun open(", 1)[0]
+    for statement in re.findall(r'connection.execSQL\("([^"]+)"\)', upgrade):
+        m6.execute(statement)
+    flags = "SELECT favorite,archived,trashed FROM documents WHERE id='d'"
+    assert m6.execute(flags).fetchone() == (0, 0, 0)
+    preview = source.split('const val PREVIEW_SQL = """', 1)[1].split('"""', 1)[0]
+    preview += " WHERE p.documentId IN (?) GROUP BY p.documentId"
+    assert m6.execute(preview, ("d",)).fetchall() == [("d", 2, "cover")]
+    plan = [r[-1] for r in m6.execute("EXPLAIN QUERY PLAN " + preview, ("d",))]
+    assert any("index_pages_documentId_position" in row for row in plan), plan
+    assert m6.execute("SELECT ocrText FROM pages ORDER BY position").fetchall() == [("text",), ("text",)]
+    move = source.split('@Query("""UPDATE documents SET', 1)[1].split('"""', 1)[0]
+    for destination, expected in [(1, (0, 1, 0)), (2, (0, 1, 1)), (0, (0, 1, 0)), (0, (0, 0, 0))]:
+        m6.execute("UPDATE documents SET" + move, {"destination": destination, "ids": "d"})
+        assert m6.execute(flags).fetchone() == expected
+print("Room v5 -> v6 lifecycle, indexed cover projection and OCR preservation OK")

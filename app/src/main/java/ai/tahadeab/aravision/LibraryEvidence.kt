@@ -1,0 +1,39 @@
+package ai.tahadeab.aravision
+
+import ai.tahadeab.aravision.core.database.*
+import ai.tahadeab.aravision.core.inference.LibraryRagEngine
+import android.content.Context
+
+internal fun Context.excludedFromChat(): Set<String> =
+    getSharedPreferences("workspace", Context.MODE_PRIVATE).getStringSet("private_ids", emptySet()).orEmpty().toSet()
+
+internal suspend fun LibraryDao.libraryEvidence(ctx: Context, query: String, scope: String? = null):
+    Pair<List<PageEntity>, List<LibraryRagEngine.PageChunk>> {
+    val excluded = ctx.excludedFromChat()
+    if (scope != null && scope in excluded) return emptyList<PageEntity>() to emptyList()
+    val terms = LibraryRagEngine.queryTerms(query)
+    if (terms.isEmpty()) return emptyList<PageEntity>() to emptyList()
+    // Also search original spellings because existing FTS rows retain Arabic orthography.
+    val match = (terms + Regex("[\\p{L}\\p{N}]+").findAll(query.take(256)).map { it.value.lowercase() }
+        .filter { LibraryRagEngine.queryTerms(it).isNotEmpty() }.toList()).distinct().take(12).joinToString(" ")
+    val pages = mutableListOf<PageEntity>()
+    val chunks = mutableListOf<LibraryRagEngine.PageChunk>()
+    var offset = 0
+    while (pages.size < 30) {
+        val ids = searchMatchingPageIds(match, 30, offset, scope)
+        if (ids.isEmpty()) break
+        val byId = pagesByIds(ids).associateBy { it.id }
+        val docs = activeDocuments(byId.values.map { it.documentId }.distinct()).associateBy { it.id }
+        for ((index, id) in ids.withIndex()) {
+            val page = byId[id] ?: continue
+            if (page.documentId in excluded || page.ocrText.isNullOrBlank()) continue
+            val doc = docs[page.documentId] ?: continue
+            pages.add(page)
+            chunks.add(LibraryRagEngine.PageChunk(page.documentId, doc.title, page.position, page.ocrText.orEmpty(), offset + index))
+            if (pages.size == 30) break
+        }
+        if (ids.size < 30) break
+        offset += ids.size
+    }
+    return pages to chunks
+}
