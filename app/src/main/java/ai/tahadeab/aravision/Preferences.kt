@@ -30,6 +30,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
+import ai.tahadeab.aravision.core.opencv.TextModels
+import ai.tahadeab.aravision.core.inference.TranslationModels
+import java.io.File
+import kotlinx.coroutines.job
 
 private val qualities = listOf(75, 85, 95)
 
@@ -137,7 +141,9 @@ private fun Page(title: Int, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun DetectorCard() {
+private fun DetectorCard(wifiOnly: Boolean) {
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
     val root = LocalContext.current.filesDir
     val scope = rememberCoroutineScope()
     var transfer by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -153,7 +159,8 @@ private fun DetectorCard() {
         catch(_:Exception) { failed=true;status=DetectorModels.Status(false,false) }
     }
     Section(R.string.detector_title, scanIcon) {
-        Detail("\u2066YOLO11n-seg · 5.5 MB\u2069")
+        Detail(stringResource(R.string.models_detector_purpose))
+        Detail("YOLO11n-seg " + android.text.format.Formatter.formatFileSize(context, DetectorModels.totalBytes))
         when(val phase = progress) {
             is DownloadState.Downloading -> {
                 LinearProgressIndicator(progress={ phase.percent/100f },modifier=Modifier.fillMaxWidth())
@@ -173,7 +180,8 @@ private fun DetectorCard() {
         if (current != null) {
             Detail(stringResource(if (current.active) R.string.detector_active else R.string.detector_cv))
             if (progress !is DownloadState.Error && (failed || (current.present && !current.active))) Detail(stringResource(R.string.detector_error))
-            OutlinedButton(enabled = !busy, onClick = {
+            fun changeDetector() {
+                if (!current.present && !networkAllowed(context, wifiOnly)) return
                 busy = true
                 failed = false
                 transfer = scope.launch {
@@ -190,6 +198,13 @@ private fun DetectorCard() {
                         busy = false
                     }
                 }
+            }
+            if (confirm) ConfirmRemoval(stringResource(R.string.detector_title), { confirm = false }) {
+                confirm = false
+                changeDetector()
+            }
+            OutlinedButton(enabled = !busy, onClick = {
+                if (current.present) confirm = true else changeDetector()
             }) {
                 Text(stringResource(if (current.present) R.string.detector_delete else R.string.detector_download))
             }
@@ -258,8 +273,7 @@ internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> 
                         Options(R.string.quality, labels, qualities.indexOf(state.quality)) { state.quality = qualities[it] }
                     }
                     R.string.v2_models -> {
-                        DetectorCard()
-                        PackCard()
+                        ModelReadiness()
                     }
                     R.string.v2_advanced -> {
                         Section(R.string.scanner_engine_title, scanIcon) {
@@ -534,7 +548,10 @@ private fun BenchmarkCard() {
 }
 
 @Composable
-private fun PackCard() {
+private fun PackCard(wifiOnly: Boolean) {
+    val context = LocalContext.current
+    val executable = remember { File(context.applicationInfo.nativeLibraryDir, "libllama_mtmd.so").canExecute() }
+    var confirm by remember { mutableStateOf(false) }
     val root=LocalContext.current.filesDir
     val scope=rememberCoroutineScope()
     var bytes by remember { mutableLongStateOf(0L) }
@@ -544,17 +561,21 @@ private fun PackCard() {
     LaunchedEffect(task) {
         if(task==null) try {
             bytes=withContext(Dispatchers.IO) { VlmFiles.bytes(root) }
+            verified=withContext(Dispatchers.IO) { VlmFiles.isVerifiedInstalled(root) }
         } catch(e:kotlinx.coroutines.CancellationException) { throw e }
         catch(_:Exception) { failure=R.string.model_invalid }
     }
     fun run(remove:Boolean) {
+        if (!remove && bytes != VlmFiles.total && !networkAllowed(context, wifiOnly)) return
         failure=0
         verified=false
         task=scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     if(remove) VlmFiles.delete(root)
-                    else VlmFiles.install(root,requireNotNull(coroutineContext[kotlinx.coroutines.Job])) { bytes=it }
+                    else if (bytes == VlmFiles.total && VlmFiles.isVerifiedInstalled(root)) {
+                        check(VlmFiles.verify(root, coroutineContext.job))
+                    } else VlmFiles.install(root,requireNotNull(coroutineContext[kotlinx.coroutines.Job])) { bytes=it }
                 }
                 verified=!remove
             } catch(e:kotlinx.coroutines.CancellationException) { throw e }
@@ -565,20 +586,137 @@ private fun PackCard() {
     }
     Section(R.string.vlm_name,Icons.Default.Star) {
         Detail("Q4_K_M · mmproj · LoRA · 1.98 GB")
-        Detail(stringResource(R.string.model_pack))
+        Detail(stringResource(R.string.models_vision_purpose))
+        Detail(stringResource(R.string.models_sizes, android.text.format.Formatter.formatFileSize(context,bytes),
+            android.text.format.Formatter.formatFileSize(context,VlmFiles.total)))
+        if (!executable) Detail(stringResource(R.string.models_incompatible))
         LinearProgressIndicator(progress={bytes.toFloat()/VlmFiles.total},modifier=Modifier.fillMaxWidth())
         if(failure!=0) Detail(stringResource(failure))
         if(verified) Detail(stringResource(R.string.model_ready))
         if(task!=null) TextButton({task?.cancel()}) { Text(stringResource(R.string.cancel_download)) }
         else {
-            if(!verified) OutlinedButton({run(false)}) {
+            if (confirm) ConfirmRemoval(stringResource(R.string.vlm_name), { confirm=false }) {
+                confirm=false
+                run(true)
+            }
+            if (executable) OutlinedButton({run(false)}) {
                 Text(stringResource(when(bytes) {
                     0L -> R.string.detector_download
                     VlmFiles.total -> R.string.model_check
                     else -> R.string.model_partial
                 }))
             }
-            if(bytes>0) TextButton({run(true)}) { Text(stringResource(R.string.detector_delete)) }
+            if(bytes>0) TextButton({confirm=true}) { Text(stringResource(R.string.detector_delete)) }
         }
+    }
+}
+
+private fun networkAllowed(ctx: android.content.Context, wifiOnly: Boolean): Boolean {
+    if (!wifiOnly) return true
+    val manager = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+    val wifi = manager?.getNetworkCapabilities(manager.activeNetwork)
+        ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+    if (!wifi) android.widget.Toast.makeText(ctx, R.string.models_needs_wifi, android.widget.Toast.LENGTH_LONG).show()
+    return wifi
+}
+
+@Composable
+private fun ConfirmRemoval(name: String, dismiss: () -> Unit, remove: () -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.models_remove, name)) },
+        text = { Text(stringResource(R.string.models_remove_hint)) },
+        confirmButton = { TextButton(remove) { Text(stringResource(R.string.detector_delete)) } },
+        dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.pdf_cancel)) } })
+}
+
+@Composable
+private fun ModelReadiness() {
+    val ctx = LocalContext.current
+    val prefs = remember(ctx) { ctx.getSharedPreferences("workspace", 0) }
+    var wifi by remember { mutableStateOf(prefs.getBoolean("model_wifi", true)) }
+    val root = remember(ctx) { File(ctx.noBackupFilesDir, "ocr") }
+    val scope = rememberCoroutineScope()
+    var task by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var status by remember { mutableStateOf<TextModels.Status?>(null) }
+    var installed by remember { mutableStateOf<Set<String>?>(null) }
+    var remove by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var free by remember { mutableLongStateOf(0L) }
+    fun size(bytes: Long) = android.text.format.Formatter.formatFileSize(ctx, bytes)
+    LaunchedEffect(task,refresh) {
+        if (task == null) {
+            free = withContext(Dispatchers.IO) { ctx.filesDir.usableSpace }
+            status = withContext(Dispatchers.IO) { runCatching { TextModels.status(root) }.getOrNull() }
+            installed = try { TranslationModels.installed() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+        }
+    }
+    fun perform(code: String, deleting: Boolean) {
+        if (!deleting && !networkAllowed(ctx,wifi)) return
+        message = 0
+        task = scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (code == "ocr") {
+                        if (deleting) TextModels.delete(root) else TextModels.prepare(root, coroutineContext.job)
+                    } else if (deleting) TranslationModels.delete(code) else TranslationModels.download(code,wifi)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                message = R.string.models_cancelled
+                throw e
+            } catch (_: Exception) {
+                message = if (deleting) R.string.models_remove_failed else R.string.model_network
+            } finally { task = null }
+        }
+    }
+    Section(R.string.models_overview, scanIcon) {
+        Detail(stringResource(R.string.models_local))
+        Detail(stringResource(R.string.models_fallback))
+        Detail(stringResource(R.string.models_chat))
+        Detail(stringResource(R.string.models_update))
+        Detail(stringResource(R.string.models_space,size(free)))
+        Toggle(R.string.models_wifi,R.string.models_wifi_hint,wifi) {
+            wifi = it
+            prefs.edit().putBoolean("model_wifi",it).apply()
+        }
+        if (message != 0) Detail(stringResource(message))
+        if (task != null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            TextButton({ task?.cancel() }) { Text(stringResource(R.string.cancel_download)) }
+        } else TextButton({ refresh++ }) { Text(stringResource(R.string.models_refresh)) }
+    }
+    DetectorCard(wifi)
+    Section(R.string.models_ocr, scanIcon) {
+        Detail(stringResource(R.string.models_ocr_purpose))
+        Detail(stringResource(R.string.models_details, TextModels.revision, "Apache 2.0"))
+        val state = status
+        if (state != null) {
+            Detail(stringResource(R.string.models_sizes,size(state.storedBytes),size(TextModels.totalBytes)))
+            if (state.verified) Detail(stringResource(R.string.models_ready))
+            else OutlinedButton({ perform("ocr",false) }, enabled=task==null) { Text(stringResource(R.string.detector_download)) }
+            if (state.storedBytes>0) TextButton({ remove="ocr" },enabled=task==null) { Text(stringResource(R.string.detector_delete)) }
+        } else Detail(stringResource(R.string.models_unknown))
+    }
+    PackCard(wifi)
+    Section(R.string.models_translation, Icons.Default.Star) {
+        Detail(stringResource(R.string.models_translation_hint))
+        Detail(stringResource(R.string.models_check_translation))
+        val packs = installed
+        if (packs == null) Detail(stringResource(R.string.models_unknown))
+        else for (code in TranslationModels.codes) {
+            val label = java.util.Locale.forLanguageTag(code).getDisplayLanguage(ctx.resources.configuration.locales[0])
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(label,Modifier.weight(1f))
+                TextButton({ if (code in packs) remove=code else perform(code,false) }, enabled=task==null) {
+                    Text(stringResource(if (code in packs) R.string.detector_delete else R.string.detector_download))
+                }
+            }
+        }
+    }
+    remove?.let { code ->
+        val name = if (code=="ocr") stringResource(R.string.models_ocr)
+            else java.util.Locale.forLanguageTag(code).getDisplayLanguage(ctx.resources.configuration.locales[0])
+        ConfirmRemoval(name, { remove=null }) { remove=null; perform(code,true) }
     }
 }

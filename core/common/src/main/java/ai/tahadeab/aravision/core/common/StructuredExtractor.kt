@@ -281,7 +281,7 @@ object StructuredExtractor {
     }
 
     private fun jsonStrOrNull(value: String?): String =
-        if (value == null || !value.isFinite()) "null" else jsonStr(value)
+        if (value == null) "null" else jsonStr(value)
 
     private fun jsonNumOrNull(value: Double?): String =
         if (value == null || !value.isFinite()) "null" else String.format(Locale.US, "%.2f", value)
