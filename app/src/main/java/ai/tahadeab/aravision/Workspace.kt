@@ -63,6 +63,15 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     val language=settings.language
     val theme=settings.theme
     var privateIds by remember { mutableStateOf(prefs.getStringSet("private_ids",emptySet()).orEmpty().toSet()) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, key ->
+            if (key == "private_ids" || key == null) {
+                privateIds = store.getStringSet("private_ids",emptySet()).orEmpty().toSet()
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var vault by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -233,28 +242,15 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                                                 if(ids.isEmpty()) vault=true
                                                 else {
                                                     val movingToVault = !vault
-                                                    val next=if(vault) privateIds-ids else privateIds+ids
-                                                    if(prefs.edit().putStringSet("private_ids",next).commit()) {
-                                                        privateIds=next
-                                                        scope.launch(Dispatchers.IO) {
-                                                            ids.forEach { docId ->
-                                                                runCatching {
-                                                                    dao.pages(docId).forEach { page ->
-                                                                        val orig = File(page.originalPath)
-                                                                        if (movingToVault) VaultCrypto.encryptInPlace(orig)
-                                                                        else VaultCrypto.decryptInPlace(orig)
-                                                                        page.processedPath?.let { pp ->
-                                                                            val proc = File(pp)
-                                                                            if (movingToVault) VaultCrypto.encryptInPlace(proc)
-                                                                            else VaultCrypto.decryptInPlace(proc)
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                            if (!movingToVault) VaultCrypto.wipeDirectory(File(ctx.cacheDir, "vault_open"))
+                                                    scope.launch {
+                                                        try {
+                                                            moveVaultDocuments(ctx, dao, ids.toSet(), movingToVault)
+                                                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                                            throw cancel
+                                                        } catch (_: Exception) {
+                                                            android.widget.Toast.makeText(ctx,R.string.cv_fail,android.widget.Toast.LENGTH_LONG).show()
                                                         }
                                                     }
-                                                    else android.widget.Toast.makeText(ctx,R.string.error_db,android.widget.Toast.LENGTH_LONG).show()
                                                 }
                                             }
                                         }

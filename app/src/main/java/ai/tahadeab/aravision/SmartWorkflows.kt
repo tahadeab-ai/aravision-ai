@@ -294,19 +294,10 @@ internal fun SmartWorkflowsDialog(
                     }
                     WorkflowKind.ID_TO_VAULT -> {
                         updateStep(0, StepStatus.RUNNING)
-                        val prefs = ctx.getSharedPreferences("workspace", Context.MODE_PRIVATE)
-                        val nextPrivate = prefs.getStringSet("private_ids", emptySet()).orEmpty().toSet() + doc.id
-                        check(prefs.edit().putStringSet("private_ids", nextPrivate).commit())
                         updateStep(0, StepStatus.DONE)
-
                         currentStep = 1
                         updateStep(1, StepStatus.RUNNING)
-                        withContext(Dispatchers.IO) {
-                            dao.pages(doc.id).forEach { page ->
-                                VaultCrypto.encryptInPlace(File(page.originalPath))
-                                page.processedPath?.let { VaultCrypto.encryptInPlace(File(it)) }
-                            }
-                        }
+                        moveVaultDocuments(ctx, dao, setOf(doc.id), true)
                         updateStep(1, StepStatus.DONE)
                         statusRes = R.string.wf_done
                     }

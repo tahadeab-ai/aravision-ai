@@ -53,4 +53,17 @@ class VaultCryptoTest {
             dec.delete()
         }
     }
+
+    @Test fun retryingTransitionPreservesOriginalBytes() {
+        val key = generateTestKey()
+        val source = File.createTempFile("vault-retry-", ".jpg")
+        try {
+            val original = "sample document".toByteArray()
+            source.writeBytes(original)
+            repeat(2) { VaultCrypto.encryptInPlace(source, key) }
+            assertTrue(VaultCrypto.isEncrypted(source))
+            repeat(2) { VaultCrypto.decryptInPlace(source, key) }
+            assertArrayEquals(original, source.readBytes())
+        } finally { source.delete() }
+    }
 }
