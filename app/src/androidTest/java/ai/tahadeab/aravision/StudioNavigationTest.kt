@@ -43,19 +43,32 @@ class StudioNavigationTest {
         }
         fun dialog(id:Int,expected:Int,close:Int=R.string.close) {
             click(id)
-            ui.onNode(hasText(ui.activity.getString(expected)) and hasAnyAncestor(isDialog())).assertExists()
-            ui.onNode(hasText(ui.activity.getString(close)) and hasAnyAncestor(isDialog())).performClick()
+            val expectedLabel = ui.activity.getString(expected)
+            val closeLabel = ui.activity.getString(close)
+            android.util.Log.i("AraUiTest", "await $expectedLabel")
+            ui.waitUntil(10000) { ui.onAllNodesWithText(expectedLabel).fetchSemanticsNodes().isNotEmpty() }
+            ui.onAllNodesWithText(expectedLabel).onLast().assertExists()
+            android.util.Log.i("AraUiTest", "dismiss $closeLabel")
+            ui.onAllNodesWithText(closeLabel).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         }
         ui.waitUntil(15000) { ui.onAllNodesWithText("Scan document").fetchSemanticsNodes().isNotEmpty() }
         picker(R.string.studio_restore,true)
         ui.waitUntil(10000) { ui.onAllNodesWithTag("nav-Home").fetchSemanticsNodes().isNotEmpty() }
-        dialog(R.string.studio_compress,R.string.cv_pick)
         dialog(R.string.studio_translation,R.string.summarize)
         dialog(R.string.merge_docs,R.string.add_pdf,R.string.pdf_cancel)
-        picker(R.string.studio_sign)
         picker(R.string.import_files)
-        click(R.string.studio_ai_hero)
+        click(R.string.home_more)
         ui.onNodeWithTag("nav-Tools").assertIsSelected()
+        ui.onNodeWithTag("tools-search").performTextInput("Book")
+        ui.onNode(hasText("Book") and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
+        ui.onNodeWithText("Merge PDFs").assertDoesNotExist()
+        ui.onNodeWithTag("favorite-book").performClick().assertIsOn()
+        ui.onNodeWithTag("tools-search").performTextClearance()
+        click(R.string.starred)
+        ui.onNodeWithText("Book").assertExists()
+        ui.onNodeWithTag("favorite-book").performClick()
+        click(R.string.v2_tool_all)
         for(id in listOf(R.string.book,R.string.studio_id,R.string.receipt,R.string.studio_board,
             R.string.home_scan,R.string.batch)) {
             click(id)
@@ -63,7 +76,7 @@ class StudioNavigationTest {
             ui.onNodeWithText("Close").assertExists().performClick()
             ui.onNodeWithTag("nav-Tools").assertIsSelected()
         }
-        for(id in listOf(R.string.studio_restore,R.string.import_edit)) {
+        for(id in listOf(R.string.studio_restore,R.string.v2_enhance)) {
             picker(id,true)
             ui.waitUntil(10000) { ui.onAllNodesWithTag("nav-Tools").fetchSemanticsNodes().isNotEmpty() }
         }

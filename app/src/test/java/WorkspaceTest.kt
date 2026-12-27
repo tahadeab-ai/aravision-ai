@@ -25,7 +25,22 @@ class WorkspaceTest {
     private val saved=java.util.concurrent.CopyOnWriteArrayList<PageEntity>()
     private val documents=kotlinx.coroutines.flow.MutableStateFlow(emptyList<DocumentEntity>())
     private val dao=object:LibraryDao {
-        override fun allPages()=flowOf(emptyList<PageEntity>())
+        override suspend fun setFavorite(id: String, enabled: Boolean) {
+            documents.value = documents.value.map { if (it.id == id) it.copy(favorite = enabled) else it }
+        }
+        override suspend fun moveBatch(ids: List<String>, destination: Int) {
+            documents.value = documents.value.map {
+                if (it.id !in ids) it else it.copy(trashed = destination == 2,
+                    archived = if (destination == 2 || it.trashed) it.archived else destination == 1)
+            }
+        }
+        override suspend fun previewsFor(ids: List<String>) = emptyList<DocumentPreview>()
+        override fun previews() = flowOf(emptyList<DocumentPreview>())
+        override suspend fun coverPath(id: String): String? = null
+        override suspend fun pagePaths(ids: List<String>) = emptyList<LibraryPagePath>()
+        override suspend fun referencedPaths() = emptyList<String>()
+        override suspend fun ocrLines(id: String) = emptyList<String>()
+        override fun allPages(): kotlinx.coroutines.flow.Flow<List<PageEntity>> = error("Rendering must never load all OCR pages")
         override fun recent()=documents
         override fun count()=flowOf(0)
         override suspend fun cover(id:String):PageEntity?=null
@@ -34,6 +49,7 @@ class WorkspaceTest {
         override suspend fun updateExpiry(id:String,expiryEpochMs:Long?)=Unit
         override fun textMatches(query:androidx.room.RoomRawQuery)=kotlinx.coroutines.flow.flowOf(emptyList<String>())
         override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
+        override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=emptyList<PageEntity>()
         override suspend fun ocrPages(limit:Int)=emptyList<PageEntity>()
         override suspend fun storeText(pageId:String,text:String) = Unit
@@ -50,6 +66,8 @@ class WorkspaceTest {
         ui.setContent { Workspace(dao) }
         ui.onNodeWithTag("nav-Settings").performClick()
         ui.onNodeWithText("Dark").performClick().assertIsSelected()
+        ui.onNodeWithText("Scanner preferences").performScrollTo().performClick()
+        ui.onNodeWithText("Automatic").assertIsSelected()
         ui.onNodeWithText("Batch").performScrollTo().performClick()
         ui.onNodeWithText("85%").performScrollTo().performClick()
         ui.onNodeWithText("Auto shutter").performScrollTo().performClick()
@@ -61,8 +79,9 @@ class WorkspaceTest {
             Snapshot(emptyList(),emptyList(),1,1,false,false,emptySet(),1,75).applyTo(prefs)
         }
         ui.onNodeWithTag("nav-Settings").assertIsSelected()
-        ui.onNodeWithText("العربية").assertIsSelected()
         ui.onNodeWithText("كتاب").assertIsSelected()
+        ui.onNodeWithText("العودة إلى الإعدادات").performScrollTo().performClick()
+        ui.onNodeWithText("العربية").assertIsSelected()
         Assert.assertEquals("keep",prefs.getString("unrelated",null))
         ui.onNodeWithTag("nav-Tools").performClick()
         ui.onNodeWithText("افتح مستندًا محفوظًا في المكتبة واختر PDF لتصدير صفحاته.").assertHasNoClickAction()
@@ -72,11 +91,12 @@ class WorkspaceTest {
     fun productionToolsAndLicenses() {
         ui.setContent { Workspace(dao) }
         ui.onNodeWithTag("nav-Tools").performClick()
-        ui.onNodeWithText("Import and enhance photos").assertHasClickAction()
+        ui.onNodeWithText("Enhance photos").assertHasClickAction()
         ui.onNodeWithText("Open a saved document in Library and choose PDF to export its pages.").assertHasNoClickAction()
         ui.onNodeWithText("Open library").performScrollTo().performClick()
         ui.onNodeWithTag("nav-Library").assertIsSelected()
         ui.onNodeWithTag("nav-Settings").performClick()
+        ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()
         ui.onNodeWithText("Open-source licenses").performScrollTo().performClick()
         ui.onNodeWithText("Apache License 2.0").assertExists()
         ui.onNodeWithText("Inter · IBM Plex Sans Arabic").assertExists()
@@ -106,6 +126,7 @@ class WorkspaceTest {
     fun landscapeReview()=exerciseReview(true)
 
     private fun exerciseReview(landscape:Boolean){
+        ui.activity.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).commit()
         val app=shadowOf(ui.activity.application)
         app.denyPermissions(android.Manifest.permission.CAMERA)
         val resolver=shadowOf(ui.activity.contentResolver)
@@ -180,15 +201,17 @@ class WorkspaceTest {
         ui.onNodeWithTag("library-search").performTextInput("999")
         ui.onNodeWithText("Sample 999").assertExists()
         ui.onNodeWithText("Sample 998").assertDoesNotExist()
-        ui.onNodeWithText("Select").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("More options").performClick()
+        ui.onNodeWithText("Select").performClick()
         ui.onNodeWithText("Sample 999").performClick()
         ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
-        ui.onNodeWithText("Close").performClick()
+        ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("Sample 999").assertExists()
         ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
         ui.onNodeWithTag("confirm-trash").performClick()
         ui.onNodeWithText("Sample 999").assertDoesNotExist()
-        ui.onNodeWithText("Trash").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("More options").performClick()
+        ui.onNodeWithText("Trash").performClick()
         ui.onNodeWithText("Sample 999").assertExists()
     }
     @Test @Config(qualifiers="en-rUS-w320dp-h800dp-port")
@@ -268,6 +291,7 @@ class WorkspaceTest {
     @Test @Config(qualifiers="ar-rSA-ldrtl-w600dp-h960dp-port-night") fun arabic()=checkHome(2f)
     @Test @Config(qualifiers="en-rUS-w840dp-h420dp-land-night") fun landscape()=checkHome(2f)
     private fun navigate(arabic:Boolean, granted:Boolean) {
+        ui.activity.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).commit()
         val app=shadowOf(ui.activity.application)
         val permission=android.Manifest.permission.CAMERA
         if(granted) app.grantPermissions(permission) else app.denyPermissions(permission)
@@ -277,11 +301,13 @@ class WorkspaceTest {
         val close=if(arabic) "إغلاق" else "Close"
         val actions=if(arabic) listOf("كتاب","مسح متعدد","بطاقة الهوية","ترميم ذكي","استيراد صور") else listOf("Book","Batch","ID 2-in-1","AI Restore","Import photos")
         for((i,label) in (listOf(scan,scan)+actions).withIndex()){
+            if (i in 2..4) ui.onNodeWithTag("nav-Tools").performClick()
             val button=when(i){
                 0->ui.onNodeWithText(if(arabic)"مسح مستند" else "Scan document")
                 1->ui.onNodeWithContentDescription(scan)
                 else->ui.onNodeWithText(label)
             }
+            if (i in 2..4) button.performScrollTo()
             button.performClick()
             ui.onNodeWithText(close).assertExists()
             if(label in actions.takeLast(2)) {
@@ -295,11 +321,13 @@ class WorkspaceTest {
             }
             if(i%2==0) ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
             else ui.onNodeWithText(close).performClick()
+            if (i in 2..4) ui.onNodeWithTag("nav-Home").performClick()
             ui.onNodeWithText("AraVision AI").assertExists()
         }
     }
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp")
     fun repeatedEntryAndPermissionReturn() {
+        ui.activity.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).commit()
         val app=shadowOf(ui.activity.application)
         val permission=android.Manifest.permission.CAMERA
         app.denyPermissions(permission)
@@ -328,4 +356,26 @@ class WorkspaceTest {
     @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicDenied()=navigate(true,false)
     @Test @Config(sdk=[31],qualifiers="en-rUS-w360dp-h800dp") fun scanGranted()=navigate(false,true)
     @Test @Config(sdk=[31],qualifiers="ar-rSA-ldrtl-w360dp-h800dp") fun scanArabicGranted()=navigate(true,true)
+
+    @Test fun toolPickersExcludeTrashedArchivedAndPrivateDocuments() = kotlinx.coroutines.runBlocking {
+        documents.value = listOf(
+            DocumentEntity("active","Active",1),
+            DocumentEntity("vault","Private",2),
+            DocumentEntity("trash","Trash",3,trashed=true),
+            DocumentEntity("archive","Archive",4,archived=true)
+        )
+        ui.activity.getSharedPreferences("workspace",0).edit().putStringSet("private_ids",setOf("vault")).commit()
+        Assert.assertEquals(listOf("active"),dao.toolDocuments(ui.activity).map { it.id })
+    }
+
+    @Test @Config(qualifiers="en-rUS-w360dp-h800dp")
+    fun toolPickerCanReachDocumentsBeyondFirstTwenty() {
+        val docs = List(100) { DocumentEntity("item$it", "Invoice $it", it.toLong()) }
+        var picked = ""
+        ui.setContent { AraTheme(false) { DocumentChoice(docs,null) { picked = it.id } } }
+        ui.onNodeWithText("Select a saved document").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("Invoice 99")
+        ui.onNode(hasText("Invoice 99") and hasClickAction() and !hasSetTextAction()).performClick()
+        ui.runOnIdle { Assert.assertEquals("item99",picked) }
+    }
 }

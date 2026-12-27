@@ -42,6 +42,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -69,9 +70,14 @@ internal fun SmartWorkflowsDialog(
     var docs by remember { mutableStateOf<List<DocumentEntity>>(emptyList()) }
     var selectedDocId by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
+    var workflowJob by remember { mutableStateOf<Job?>(null) }
+    var contractReview by remember { mutableStateOf<String?>(null) }
+    var confirmVault by remember { mutableStateOf(false) }
+    var reviewTitle by remember { mutableStateOf("") }
     var statusRes by remember { mutableIntStateOf(0) }
 
     var pendingFile by remember { mutableStateOf<File?>(null) }
+    DisposableEffect(Unit) { onDispose { pendingFile?.delete() } }
     var pendingMime by remember { mutableStateOf("application/octet-stream") }
     var pendingName by remember { mutableStateOf("output") }
 
@@ -108,7 +114,7 @@ internal fun SmartWorkflowsDialog(
     }
 
     LaunchedEffect(dao) {
-        docs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+        docs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
         if (selectedDocId == null) selectedDocId = docs.firstOrNull()?.id
     }
 
@@ -139,7 +145,7 @@ internal fun SmartWorkflowsDialog(
     }
 
     suspend fun ensureOcrText(docId: String): Pair<List<ai.tahadeab.aravision.core.database.PageEntity>, String> {
-        val pages = dao.pages(docId)
+        val pages = dao.toolPages(ctx, docId)
         val combined = StringBuilder()
         val job = currentCoroutineContext()[Job]!!
         for (page in pages) {
@@ -161,16 +167,19 @@ internal fun SmartWorkflowsDialog(
                 combined.append(txt)
             }
         }
+        check(combined.isNotBlank())
         return pages to combined.toString()
     }
 
     fun runWorkflow() {
         val doc = docs.firstOrNull { it.id == selectedDocId } ?: return
         if (running) return
+        pendingFile?.delete()
+        pendingFile = null
         running = true
         statusRes = 0
         steps = initialSteps(workflow)
-        scope.launch {
+        workflowJob = scope.launch {
             var currentStep = 0
             try {
                 when (workflow) {
@@ -181,78 +190,69 @@ internal fun SmartWorkflowsDialog(
 
                         currentStep = 1
                         updateStep(1, StepStatus.RUNNING)
-                        val extracted = withContext(Dispatchers.Default) {
-                            StructuredExtractor.extract(text, doc.title)
-                        }
-                        updateStep(1, StepStatus.DONE)
-
-                        currentStep = 2
-                        updateStep(2, StepStatus.RUNNING)
-                        val csvFile = withContext(Dispatchers.IO) {
-                            File.createTempFile("wf-invoice-", ".csv", ctx.cacheDir).also {
-                                it.writeText(StructuredExtractor.toCsv(listOf(extracted)), Charsets.UTF_8)
-                            }
-                        }
-                        pendingFile = csvFile
-                        pendingMime = "text/csv"
-                        pendingName = "${doc.title}.csv"
-                        updateStep(2, StepStatus.DONE)
+                        check(text.isNotBlank())
+                        // The review dialog owns CSV creation, using the final edited values.
                         openExtractDocId = doc.id
                         openExtractTitle = doc.title
                         openExtractText = text
                     }
                     WorkflowKind.EXAM_TO_SEARCHABLE_PDF -> {
-                        val pages = withContext(Dispatchers.IO) { dao.pages(doc.id) }
+                        val pages = withContext(Dispatchers.IO) { dao.toolPages(ctx, doc.id) }
                         updateStep(0, StepStatus.RUNNING)
-                        val cleaned = withContext(Dispatchers.IO) {
-                            pages.map { page ->
-                                val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
-                                val bmp = decode(src, 1600)
-                                val erased = try {
-                                    enhance(bmp, Preset.ERASE_HANDWRITING)
-                                } finally {
-                                    bmp.recycle()
-                                }
-                                val out = File.createTempFile("wf-clean-", ".jpg", ctx.cacheDir)
-                                try {
-                                    out.outputStream().use { erased.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                                    SearchablePdfExporter.PageInput(out, page.ocrText, erased.width, erased.height)
-                                } finally {
-                                    erased.recycle()
+                        val temporary = mutableListOf<File>()
+                        var output: File? = null
+                        try {
+                            check(pages.isNotEmpty())
+                            val cleaned = withContext(Dispatchers.IO) {
+                                pages.map { page ->
+                                    currentCoroutineContext().ensureActive()
+                                    val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
+                                    val bmp = decode(src, 1600)
+                                    val erased = try { enhance(bmp, Preset.ERASE_HANDWRITING) }
+                                        finally { bmp.recycle() }
+                                    try {
+                                        val out = File.createTempFile("wf-clean-", ".jpg", ctx.cacheDir)
+                                        temporary.add(out)
+                                        out.outputStream().use { check(erased.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+                                        out
+                                    } finally { erased.recycle() }
                                 }
                             }
-                        }
-                        updateStep(0, StepStatus.DONE)
-
-                        currentStep = 1
-                        updateStep(1, StepStatus.RUNNING)
-                        val job = currentCoroutineContext()[Job]!!
-                        val withOcr = withContext(Dispatchers.IO) {
-                            cleaned.mapIndexed { idx, input ->
-                                val txt = input.ocrText.orEmpty().ifBlank {
-                                    val root = File(ctx.noBackupFilesDir, "ocr")
-                                    TextModels.prepare(root, job)
-                                    val bmp = decode(input.imageFile, 1600)
-                                    try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                            updateStep(0, StepStatus.DONE)
+                            currentStep = 1
+                            updateStep(1, StepStatus.RUNNING)
+                            // Derived text belongs only to the cleaned export. Never write it to the source page.
+                            val revisions = withContext(Dispatchers.IO) {
+                                val root = File(ctx.noBackupFilesDir, "ocr")
+                                val active = currentCoroutineContext()[Job]!!
+                                TextModels.prepare(root, active)
+                                OfflineText.withSession(root) { session ->
+                                    cleaned.map { file ->
+                                        active.ensureActive()
+                                        RecognizedPdfPage(file, session, 1600)
+                                    }
                                 }
-                                if (txt.isNotBlank() && idx < pages.size) dao.storeText(pages[idx].id, txt)
-                                input.copy(ocrText = txt)
                             }
-                        }
-                        updateStep(1, StepStatus.DONE)
-
-                        currentStep = 2
-                        updateStep(2, StepStatus.RUNNING)
-                        val pdfFile = withContext(Dispatchers.IO) {
-                            val out = File.createTempFile("wf-exam-", ".pdf", ctx.cacheDir)
-                            try {
-                                SearchablePdfExporter.export(withOcr, out)
-                            } finally {
-                                cleaned.forEach { it.imageFile.delete() }
+                            updateStep(1, StepStatus.DONE)
+                            currentStep = 2
+                            updateStep(2, StepStatus.RUNNING)
+                            val pdfFile = withContext(Dispatchers.IO) {
+                                val out = File.createTempFile("wf-exam-", ".pdf", ctx.cacheDir)
+                                output = out
+                                val inputs = revisions.map { revision ->
+                                    currentCoroutineContext().ensureActive()
+                                    revision.verifiedInput()
+                                }
+                                check(inputs.any { !it.ocrText.isNullOrBlank() })
+                                SearchablePdfExporter.export(inputs, out)
+                                out
                             }
-                            out
+                            pendingFile = pdfFile
+                            output = null
+                        } finally {
+                            temporary.forEach { it.delete() }
+                            output?.delete()
                         }
-                        pendingFile = pdfFile
                         pendingMime = "application/pdf"
                         pendingName = "${doc.title}_searchable.pdf"
                         updateStep(2, StepStatus.DONE)
@@ -279,36 +279,23 @@ internal fun SmartWorkflowsDialog(
                             appendLine()
                             appendLine(translated)
                         }
-                        val docxFile = withContext(Dispatchers.IO) {
-                            File.createTempFile("wf-contract-", ".docx", ctx.cacheDir).also {
-                                DocxWriter.write(it, doc.title, bilingualBody)
-                            }
-                        }
-                        pendingFile = docxFile
-                        pendingMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        pendingName = "${doc.title}_bilingual.docx"
-                        updateStep(2, StepStatus.DONE)
+                        check(translated.isNotBlank())
+                        reviewTitle = doc.title
+                        contractReview = bilingualBody
                     }
                     WorkflowKind.ID_TO_VAULT -> {
                         updateStep(0, StepStatus.RUNNING)
-                        val prefs = ctx.getSharedPreferences("workspace", Context.MODE_PRIVATE)
-                        val nextPrivate = prefs.getStringSet("private_ids", emptySet()).orEmpty().toSet() + doc.id
-                        check(prefs.edit().putStringSet("private_ids", nextPrivate).commit())
                         updateStep(0, StepStatus.DONE)
-
                         currentStep = 1
                         updateStep(1, StepStatus.RUNNING)
-                        withContext(Dispatchers.IO) {
-                            dao.pages(doc.id).forEach { page ->
-                                VaultCrypto.encryptInPlace(File(page.originalPath))
-                                page.processedPath?.let { VaultCrypto.encryptInPlace(File(it)) }
-                            }
-                        }
+                        moveVaultDocuments(ctx, dao, setOf(doc.id), true)
                         updateStep(1, StepStatus.DONE)
                         statusRes = R.string.wf_done
                     }
                 }
             } catch (e: CancellationException) {
+                statusRes = R.string.cv_cancelled
+                steps = initialSteps(workflow)
                 throw e
             } catch (_: Exception) {
                 updateStep(currentStep, StepStatus.FAILED)
@@ -319,14 +306,89 @@ internal fun SmartWorkflowsDialog(
         }
     }
 
+    if (confirmVault) {
+        val target = docs.firstOrNull { it.id == selectedDocId }
+        AlertDialog(onDismissRequest = { confirmVault = false },
+            title = { Text(stringResource(R.string.vault_title)) },
+            text = {
+                Column {
+                    Text(target?.title.orEmpty())
+                    Text(stringResource(R.string.vault_note))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = target != null, onClick = {
+                    confirmVault = false
+                    val host = generateSequence<Context>(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                        .filterIsInstance<androidx.fragment.app.FragmentActivity>().firstOrNull()
+                    if (host == null) statusRes = R.string.cv_fail
+                    else authenticateVault(host, ctx) { runWorkflow() }
+                }) { Text(stringResource(R.string.wf_step_encrypt)) }
+            },
+            dismissButton = { TextButton({ confirmVault = false }) { Text(stringResource(R.string.pdf_cancel)) } })
+        return
+    }
+    if (contractReview != null) {
+        fun dismissReview() {
+            contractReview = null
+            updateStep(2, StepStatus.PENDING)
+        }
+        AlertDialog(onDismissRequest = { if (!running) dismissReview() },
+            title = { Text(stringResource(R.string.wf_step_export)) },
+            text = { OutlinedTextField(contractReview.orEmpty(), { contractReview = it },
+                enabled = !running, minLines = 5, maxLines = 14) },
+            confirmButton = {
+                TextButton(enabled = !running && !contractReview.isNullOrBlank(), onClick = {
+                    val body = contractReview.orEmpty()
+                    running = true
+                    workflowJob = scope.launch {
+                        var partial: File? = null
+                        try {
+                            pendingFile = withContext(Dispatchers.IO) {
+                                File.createTempFile("wf-contract-", ".docx", ctx.cacheDir).also {
+                                    partial = it
+                                    DocxWriter.write(it, reviewTitle, body)
+                                }
+                            }
+                            partial = null
+                            pendingName = "${reviewTitle}_bilingual.docx"
+                            pendingMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            contractReview = null
+                            updateStep(2, StepStatus.DONE)
+                        } catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) {
+                            contractReview = null
+                            statusRes = R.string.cv_fail
+                            updateStep(2, StepStatus.FAILED)
+                        } finally {
+                            partial?.delete()
+                            running = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.wf_step_export)) }
+            },
+            dismissButton = { TextButton(enabled = !running, onClick = ::dismissReview) { Text(stringResource(R.string.pdf_cancel)) } })
+        return
+    }
+
     if (openExtractDocId != null) {
         StructuredExtractDialog(
             dao = dao,
             initialDocId = openExtractDocId,
             initialTitle = openExtractTitle,
             initialText = openExtractText,
-            close = { openExtractDocId = null },
+            onCsvSaved = {
+                updateStep(1, StepStatus.DONE)
+                updateStep(2, StepStatus.DONE)
+                statusRes = R.string.cv_done
+                openExtractDocId = null
+            },
+            close = {
+                openExtractDocId = null
+                updateStep(1, StepStatus.PENDING)
+            },
         )
+        return
     }
 
     Dialog(
@@ -349,25 +411,24 @@ internal fun SmartWorkflowsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(stringResource(workflow.titleRes), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            TextButton(enabled = !running, onClick = close) { Text(stringResource(R.string.close)) }
+                            TextButton(enabled = !running || workflow != WorkflowKind.ID_TO_VAULT,
+                                onClick = { if (running) workflowJob?.cancel() else close() }) {
+                                Text(stringResource(if (running) R.string.pdf_cancel else R.string.close))
+                            }
                         }
 
                         if (docs.isEmpty()) {
                             Text(stringResource(R.string.empty), style = MaterialTheme.typography.bodyMedium)
                         } else {
                             Text(stringResource(R.string.wf_select_doc), style = MaterialTheme.typography.labelLarge)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                docs.take(20).forEach { d ->
-                                    FilterChip(
-                                        selected = selectedDocId == d.id,
-                                        enabled = !running,
-                                        onClick = { selectedDocId = d.id },
-                                        label = { Text(d.title, maxLines = 1) },
-                                    )
+                            DocumentChoice(docs,selectedDocId,!running) { d ->
+                                if (selectedDocId != d.id) {
+                                    pendingFile?.delete()
+                                    pendingFile = null
+                                    steps = initialSteps(workflow)
+                                    statusRes = 0
                                 }
+                                selectedDocId = d.id
                             }
                         }
 
@@ -401,7 +462,9 @@ internal fun SmartWorkflowsDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 enabled = !running && selectedDocId != null,
-                                onClick = ::runWorkflow,
+                                onClick = {
+                                    if (workflow == WorkflowKind.ID_TO_VAULT) confirmVault = true else runWorkflow()
+                                },
                             ) { Text(stringResource(R.string.wf_run)) }
                             pendingFile?.let {
                                 OutlinedButton(onClick = { runCatching { saveLauncher.launch(pendingName) } }) {

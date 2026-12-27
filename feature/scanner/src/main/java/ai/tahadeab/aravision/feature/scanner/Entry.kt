@@ -128,9 +128,11 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
     val auto=s.automatic ?: defaultAuto
     val stability=remember { mutableFloatStateOf(0f) }
     var phase by remember { mutableStateOf(gate.phase) }
+    var guidance by remember { mutableStateOf<Guidance?>(null) }
     var requestId by remember { mutableStateOf<Long?>(null) }
     fun cancel(){
         gate.cancel()
+        guidance=null
         stability.floatValue=0f
         requestId=null
         s.taking=false
@@ -232,6 +234,7 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                 { reading,time ->
                     if(auto && streaming && !s.busy && !s.taking && !s.confirm && !s.failed && !unavailable && resumed){
                         val fire=gate.frame(reading,time)
+                        guidance=gate.guidance
                         stability.floatValue=gate.progress
                         phase=gate.phase
                         if(fire)shoot(false)
@@ -307,7 +310,16 @@ private fun ColumnScope.Capture(s:Session,defaultAuto:Boolean,initialMode:Int,la
                                     modifier=Modifier.size(20.dp),strokeWidth=2.dp,
                                     color=Color(0xFF38DDED),trackColor=MaterialTheme.colorScheme.onSurface.copy(alpha=.18f))
                                 Text(stringResource(when(phase){
-                                    Phase.DETECTED -> R.string.detected_page
+                                    Phase.DETECTED -> when(guidance) {
+                                        Guidance.CORNERS -> R.string.capture_corners
+                                        Guidance.CLOSER -> R.string.capture_closer
+                                        Guidance.LEVEL -> R.string.capture_level
+                                        Guidance.LIGHT -> R.string.capture_light
+                                        Guidance.GLARE -> R.string.capture_glare
+                                        Guidance.SHADOW -> R.string.capture_shadow
+                                        Guidance.STEADY -> R.string.capture_steady
+                                        null -> R.string.detected_page
+                                    }
                                     Phase.STABILIZING -> R.string.hold_still
                                     Phase.READY -> R.string.ready_page
                                     Phase.COOLDOWN -> R.string.remove_page
@@ -641,6 +653,7 @@ private fun BatchActions(s:Session,r:Review){
     }
     TextButton(enabled=enabled && index>0,onClick={s.movePage(-1)}){Text(stringResource(R.string.move_earlier))}
     TextButton(enabled=enabled && !s.finalShot,onClick={s.movePage(1)}){Text(stringResource(R.string.move_later))}
+    TextButton(enabled=enabled && s.count < 50,onClick=s::duplicatePage){Text(stringResource(R.string.duplicate_scan))}
     TextButton(enabled=enabled,onClick={deleting=true}){Text(stringResource(R.string.delete_scan))}
     if(deleting) AlertDialog(onDismissRequest={deleting=false},
         title={Text(stringResource(R.string.delete_scan)+" "+(index+1)+"?")},

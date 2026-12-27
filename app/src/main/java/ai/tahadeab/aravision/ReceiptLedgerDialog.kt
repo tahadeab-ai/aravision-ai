@@ -47,11 +47,11 @@ internal fun ReceiptLedgerDialog(
         busy = true
         try {
             entries = withContext(Dispatchers.IO) {
-                val allDocs: List<DocumentEntity> = dao.recent().first()
+                val allDocs: List<DocumentEntity> = dao.toolDocuments(ctx)
                 val targets = if (selectedIds.isNotEmpty()) allDocs.filter { it.id in selectedIds } else allDocs
                 val useVlm = vlmRuntime.canRunVlm()
                 targets.mapNotNull { doc ->
-                    val pages = dao.pages(doc.id)
+                    val pages = dao.toolPages(ctx, doc.id)
                     val text = pages.mapNotNull { it.ocrText }.joinToString("\n")
                     if (text.isBlank()) return@mapNotNull null
                     val base = ReceiptLedger.parse(text, doc.title)

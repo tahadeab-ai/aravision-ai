@@ -400,7 +400,8 @@
     <string name="chat_clear_confirm">هل تريد مسح جميع الرسائل في هذه المحادثة؟</string>
     <string name="extract_fields_title">مستخرج البيانات المنظمة</string>
     <string name="extract_fields_short">استخراج الحقول</string>
-    <string name="extract_confidence">نسبة الثقة · %1$d%%</string>
+    <string name="extract_confidence">استخراج بالقواعد · راجع الحقول</string>
+    <string name="extract_model_review">قواعد ونموذج محلي · راجع الحقول</string>
     <string name="extract_doc_type">نوع المستند</string>
     <string name="extract_field_number">رقم المستند</string>
     <string name="extract_field_issuer">الجهة / الأطراف</string>

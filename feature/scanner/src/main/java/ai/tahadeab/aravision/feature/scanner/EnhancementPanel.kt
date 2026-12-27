@@ -61,9 +61,10 @@ internal fun EnhancementPanel(r:Review,source:Bitmap?,enabled:Boolean,
         Column {
             quality?.let { report ->
                 val badgeText = when {
-                    report.isBlurry -> R.string.quality_blurry
                     report.hasGlare -> R.string.quality_glare
                     report.isLowLight -> R.string.quality_low_light
+                    report.hasShadow -> R.string.capture_shadow
+                    report.isBlurry -> R.string.quality_blurry
                     else -> R.string.quality_sharp
                 }
                 val isWarn = !report.isSharp

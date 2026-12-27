@@ -39,7 +39,7 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
     LaunchedEffect(dao) {
         if (dao != null) {
             runCatching {
-                val docs = dao.recent().first()
+                val docs = dao.toolDocuments(ctx)
                 savedDocs = docs.map { it.id to it.title }
             }
         }
@@ -107,7 +107,7 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
                             FilterChip(false, {
                                 scope.launch {
                                     val text = withContext(Dispatchers.IO) {
-                                        dao.pages(id).mapNotNull { it.ocrText }.joinToString("\n")
+                                        dao.toolPages(ctx, id).mapNotNull { it.ocrText }.joinToString("\n")
                                     }
                                     if (leftLabel.isBlank()) { leftText = text; leftLabel = title }
                                     else { rightText = text; rightLabel = title }

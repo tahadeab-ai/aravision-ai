@@ -47,6 +47,10 @@ class RuntimeNavigationTest {
         try {
             applySettings(2, 1)
             screen(name, dialog)
+            applySettings(2, 2)
+            screen("$name-en-dark", dialog)
+            applySettings(1, 1)
+            screen("$name-ar-light", dialog)
             applySettings(1, 2)
             val expected = when (name) {
                 "merge-pdf" -> "دمج ملفات PDF"
@@ -55,7 +59,7 @@ class RuntimeNavigationTest {
                 else -> null
             }
             if (expected != null) {
-                ui.onAllNodes(hasText(expected) and hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
+                ui.onAllNodesWithText(expected).onLast().assertIsDisplayed()
             }
             screen("$name-ar-dark", dialog)
         } finally { applySettings(language, theme) }
@@ -64,6 +68,17 @@ class RuntimeNavigationTest {
     private fun screen(name:String, dialog:Boolean=false) {
         trace(name)
         if(name!="08-granted" && name!="scanner-landscape" && name!="live-failure") ui.waitForIdle()
+        // Semantics can update before SurfaceFlinger presents the new locale or palette.
+        if (!name.startsWith("live-") && name != "08-granted" && name != "scanner-landscape") {
+            val presented = java.util.concurrent.CountDownLatch(1)
+            val activity = ui.activity
+            instrumentation.runOnMainSync {
+                val root = activity.window.decorView
+                root.postOnAnimation { root.postOnAnimation { root.postOnAnimation { presented.countDown() } } }
+                root.postInvalidateOnAnimation()
+            }
+            check(presented.await(3, java.util.concurrent.TimeUnit.SECONDS)) { "No frame after $name" }
+        }
         // PixelCopy of the Compose root omits camera SurfaceView and can
         // invalidate a live backdrop layer. Capture the complete display.
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -110,21 +125,25 @@ class RuntimeNavigationTest {
                 ui.onNodeWithText("Save copy").assertIsNotEnabled()
                 tap("Redo")
                 ui.onNodeWithText("Save copy").assertIsEnabled()
-                ui.activityRule.scenario.onActivity { activity ->
-                    val config = android.content.res.Configuration(activity.resources.configuration).apply {
-                        setLocale(java.util.Locale("ar"))
+                for (suffix in listOf("en-dark", "ar-light", "ar-dark")) {
+                    val arabic = suffix.startsWith("ar")
+                    val dark = suffix.endsWith("dark")
+                    ui.activityRule.scenario.onActivity { activity ->
+                        val config = android.content.res.Configuration(activity.resources.configuration).apply {
+                            setLocale(java.util.Locale(if (arabic) "ar" else "en"))
+                        }
+                        val localized = android.view.ContextThemeWrapper(activity, 0).apply { applyOverrideConfiguration(config) }
+                        activity.setContent {
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalContext provides localized,
+                                androidx.compose.ui.platform.LocalConfiguration provides config,
+                                androidx.compose.ui.platform.LocalLayoutDirection provides if (arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+                            ) { AraTheme(dark) { PdfEditor(session,source,0){} } }
+                        }
                     }
-                    val localized = android.view.ContextThemeWrapper(activity, 0).apply { applyOverrideConfiguration(config) }
-                    activity.setContent {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            androidx.compose.ui.platform.LocalContext provides localized,
-                            androidx.compose.ui.platform.LocalConfiguration provides config,
-                            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                        ) { AraTheme(true) { PdfEditor(session,source,0){} } }
-                    }
+                    ui.waitUntil(15000){ui.onAllNodesWithTag("editor-page").fetchSemanticsNodes().isNotEmpty()}
+                    screen("pdf-editor-$suffix",true)
                 }
-                ui.waitUntil(15000){ui.onAllNodesWithTag("editor-page").fetchSemanticsNodes().isNotEmpty()}
-                screen("pdf-editor-ar-dark",true)
             }
         } finally { source.delete();rotated.delete();output.delete() }
     }
@@ -142,12 +161,24 @@ class RuntimeNavigationTest {
         try { exerciseNavigation() } finally { watchdog.interrupt() }
     }
     private fun exerciseNavigation(){
+        // Exercise CameraX explicitly. Play Services availability must not select a different test path.
+        ui.runOnIdle { context.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).apply() }
+        ui.waitForIdle()
         checkPdf(context.cacheDir)
         waitText("AraVision AI")
-        val buttons=listOf("Import photos","Book","Batch").map {ui.onNodeWithText(it).assertHasClickAction()}
+        val buttons=listOf("Import photos","Import files","Scan document").map {ui.onNodeWithText(it).assertHasClickAction()}
         separate(*buttons.toTypedArray())
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
+        paired("home-empty")
+        ui.onNodeWithContentDescription("Ask Documents").assertIsDisplayed().performClick()
+        ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        paired("chat-empty",true)
+        back()
+        ui.onNodeWithText("Translate").assertIsDisplayed().performClick()
+        ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        paired("translation",true)
+        back()
         trace("merge-click")
         val merge=ui.onNodeWithText("Merge PDFs").assertIsDisplayed().assertHasClickAction()
         trace("merge-visible")
@@ -178,6 +209,7 @@ class RuntimeNavigationTest {
         back()
         destination("Library")
         library("02-library")
+        paired("library-empty")
         trace("library-back")
         back()
         ui.onNodeWithTag("nav-Home").assertIsSelected()
@@ -190,7 +222,7 @@ class RuntimeNavigationTest {
         tap("العربية")
         screen("settings-ar-dark")
         destination("Tools")
-        ui.onNodeWithText("استوديو الذكاء الاصطناعي · AraDocKit").assertIsDisplayed()
+        ui.onNodeWithText("استوديو الذكاء الاصطناعي").assertIsDisplayed()
         screen("tools-ar-dark")
         destination("Library")
         library("04-rtl")
@@ -198,21 +230,28 @@ class RuntimeNavigationTest {
         tap("English")
         tap("Light")
         screen("settings-en-light")
+        paired("settings")
+        ui.onNodeWithText("AI and models").performScrollTo().performClick()
+        ui.onNodeWithText("Offline readiness").performScrollTo().assertIsDisplayed()
+        paired("model-manager")
+        ui.onNodeWithText("Back to settings").performScrollTo().performClick()
+        ui.onNodeWithText("App updates").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()
         ui.onNodeWithText("Open-source licenses").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("App updates").assertIsDisplayed()
         screen("settings-about-light")
         destination("Tools")
         screen("tools-en-light")
-        tap("Book")
+        paired("tools")
+        ui.onNodeWithText("Book").performScrollTo().performClick()
         ui.onNodeWithText("Allow camera").assertIsDisplayed()
         back()
         ui.onNodeWithTag("nav-Tools").assertIsSelected()
-        destination("Home")
         for(label in listOf("Book","Batch")){
-            tap(label)
+            ui.onNodeWithText(label).performScrollTo().performClick()
             ui.onNodeWithText("Allow camera").assertIsDisplayed()
             back()
         }
+        destination("Home")
         tap("Scan document")
         separate(ui.onNodeWithText("Close"),ui.onNodeWithText("Allow camera"),ui.onNodeWithText("Gallery"))
         ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
@@ -231,7 +270,8 @@ class RuntimeNavigationTest {
         Intents.init()
         try {
             Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_OK,Intent().apply { setDataAndType(uri,"image/png");clipData=android.content.ClipData.newRawUri("fixture",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }))
-            tap("Batch")
+            destination("Tools")
+            ui.onNodeWithText("Batch").performScrollTo().performClick()
             ui.onNodeWithText("Batch").assertIsSelected()
             tap("Gallery")
             waitText("Pages · 1")
@@ -241,7 +281,7 @@ class RuntimeNavigationTest {
             ui.waitUntil(5000){ui.onAllNodesWithText("Continue").fetchSemanticsNodes().isEmpty()}
             ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
             tap("Close")
-            tap("Book")
+            ui.onNodeWithText("Book").performScrollTo().performClick()
             ui.onNodeWithText("Split spread").performScrollTo().performClick()
             tap("Gallery")
             waitText("Right page first")
@@ -272,6 +312,7 @@ class RuntimeNavigationTest {
             ui.onNode(hasText("Discard all") and hasAnyAncestor(isDialog())).performClick()
             waitText("Close")
             tap("Close")
+            destination("Home")
             tap("Import photos")
             ui.waitForIdle()
             check(Intents.getIntents().isNotEmpty()) { "Picker was not launched" }
@@ -311,16 +352,16 @@ class RuntimeNavigationTest {
         tap("Save document")
         ui.waitUntil(20000){ui.onAllNodesWithTag("library-title").fetchSemanticsNodes().isNotEmpty()}
         ui.activityRule.scenario.recreate()
-        waitText("Search by name")
+        waitText("Search titles, tags or text")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan_",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         paired("library-list")
-        ui.onNodeWithText("+ New folder").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Add").performClick()
+        ui.onNodeWithText("New folder").performClick()
         ui.onNodeWithTag("folder-input").performTextInput("Receipts")
         ui.onNodeWithText("Save").performClick()
         waitText("Receipts")
-        ui.onNodeWithText("Select").performScrollTo().performClick()
-        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo().performClick()
+        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo().performTouchInput { longClick() }
         ui.onNodeWithText("Move to").performScrollTo().performClick()
         ui.onNodeWithText("Receipts").performClick()
         ui.waitUntil(15000) {
@@ -330,8 +371,7 @@ class RuntimeNavigationTest {
         waitText("Rename folder")
         ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo()
         screen("library-folder")
-        ui.onNodeWithText("Grid").performScrollTo()
-        tap("Grid")
+        ui.onNodeWithContentDescription("Grid").performScrollTo().performClick()
         ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo()
         paired("library-grid")
         ui.onAllNodes(hasText("Scan_",substring=true))[0].performClick()

@@ -13,13 +13,44 @@ object QualityAdvisor {
         val isBlurry: Boolean,
         val hasGlare: Boolean,
         val isLowLight: Boolean,
+        val hasShadow: Boolean,
     ) {
-        val isSharp: Boolean get() = !isBlurry && !hasGlare && !isLowLight
+        val isSharp: Boolean get() = !isBlurry && !hasGlare && !isLowLight && !hasShadow
     }
 
     const val DEFAULT_BLUR_THRESHOLD = 120.0
     const val DEFAULT_GLARE_THRESHOLD = 0.08
     const val DEFAULT_LOW_LIGHT_THRESHOLD = 65.0
+
+    data class Lighting(val clipping: Double, val shadow: Boolean, val localizedGlare: Boolean)
+
+    // A 16x16 page-only sample is shared with the motion gate. Estimate paper tone
+    // from the upper quartile in each tile to suppress thin dark glyphs and lines.
+    fun lighting(samples: IntArray): Lighting {
+        require(samples.size == 256)
+        val tile = IntArray(16)
+        val paper = IntArray(16)
+        var saturated = 0
+        var clippedTiles = 0
+        for (block in 0 until 16) {
+            val start = (block / 4) * 64 + (block % 4) * 4
+            var clipped = 0
+            for (i in tile.indices) {
+                val y = samples[start + (i / 4) * 16 + i % 4]
+                tile[i] = y
+                if (y >= 248) clipped++
+            }
+            saturated += clipped
+            if (clipped >= 10) clippedTiles++
+            tile.sort()
+            paper[block] = tile[11]
+        }
+        paper.sort()
+        val shadow = paper[13] >= 145 && paper[13] - paper[2] >= 72 && paper[2] < 140
+        // Uniform white stationery alone is not evidence of a reflection.
+        val glare = clippedTiles > 0 && paper[2] <= 222 && saturated >= 16
+        return Lighting(saturated / 256.0, shadow, glare)
+    }
 
     fun analyze(
         pixels: IntArray,
@@ -30,7 +61,7 @@ object QualityAdvisor {
         lowLightThreshold: Double = DEFAULT_LOW_LIGHT_THRESHOLD,
     ): QualityReport {
         require(width >= 3 && height >= 3) { "Image must be at least 3x3" }
-        require(pixels.size >= width * height) { "Pixel buffer too small" }
+        require(width <= pixels.size / height) { "Pixel buffer too small" }
 
         val count = width * height
         val luma = DoubleArray(count)
@@ -72,12 +103,18 @@ object QualityAdvisor {
         val lapMean = if (lapCount > 0) lapSum / lapCount else 0.0
         val blurScore = if (lapCount > 0) (lapSqSum / lapCount) - (lapMean * lapMean) else 0.0
 
+        val light = lighting(IntArray(256) { i ->
+            val x = ((i % 16 + 0.5) * width / 16).toInt()
+            val y = ((i / 16 + 0.5) * height / 16).toInt()
+            luma[y * width + x].toInt()
+        })
         return QualityReport(
             blurScore = blurScore.coerceAtLeast(0.0),
             glareRatio = glareRatio,
             meanLuminance = meanLuma,
             isBlurry = blurScore < blurThreshold,
-            hasGlare = glareRatio >= glareThreshold,
+            hasGlare = glareRatio >= glareThreshold && (light.localizedGlare || glareRatio > 0.98),
+            hasShadow = light.shadow,
             isLowLight = meanLuma < lowLightThreshold,
         )
     }

@@ -7,6 +7,10 @@
 [![HF Models](https://img.shields.io/badge/%F0%9F%A4%97%20HF-YOLO11n--seg%20%7C%20AraDegDoc-yellow)](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)
 [![OTA Registry](https://img.shields.io/badge/OTA_Registry-model--v1.0.7-6366F1)](https://github.com/tahadeab-ai/edge-modelops-registry)
 
+## Development branch
+
+The v2 work is under verification. The release links below refer to v1.0.0. See [engineering status](docs/EXECUTION_STATE.md), [evaluation protocol](research/README.md) and [privacy boundaries](PRIVACY.md) before testing. Model files are optional. Prepare OCR and language packs before working offline. Check source pages before relying on extracted fields.
+
 ## In 30 Seconds
 
 **AraVision AI v1.0.0** is an **offline-first Arabic intelligent document workspace** for Android 8.0+ (`arm64-v8a`, `36.5 MB` signed APK, **16 KB ELF page aligned**). Scan, enhance, organize, redact, translate, search, and chat with documents **100% on-device** — zero cloud document processing, zero telemetry, zero bundled model weights, and SHA-256-verified optional OTA AI model packs.

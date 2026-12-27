@@ -3,6 +3,7 @@ package ai.tahadeab.aravision
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import kotlinx.coroutines.sync.withLock
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyStore
@@ -132,17 +133,21 @@ object VaultCrypto {
     /** Encrypts vaulted file in place on disk (atomic replace). */
     fun encryptInPlace(file: File, key: SecretKey? = null) {
         if (!file.isFile || isEncrypted(file)) return
-        val tmp = File(file.parentFile, "${file.name}.enc")
-        encryptFile(file, tmp, key)
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        val tmp = File.createTempFile("vault-", ".enc", file.parentFile)
+        try {
+            encryptFile(file, tmp, key)
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
     }
 
     /** Decrypts vaulted file in place on disk when moved back out of Vault. */
     fun decryptInPlace(file: File, key: SecretKey? = null) {
         if (!file.isFile || !isEncrypted(file)) return
-        val tmp = File(file.parentFile, "${file.name}.dec")
-        decryptFile(file, tmp, key)
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        val tmp = File.createTempFile("vault-", ".dec", file.parentFile)
+        try {
+            decryptFile(file, tmp, key)
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
     }
 
     /** Decrypts a vaulted file into an ephemeral cache file for unlocked viewing. */
@@ -155,5 +160,40 @@ object VaultCrypto {
             decryptFile(source, out, key)
         }
         return out
+    }
+}
+
+private val vaultTransition = kotlinx.coroutines.sync.Mutex()
+
+/** Remain hidden on any interruption. A retry handles a mix of sealed and unsealed pages. */
+internal suspend fun moveVaultDocuments(
+    context: android.content.Context,
+    dao: ai.tahadeab.aravision.core.database.LibraryDao,
+    ids: Set<String>,
+    seal: Boolean,
+) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    vaultTransition.withLock {
+        require(ids.isNotEmpty())
+        val prefs = context.getSharedPreferences("workspace", 0)
+        val hidden = prefs.getStringSet("private_ids", emptySet()).orEmpty().toSet()
+        if (!seal) require(hidden.containsAll(ids))
+        val root = File(context.filesDir, "scans")
+        val files = ids.flatMap { id ->
+            val pages = dao.pages(id)
+            check(pages.isNotEmpty())
+            pages.flatMap { page -> listOfNotNull(page.originalPath, page.processedPath) }
+        }.distinct().map { checkedSource(root, it) }
+        if (seal) check(prefs.edit().putStringSet("private_ids", hidden + ids).commit())
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            try {
+                files.forEach { file ->
+                    if (seal) VaultCrypto.encryptInPlace(file) else VaultCrypto.decryptInPlace(file)
+                    check(file.isFile && VaultCrypto.isEncrypted(file) == seal)
+                }
+                if (!seal) check(prefs.edit().putStringSet("private_ids", hidden - ids).commit())
+            } finally {
+                VaultCrypto.wipeDirectory(File(context.cacheDir, "vault_open"))
+            }
+        }
     }
 }

@@ -108,4 +108,12 @@
     <string name="quality_glare">Glare detected</string>
     <string name="quality_low_light">Low light</string>
     <string name="quality_sharp">Sharp scan ✓</string>
+    <string name="capture_corners">Show all four corners</string>
+    <string name="capture_closer">Move closer</string>
+    <string name="capture_level">Hold the camera parallel to the page</string>
+    <string name="capture_light">Improve lighting</string>
+    <string name="capture_glare">Tilt slightly to reduce glare</string>
+    <string name="capture_shadow">Move the shadow off the page</string>
+    <string name="capture_steady">Hold steady</string>
+    <string name="duplicate_scan">Duplicate page</string>
 </resources>

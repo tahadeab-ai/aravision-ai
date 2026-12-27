@@ -1,7 +1,11 @@
 # AraVision design system
 
-T06 defines shared Compose UI in the app package. Workspace keeps its existing destinations,
-preferences and camera-specific dark mode. The new navigation is available for T07.
+The dashboard exposes one primary scan action and four configurable shortcuts. Keep the source photo and file imports distinct. Library filters and sort controls live in the toolbar. Keep document state in Room and load page content only when a document action needs it.
+
+The Settings root exposes theme and language. Scanner, models, storage, security, updates and licensing have their own destinations. Automatic scanning selects local capture for specialized modes or automatic shutter. An explicit local scanner always stays local. Enhanced capture depends on Play Services and falls back to CameraX on launch failure.
+
+Use the bottom navigation on compact windows and a navigation rail at 600 dp width and 480 dp height or above. The camera owns its preview surface. Keep live overlays independent of recorded crop coordinates.
+
 [Reference index](design-references/README.md)
 
 ## Color and type
@@ -47,9 +51,8 @@ Apply safe drawing and IME insets once using consumed insets. Keep thumbnail
 and camera geometry independent of RTL. Supply localized strings from the host.
 
 AraGlassSurface uses a 1dp highlight, 0 or 4dp shadow and a near-opaque tint.
-An optional aligned static backdrop can be blurred at 12dp on API 31+.
-Older and low-RAM devices get opaque surfaces. Never pass preview frames,
-scrolling lists or an entire screen into the blur slot. Use one layer per panel.
+The background is a cached static gradient. Raised controls use a tint without live blur.
+Use opaque surfaces for dense content and a single layer per panel.
 Press feedback runs for 120ms, selection for 180ms and progress for 240ms.
 Use Material sheet, ripple and busy indicator motion with system animation scale.
 Compose busy indicators only while work is pending.

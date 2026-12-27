@@ -34,6 +34,14 @@ class DraftTest {
     private class Dao:LibraryDao {
         var failure:Exception?=null
         var rows=emptyList<PageEntity>()
+        override suspend fun setFavorite(id: String, enabled: Boolean) = Unit
+        override suspend fun moveBatch(ids: List<String>, destination: Int) = Unit
+        override suspend fun previewsFor(ids: List<String>) = emptyList<DocumentPreview>()
+        override fun previews() = flowOf(emptyList<DocumentPreview>())
+        override suspend fun coverPath(id: String): String? = null
+        override suspend fun pagePaths(ids: List<String>) = emptyList<LibraryPagePath>()
+        override suspend fun referencedPaths() = emptyList<String>()
+        override suspend fun ocrLines(id: String) = emptyList<String>()
         override fun allPages()=flowOf(rows)
         override fun recent()=flowOf(emptyList<DocumentEntity>())
         override fun count()=flowOf(0)
@@ -43,6 +51,7 @@ class DraftTest {
         override suspend fun updateExpiry(id:String,expiryEpochMs:Long?)=Unit
         override fun textMatches(query:androidx.room.RoomRawQuery)=kotlinx.coroutines.flow.flowOf(emptyList<String>())
         override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
+        override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=rows.filter { it.id in ids }
         override suspend fun ocrPages(limit:Int)=rows.filter { !it.ocrText.isNullOrBlank() }.take(limit)
         override suspend fun storeText(pageId:String,text:String) = Unit
@@ -74,6 +83,28 @@ class DraftTest {
         }
         return Draft(id,Mode.BATCH,false,shots,1,true)
     }
+    @Test fun explicitDuplicateSurvivesRecoveryAndIndependentDeletion() {
+        val job = fixture()
+        store.write(job)
+        val session = Session(app,SavedStateHandle())
+        session.restore(Dao())
+        settle(session)
+        session.duplicatePage()
+        settle(session)
+        val restored = requireNotNull(store.read())
+        assertEquals(3,restored.shots.size)
+        val source = restored.shots[1]
+        val duplicate = restored.shots[2]
+        assertNotEquals(source.file,duplicate.file)
+        assertEquals(source.hash,duplicate.hash)
+        store.validate(duplicate)
+        session.deletePage()
+        settle(session)
+        assertFalse(source.file.exists())
+        store.validate(duplicate)
+        assertEquals(2,requireNotNull(store.read()).shots.size)
+    }
+
     @Test fun batchOrderFiltersRecoveryAndDeletion(){
         val job=fixture()
         store.write(job.copy(shots=job.shots.map { it.copy(edit=null) }))

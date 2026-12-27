@@ -108,4 +108,12 @@
     <string name="quality_glare">يوجد وهج أو إضاءة زائدة</string>
     <string name="quality_low_light">إضاءة منخفضة</string>
     <string name="quality_sharp">مسح واضح ✓</string>
+    <string name="capture_corners">أظهر الزوايا الأربع</string>
+    <string name="capture_closer">اقترب من الصفحة</string>
+    <string name="capture_level">اجعل الكاميرا موازية للصفحة</string>
+    <string name="capture_light">حسّن الإضاءة</string>
+    <string name="capture_glare">أمِل الكاميرا قليلاً لتخفيف الوهج</string>
+    <string name="capture_shadow">أبعد الظل عن الصفحة</string>
+    <string name="capture_steady">ثبّت الكاميرا</string>
+    <string name="duplicate_scan">تكرار الصفحة</string>
 </resources>

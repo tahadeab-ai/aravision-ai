@@ -31,6 +31,7 @@ internal fun AskLibraryDialog(
     openDocument: (String) -> Unit,
     close: () -> Unit,
 ) {
+    val citationRoute = LocalCitationRoute.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var question by remember { mutableStateOf("") }
@@ -71,17 +72,7 @@ internal fun AskLibraryDialog(
                         scope.launch {
                             try {
                                 val ragResult = withContext(Dispatchers.IO) {
-                                    val docs = dao.recent().first().associateBy { it.id }
-                                    val hitIds = runCatching { dao.searchMatchingPageIds(question, 30) }.getOrDefault(emptyList())
-                                    val candidates = if (hitIds.isNotEmpty()) {
-                                        dao.pagesByIds(hitIds).filter { !it.ocrText.isNullOrBlank() }
-                                    } else {
-                                        dao.ocrPages(30)
-                                    }
-                                    val chunks = candidates.mapNotNull { p ->
-                                        val doc = docs[p.documentId] ?: return@mapNotNull null
-                                        LibraryRagEngine.PageChunk(doc.id, doc.title, p.position, p.ocrText.orEmpty())
-                                    }
+                                    val (candidates, chunks) = dao.libraryEvidence(ctx, question)
                                     val vlmReady = vlmRuntime.canRunVlm()
                                     LibraryRagEngine.ask(
                                         question = question,
@@ -125,7 +116,11 @@ internal fun AskLibraryDialog(
                         Text(stringResource(R.string.rag_sources), style = MaterialTheme.typography.labelLarge)
                         rag.citations.forEach { citation ->
                             OutlinedButton(
-                                onClick = { close(); openDocument(citation.documentId) },
+                                onClick = {
+                                    close()
+                                    if (citationRoute == null) openDocument(citation.documentId)
+                                    else citationRoute.open(citation.documentId, citation.pageNumber)
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(citation.label, maxLines = 1)

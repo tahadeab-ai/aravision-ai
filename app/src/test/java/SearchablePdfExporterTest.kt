@@ -41,7 +41,7 @@ class SearchablePdfExporterTest {
     }
 
     @Test
-    fun mixedArabicTextDoesNotCrashWithoutSystemFont() {
+    fun mixedArabicAndEnglishAreBothExtractableWithoutSystemFont() {
         PdfTextExtractor.init(RuntimeEnvironment.getApplication())
         val out = File.createTempFile("searchable-ar-", ".pdf")
         try {
@@ -59,7 +59,54 @@ class SearchablePdfExporterTest {
                 fontFile = null,
             )
             val extracted = PdfTextExtractor.extract(out)
-            assertTrue("Expected ASCII portion preserved: [$extracted]", extracted.contains("INV-99"))
+            assertTrue("Expected Arabic phrase: [$extracted]", extracted.contains("فاتورة ضريبية"))
+            assertTrue("Expected invoice number: [$extracted]", extracted.contains("INV-99"))
+        } finally {
+            out.delete()
+        }
+    }
+
+    @Test
+    fun finalImageBoxesAndUnicodeRoundTripAcrossPortraitAndLandscapePages() {
+        PdfTextExtractor.init(RuntimeEnvironment.getApplication())
+        val out = File.createTempFile("searchable-boxes-", ".pdf")
+        val missing = File(out.parentFile, out.name + ".missing")
+        try {
+            val pages = listOf(
+                SearchablePdfExporter.PageInput(missing, widthPx = 1200, heightPx = 600,
+                    lines = listOf(
+                        SearchablePdfExporter.OcrLine("المجموع النهائي", 430f, 30f, 1160f, 100f),
+                        SearchablePdfExporter.OcrLine("Total (A) 42 €", 30f, 330f, 640f, 405f),
+                    )),
+                SearchablePdfExporter.PageInput(missing, "Reference 9876\nوثيقة عربية", 600, 1200),
+            )
+            SearchablePdfExporter.export(pages, out, fontFile = null)
+            val extracted = PdfTextExtractor.extract(out)
+            val expected = listOf("المجموع النهائي", "Total (A) 42 €", "Reference 9876", "وثيقة عربية")
+            val indices = expected.map { extracted.indexOf(it) }
+            assertTrue("Missing or reordered text: [$extracted]",
+                indices.all { it >= 0 } && indices.zipWithNext().all { (a, b) -> a < b })
+        } finally {
+            out.delete()
+        }
+    }
+
+    @Test
+    fun rejectsStaleGeometryAndInvalidUnicodeWithoutOverwritingOutput() {
+        PdfTextExtractor.init(RuntimeEnvironment.getApplication())
+        val out = File.createTempFile("searchable-invalid-", ".pdf")
+        val missing = File(out.parentFile, out.name + ".missing")
+        try {
+            out.writeText("original")
+            val line = SearchablePdfExporter.OcrLine("after", 10f, 10f, 100f, 50f)
+            val page = SearchablePdfExporter.PageInput(missing, "before", 120, 60, listOf(line))
+            for (bad in listOf(page, page.copy(ocrText = "after", widthPx = 80),
+                page.copy(ocrText = "\uD800", lines = emptyList()))) {
+                assertThrows(IllegalArgumentException::class.java) {
+                    SearchablePdfExporter.export(listOf(bad), out, fontFile = null)
+                }
+                assertEquals("original", out.readText())
+            }
         } finally {
             out.delete()
         }

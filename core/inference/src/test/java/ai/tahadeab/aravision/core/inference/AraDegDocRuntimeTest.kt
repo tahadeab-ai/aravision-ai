@@ -26,6 +26,11 @@ class AraDegDocRuntimeTest {
             assertFalse("Mismatched size must fail readiness check", runtime.areModelsReady())
 
             File(modelsDir, AraDegDocRuntime.MODEL_Q4_FILENAME).writeBytes(ByteArray(10))
+            assertFalse(runtime.areModelsReady())
+            val marker = File(modelsDir, ".verified_sha256")
+            marker.writeText(AraDegDocRuntime.MODEL_Q4_FILENAME + AraDegDocRuntime.MMPROJ_FILENAME)
+            assertFalse(runtime.areModelsReady())
+            marker.writeText(ai.tahadeab.aravision.core.common.VlmManifest.expectedMarker)
             assertTrue(runtime.areModelsReady())
         } finally {
             root.deleteRecursively()

@@ -22,32 +22,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 import androidx.compose.ui.graphics.drawscope.rotate
-import dev.chrisbanes.haze.*
 import androidx.compose.ui.geometry.Offset
-import android.app.ActivityManager
-import android.os.Build
-
-private val LocalGlass = staticCompositionLocalOf<HazeState?> { null }
 
 @Composable
 internal fun AmbientMeshBackground(dark:Boolean,content:@Composable ()->Unit) {
-    val context=LocalContext.current
-    val enabled=remember(context.applicationContext) {
-        Build.VERSION.SDK_INT>=31 && context.getSystemService(ActivityManager::class.java)?.isLowRamDevice==false
-    }
-    val haze=rememberHazeState(blurEnabled=enabled)
     val canvas=MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(canvas),propagateMinConstraints=true) {
-        Box(Modifier.matchParentSize().then(if(enabled) Modifier.hazeSource(haze) else Modifier)
+        Box(Modifier.matchParentSize()
             .drawWithCache {
                 fun glow(x:Float,y:Float,color:Color)=Brush.radialGradient(
-                    listOf(color.copy(alpha=if(dark) .22f else .24f),color.copy(alpha=0f)),
+                    listOf(color.copy(alpha=if(dark) .06f else .045f),color.copy(alpha=0f)),
                     Offset(size.width*x,size.height*y),size.maxDimension*.56f)
                 val lights=listOf(glow(.02f,.02f,Ara.violet),glow(.95f,.2f,Ara.cyan),
                     glow(.12f,.85f,Ara.indigo),glow(.98f,.94f,Ara.cyan))
                 onDrawBehind { drawRect(canvas); lights.forEach { drawRect(it) } }
             })
-        CompositionLocalProvider(LocalGlass provides if(enabled) haze else null,
+        CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content() }
     }
 }
@@ -61,33 +51,29 @@ fun AraGlassSurface(
     backdrop: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val haze=LocalGlass.current
     val c=MaterialTheme.colorScheme
     val dark=c.background.luminance()<.4f
     val base=if(selected)c.primaryContainer else c.surface
-    val edge=if(selected)c.primary else Ara.cyan
+    if (!raised && backdrop == null) {
+        Surface(modifier = modifier, shape = shape, color = base,
+            contentColor = if (selected) c.onPrimaryContainer else c.onSurface, content = content)
+        return
+    }
+    val edge=if(selected)c.primary else c.outlineVariant
     val sheen=remember(edge,dark) {
         Brush.linearGradient(listOf(Color.White.copy(alpha=if(dark).32f else .65f),
             Color.Transparent,edge.copy(alpha=.25f)))
     }
-    val tint=remember(base,dark,haze) {
-        val opacity=if(dark) .42f else .70f
-        Brush.linearGradient(listOf(base.copy(alpha=opacity),base.copy(alpha=opacity-.12f)))
+    val tint=remember(base,dark) {
+        val opacity=if(dark) .97f else .96f
+        Brush.linearGradient(listOf(base.copy(alpha=opacity),base.copy(alpha=opacity-.06f)))
     }
     Box(modifier.shadow(if(raised) Ara.lift else 0.dp,shape,ambientColor=Ara.indigo,
         spotColor=Ara.indigo).clip(shape).border(1.dp,sheen,shape),propagateMinConstraints=true) {
         if(backdrop!=null) Box(Modifier.matchParentSize(),content=backdrop)
-        val blur=if(haze!=null && raised) Modifier.hazeEffect(state=haze) {
-            backgroundColor=c.background
-            blurRadius=18.dp
-            noiseFactor=0f
-        } else Modifier
-        val finish=blur.background(tint)
+        val finish=Modifier.background(tint)
         Box(finish,propagateMinConstraints=true) {
-            // Never nest effects backed by the same source (for example the
-            // scan button inside navigation). Descendants retain the glass tint.
-            CompositionLocalProvider(LocalGlass provides null,
-                LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
+            CompositionLocalProvider(LocalContentColor provides if (selected) c.onPrimaryContainer else c.onSurface) {
                 content()
             }
         }
@@ -185,7 +171,7 @@ fun AraFloatingNavigation(
     onScan: () -> Unit, onSelect: (AraDestination) -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding().padding(vertical = Ara.sm),
+        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding().padding(vertical = Ara.xs),
         contentAlignment = Alignment.Center) {
         val showText = maxWidth >= 360.dp && LocalDensity.current.fontScale <= 1.1f
         val narrow = maxWidth < 264.dp
@@ -194,7 +180,7 @@ fun AraFloatingNavigation(
             AraGlassSurface(Modifier.widthIn(max = 480.dp).padding(horizontal = if (narrow) 0.dp else Ara.sm),
                 shape = Ara.capsule) {
                 Row(Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState())
-                    .padding(vertical = Ara.sm), verticalAlignment = Alignment.CenterVertically,
+                    .padding(vertical = Ara.xs), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly) {
                     AraDestination.entries.forEach {
                         if (it == AraDestination.Tools && !narrow) AraFloatingActionButton(scan, onClick = onScan)

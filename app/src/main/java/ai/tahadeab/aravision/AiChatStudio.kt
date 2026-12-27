@@ -116,6 +116,7 @@ internal fun AiChatStudio(
     openDocument: (String) -> Unit,
     close: () -> Unit,
 ) {
+    val citationRoute = LocalCitationRoute.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -152,7 +153,8 @@ internal fun AiChatStudio(
 
     LaunchedEffect(dao, chatScope) {
         if (chatScope == ChatScope.SELECTED_DOC) {
-            savedDocs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+            val excluded = ctx.excludedFromChat()
+            savedDocs = dao.recent().first().filterNot { it.trashed || it.archived || it.id in excluded }
             if (selectedDocId == null && savedDocs.isNotEmpty()) selectedDocId = savedDocs.first().id
         }
     }
@@ -246,10 +248,7 @@ internal fun AiChatStudio(
                         }
                         ChatScope.SELECTED_DOC -> {
                             val docId = requireNotNull(selectedDocId)
-                            val docs = dao.recent().first().associateBy { it.id }
-                            val docTitle = docs[docId]?.title ?: "Document"
-                            val pages = dao.pages(docId).filter { !it.ocrText.isNullOrBlank() }
-                            val chunks = pages.map { LibraryRagEngine.PageChunk(docId, docTitle, it.position, it.ocrText.orEmpty()) }
+                            val (pages, chunks) = dao.libraryEvidence(ctx, q, docId)
                             val rag = LibraryRagEngine.askConversational(
                                 question = q,
                                 chunks = chunks,
@@ -275,17 +274,7 @@ internal fun AiChatStudio(
                             )
                         }
                         ChatScope.ALL_LIBRARY -> {
-                            val docs = dao.recent().first().associateBy { it.id }
-                            val hitIds = runCatching { dao.searchMatchingPageIds(q, 30) }.getOrDefault(emptyList())
-                            val candidates = if (hitIds.isNotEmpty()) {
-                                dao.pagesByIds(hitIds).filter { !it.ocrText.isNullOrBlank() }
-                            } else {
-                                dao.ocrPages(30)
-                            }
-                            val chunks = candidates.mapNotNull { p ->
-                                val d = docs[p.documentId] ?: return@mapNotNull null
-                                LibraryRagEngine.PageChunk(d.id, d.title, p.position, p.ocrText.orEmpty())
-                            }
+                            val (candidates, chunks) = dao.libraryEvidence(ctx, q)
                             val rag = LibraryRagEngine.askConversational(
                                 question = q,
                                 chunks = chunks,
@@ -407,18 +396,7 @@ internal fun AiChatStudio(
                     }
 
                     if (chatScope == ChatScope.SELECTED_DOC && savedDocs.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            savedDocs.take(15).forEach { doc ->
-                                FilterChip(
-                                    selected = selectedDocId == doc.id,
-                                    onClick = { selectedDocId = doc.id },
-                                    label = { Text(doc.title, maxLines = 1) },
-                                )
-                            }
-                        }
+                        DocumentChoice(savedDocs,selectedDocId,activeJob == null) { selectedDocId = it.id }
                     }
 
                     // 1-Tap Bilingual Smart Prompt Chips
@@ -481,7 +459,11 @@ internal fun AiChatStudio(
                                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 msg.citations.forEach { citation ->
                                                     AssistChip(
-                                                        onClick = { close(); openDocument(citation.documentId) },
+                                                        onClick = {
+                                    close()
+                                    if (citationRoute == null) openDocument(citation.documentId)
+                                    else citationRoute.open(citation.documentId, citation.pageNumber)
+                                },
                                                         label = { Text(citation.label, maxLines = 1) },
                                                     )
                                                 }

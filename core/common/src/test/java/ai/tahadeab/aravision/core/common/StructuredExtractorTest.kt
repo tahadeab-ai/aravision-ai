@@ -50,7 +50,7 @@ class StructuredExtractorTest {
 
         val csv = StructuredExtractor.toCsv(listOf(doc))
         assertTrue(csv.startsWith("\uFEFF"))
-        assertTrue(csv.contains("Title,DocumentType,Confidence"))
+        assertTrue(csv.contains("Title,DocumentType,UncalibratedRuleScore"))
         assertTrue(csv.contains("RECEIPT"))
         assertTrue(csv.contains("57.50"))
     }
@@ -69,19 +69,28 @@ class StructuredExtractorTest {
         assertTrue(doc.confidence in 0f..1f)
     }
 
-    @Test fun refineWithJsonOverridesFieldsAndBoundsConfidence() {
+    @Test fun refineWithJsonPreservesUncalibratedRuleScore() {
         val base = StructuredExtractor.extract("general memo", "Memo")
         val refined = StructuredExtractor.refineWithJson(
             base,
             """{"documentType":"CONTRACT","confidence":1.8,"documentNumber":"CTR-99","issuer":"Global Corp","total":"4500.50"}""",
         )
         assertEquals(StructuredExtractor.DocType.CONTRACT, refined.documentType)
-        assertEquals(1.0f, refined.confidence, 0.001f)
+        assertEquals(base.confidence, refined.confidence, 0.001f)
         assertEquals("CTR-99", refined.documentNumber)
         assertEquals("Global Corp", refined.issuerOrParties)
         assertEquals(4500.50, refined.total!!, 0.01)
 
         // Malformed / blank JSON keeps base unchanged
         assertEquals(base, StructuredExtractor.refineWithJson(base, "   "))
+    }
+
+    @Test fun malformedOutputIsRejectedAndEditsAreTraceable() {
+        val base = StructuredExtractor.extract("Invoice total 50 USD", "=1+1")
+        assertEquals(base, StructuredExtractor.refineWithJson(base, """{"total":1} trailing"""))
+        val edited = StructuredExtractor.edited(base, base.copy(documentNumber = "123"))
+        assertEquals(StructuredExtractor.Method.USER_EDIT, edited.origins["documentNumber"]?.method)
+        assertTrue(StructuredExtractor.toJson(edited).contains("UNCALIBRATED_RULE_SCORE"))
+        assertTrue(StructuredExtractor.toCsv(listOf(edited)).contains("'=1+1"))
     }
 }

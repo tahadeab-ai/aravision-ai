@@ -8,6 +8,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,7 +40,7 @@ internal fun Dashboard(
     val config = LocalConfiguration.current
     val locale = config.locales[0]
     val date = remember(locale) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
+        DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
     }
     val draft by produceState(false, context) {
         value = withContext(Dispatchers.IO) { File(context.noBackupFilesDir, "drafts/current.json").isFile }
@@ -48,13 +50,21 @@ internal fun Dashboard(
             dao.findText(search).collect { value=it.toSet() }
         } else value=emptySet()
     } }
-    val recent = remember(documents, search, prefs, catalog,matches) {
-        val excluded = prefs.getStringSet("trash", emptySet()).orEmpty() +
-            prefs.getStringSet("archived", emptySet()).orEmpty()
-        // Room already returns newest first. Never promote older starred items.
-        documents.asSequence().filter { it.id !in excluded && (it.id in matches || it.title.contains(search.trim(), true) ||
-            catalog.summary(it.id)?.contains(search.trim(),true)==true) }
+    val scope = rememberCoroutineScope()
+    var starred by rememberSaveable { mutableStateOf(false) }
+    val visible = remember(documents) { documents.filterNot { it.trashed || it.archived } }
+    val recent = remember(visible, search, starred, catalog, matches) {
+        visible.asSequence().filter { (!starred || it.favorite) &&
+            (it.id in matches || it.title.contains(search.trim(), true) ||
+                catalog.summary(it.id)?.contains(search.trim(),true)==true) }
+            .sortedByDescending { prefs.getLong("opened-${it.id}", it.updatedAt) }
             .take(6).toList()
+    }
+    val previews by produceState<Map<String, DocumentPreview>>(emptyMap(), dao, recent) {
+        value = if (recent.isEmpty()) emptyMap() else try {
+            dao.previewsFor(recent.map { it.id }).associateBy { it.documentId }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { emptyMap() }
     }
     val scale = LocalDensity.current.fontScale
     val columns = if (config.screenWidthDp >= 600 && scale < 1.5f) 2 else 1
@@ -64,9 +74,9 @@ internal fun Dashboard(
     val compress=rememberCompression()
     var translate by remember { mutableStateOf(false) }
     var askLibrary by remember { mutableStateOf(false) }
-    val expiringDocs = remember(documents) {
+    val expiringDocs = remember(visible) {
         val now = System.currentTimeMillis()
-        documents.filter { ai.tahadeab.aravision.core.common.DocumentIntelligence.isExpiringWithin(it.expiryEpochMs, 60L, now) }
+        visible.filter { ai.tahadeab.aravision.core.common.DocumentIntelligence.isExpiringWithin(it.expiryEpochMs, 60L, now) }
             .sortedBy { it.expiryEpochMs }
             .take(4)
     }
@@ -85,48 +95,151 @@ internal fun Dashboard(
     }
     if(translate) TranslationStudio(dao = dao) { translate=false }
     if(askLibrary) AiChatStudio(dao = dao, openDocument = open) { askLibrary = false }
+    val actions = linkedMapOf(
+        "ocr" to Tool(R.string.studio_ocr, Icons.Default.Search, library),
+        "restore" to Tool(R.string.studio_restore, photoIcon) { scan(9, true) },
+        "merge" to Tool(R.string.merge_docs, mergeIcon) { editor(true) },
+        "translate" to Tool(R.string.studio_translation, translateIcon) { translate = true },
+        "ask" to Tool(R.string.v2_ask, askAiIcon) { askLibrary = true },
+        "book" to Tool(R.string.book, bookIcon) { scan(1, false) },
+        "batch" to Tool(R.string.batch, batchIcon) { scan(3, false) },
+        "id" to Tool(R.string.studio_id, Icons.Default.Person) { scan(5, false) },
+        "sign" to Tool(R.string.studio_sign, Icons.Default.Edit, sign),
+        "compress" to Tool(R.string.studio_compress, receiptIcon, compress)
+    )
+    var shortcuts by remember(prefs) {
+        mutableStateOf(prefs.getString("home_shortcuts", null)?.split(",")?.distinct()
+            ?.filter { it in actions }?.takeIf { it.size == 4 } ?: actions.keys.take(4))
+    }
+    var customize by rememberSaveable { mutableStateOf(false) }
+    if (customize) {
+        var chosen by remember { mutableStateOf(shortcuts) }
+        AlertDialog(onDismissRequest = { customize = false }, title = { Text(stringResource(R.string.v2_choose_four)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    actions.forEach { (key, tool) ->
+                        val selected = key in chosen
+                        Row(Modifier.fillMaxWidth().heightIn(min = Ara.target)
+                            .clickable(enabled = selected || chosen.size < 4) {
+                                chosen = if (selected) chosen - key else chosen + key
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(selected, null, enabled = selected || chosen.size < 4)
+                            Spacer(Modifier.width(Ara.sm))
+                            Text(stringResource(tool.name))
+                        }
+                    }
+                }
+            }, confirmButton = {
+                TextButton(enabled = chosen.size == 4, onClick = {
+                    shortcuts = chosen
+                    prefs.edit().putString("home_shortcuts", chosen.joinToString(",")).apply()
+                    customize = false
+                }) { Text(stringResource(R.string.save)) }
+            }, dismissButton = { TextButton({ customize = false }) { Text(stringResource(R.string.close)) } })
+    }
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), state = scroll,
         contentPadding = PaddingValues(Ara.margin), horizontalArrangement = Arrangement.spacedBy(Ara.gap),
         verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
         item(span = full) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
                 Image(painterResource(R.drawable.mark), null, Modifier.size(Ara.badge).background(Ara.ink, Ara.field))
-                Column {
-                    Text(stringResource(R.string.product_name), style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.home_documents), style = MaterialTheme.typography.bodyMedium)
-                }
+                Text(stringResource(R.string.product_name), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge)
+                AraIconButton(askAiIcon, stringResource(R.string.v2_ask)) { askLibrary = true }
             }
         }
         item(span = full) { AraSearchField(search, stringResource(R.string.studio_find), onChange = { query.value=it }) }
-        item(span = full) {
-            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
-                val tile = Modifier.weight(1f).fillMaxHeight()
-                AraActionCard(stringResource(R.string.home_scan), scanIcon, tile, detail=stringResource(R.string.studio_scan_hint), onClick = startScan)
-                AraActionCard(stringResource(R.string.studio_ai_hero), Icons.Default.Star, tile, detail=stringResource(R.string.studio_input), onClick=tools)
-            }
-        }
-        item(span=full) {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                AraGlassSurface(Modifier.weight(1f).padding(3.dp),shape=Ara.capsule) {
-                    TextButton(modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(6.dp),onClick={scan(0,true)}) { Icon(photoIcon,null,Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.import_photos)) }
+        if (search.isBlank()) item(span = full) {
+            Column {
+                Button(startScan, Modifier.fillMaxWidth().heightIn(min = Ara.scan), shape = Ara.card) {
+                    Icon(scanIcon, null)
+                    Spacer(Modifier.width(Ara.sm))
+                    Text(stringResource(R.string.home_scan), style = MaterialTheme.typography.titleSmall)
                 }
-                AraGlassSurface(Modifier.weight(1f).padding(3.dp),shape=Ara.capsule) {
-                    TextButton(modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(6.dp),onClick=importFiles) { Icon(Icons.Default.List,null,Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.import_files)) }
-                }
-            }
-        }
-        item(span = full) {
-            AraGlassSurface(Modifier.fillMaxWidth(), shape = Ara.capsule, raised = false) {
-                TextButton(modifier = Modifier.fillMaxWidth(), onClick = { askLibrary = true }) {
-                    Icon(askAiIcon, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.rag_title))
+                Row(Modifier.fillMaxWidth()) {
+                    listOf(Tool(R.string.import_photos, photoIcon) { scan(0, true) },
+                        Tool(R.string.import_files, Icons.Default.List, importFiles)).forEach { tool ->
+                        TextButton(tool.action, Modifier.weight(1f), contentPadding = PaddingValues(Ara.xs)) {
+                            Icon(tool.icon, null, Modifier.size(Ara.inset))
+                            Spacer(Modifier.width(Ara.xs))
+                            Text(stringResource(tool.name), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
         }
         if (draft) item(span = full) {
             AraSecondaryButton(stringResource(R.string.resume_draft)) { scan(0, false) }
+        }
+        if (search.isBlank()) item(span = full) {
+            Column {
+                AraSectionHeader(stringResource(R.string.home_quick)) {
+                    AraIconButton(Icons.Default.Edit, stringResource(R.string.v2_customize)) { customize = true }
+                    TextButton(onClick=tools){ Text(stringResource(R.string.home_more)) }
+                }
+                val count = if (config.screenWidthDp / scale < 330) 2 else 4
+                shortcuts.chunked(count).forEach { group ->
+                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
+                        group.forEach { key ->
+                            val tool = actions.getValue(key)
+                            AraToolCard(stringResource(tool.name), tool.icon, Modifier.weight(1f).fillMaxHeight(), tool.action)
+                        }
+                    }
+                    if (count == 2) Spacer(Modifier.height(Ara.sm))
+                }
+            }
+        }
+        item(span = full) {
+            AraSectionHeader(stringResource(if (starred) R.string.starred else R.string.home_recent)) {
+                IconToggleButton(starred, { starred = it }) {
+                    Icon(Icons.Default.Star, stringResource(if (starred) R.string.v2_all_documents else R.string.v2_show_favorites))
+                }
+                TextButton(onClick = library) { Text(stringResource(R.string.all_items)) }
+            }
+        }
+        when {
+            failed -> item(span = full) { AraErrorState(stringResource(R.string.error_db),
+                stringResource(R.string.home_retry), retry) }
+            loading -> item(span = full) { AraLoadingState(stringResource(R.string.loading)) }
+            recent.isEmpty() -> item(span = full) {
+                AraGlassSurface(raised = false) {
+                    if (search.isBlank() && !starred) AraEmptyState(stringResource(R.string.empty), stringResource(R.string.home_hint))
+                    else Text(stringResource(R.string.nothing), Modifier.padding(Ara.margin))
+                }
+            }
+            else -> items(recent, key = { it.id }) { doc ->
+                val preview = previews[doc.id]
+                val path = preview?.coverPath
+                val metadata = listOfNotNull(preview?.let { stringResource(R.string.v2_page_total, it.pageCount) },
+                    date.format(Date(doc.updatedAt))).joinToString(" · ")
+                AraDocumentCard(doc.title, metadata, modifier = Modifier.testTag("recent-document"), action = {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        AraIconButton(if (doc.favorite) Icons.Default.Star else Icons.Default.MoreVert,
+                            stringResource(R.string.v2_document_actions)) { menu = true }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.v2_open_document)) },
+                                onClick = { menu = false; open(doc.id) })
+                            DropdownMenuItem(text = { Text(stringResource(if (doc.favorite) R.string.v2_unfavorite_action
+                                else R.string.v2_favorite_action)) }, onClick = {
+                                menu = false
+                                scope.launch {
+                                    try { dao.setFavorite(doc.id, !doc.favorite) }
+                                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                    catch (_: Exception) { android.widget.Toast.makeText(context, R.string.unavailable,
+                                        android.widget.Toast.LENGTH_LONG).show() }
+                                }
+                            })
+                        }
+                    }
+                }, thumbnail = {
+                    when {
+                        privateMode -> Icon(Icons.Default.Lock, null)
+                        path != null -> Picture(path, 160)
+                        else -> Icon(Icons.Default.List, null)
+                    }
+                }) { open(doc.id) }
+            }
         }
         if (showUpdateBanner) item(span = full) {
             AraGlassSurface(shape = Ara.card, raised = false) {
@@ -176,78 +289,7 @@ internal fun Dashboard(
                 }
             }
         }
-        item(span = full) {
-            Column(verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
-                AraSectionHeader(stringResource(R.string.home_quick)) {
-                    TextButton(onClick=tools){Text(stringResource(R.string.home_more))}
-                }
-                val shortcuts = listOf(
-                    Triple(R.string.book, bookIcon, { scan(1, false) }),
-                    Triple(R.string.batch, batchIcon, { scan(3, false) }),
-                    Triple(R.string.studio_id, Icons.Default.Person, { scan(5, false) }),
-                    Triple(R.string.studio_restore, Icons.Default.Star, { scan(9,true) }),
-                    Triple(R.string.merge_docs, Icons.Default.Add, { editor(true) }),
-                    Triple(R.string.studio_sign, Icons.Default.Edit, sign),
-                    Triple(R.string.studio_compress, receiptIcon, compress),
-                    Triple(R.string.studio_translation, translateIcon, { translate=true })
-                )
-                val count = if (config.screenWidthDp / scale < 330) 2 else 4
-                shortcuts.chunked(count).forEach { group ->
-                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
-                        group.forEach { (title, icon, action) ->
-                            AraToolCard(stringResource(title), icon, Modifier.weight(1f).fillMaxHeight(), action, null)
-                        }
-                    }
-                }
-            }
-        }
-        item(span = full) {
-            AraSectionHeader(stringResource(R.string.home_recent)) {
-                TextButton(onClick = library) { Text(stringResource(R.string.all_items)) }
-            }
-        }
-        when {
-            failed -> item(span = full) { AraErrorState(stringResource(R.string.error_db),
-                stringResource(R.string.home_retry), retry) }
-            loading -> item(span = full) { AraLoadingState(stringResource(R.string.loading)) }
-            recent.isEmpty() -> item(span = full) {
-                AraGlassSurface(raised = false) {
-                    if (search.isBlank()) Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
-                        AraGlassSurface(shape=Ara.capsule) { Icon(scanIcon,null,Modifier.padding(10.dp)) }
-                        AraEmptyState(stringResource(R.string.empty), stringResource(R.string.home_hint))
-                        AraPrimaryButton(stringResource(R.string.first_scan),onClick=startScan)
-                    }
-                    else Text(stringResource(R.string.nothing), Modifier.padding(Ara.margin))
-                }
-            }
-            else -> items(recent, key = { it.id }) { doc ->
-                val cover by produceState<PageEntity?>(null, dao, doc) {
-                    value = try { dao.cover(doc.id) } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Exception) { null }
-                }
-                val path = cover?.let { it.processedPath ?: it.originalPath }
-                val type = when (path?.substringAfterLast('.')?.lowercase()) {
-                    "jpg", "jpeg" -> "JPEG"
-                    "png" -> "PNG"
-                    "webp" -> "WebP"
-                    else -> null
-                }
-                val timestamp = date.format(Date(doc.updatedAt))
-                AraDocumentCard(doc.title, listOfNotNull(catalog.summary(doc.id), if (type == null) timestamp else
-                    stringResource(R.string.home_metadata, "\u2066$type\u2069", "\u2068$timestamp\u2069")).joinToString(" · "), modifier = Modifier.testTag("recent-document"), action={
-                        Surface(shape=Ara.capsule,color=MaterialTheme.colorScheme.primaryContainer){
-                            Text(stringResource(R.string.studio_local),Modifier.padding(6.dp),style=MaterialTheme.typography.labelSmall)
-                        }
-                    }, thumbnail = {
-                    when {
-                        privateMode -> Icon(Icons.Default.Lock, null)
-                        path != null -> Picture(path, 160)
-                        else -> Icon(Icons.Default.List, null)
-                    }
-                }) { open(doc.id) }
-            }
-        }
+
     }
 }
 
@@ -293,7 +335,7 @@ internal val receiptIcon = glyph("Receipt") {
     moveTo(9f, 12f); horizontalLineTo(13f)
 }
 
-private val translateIcon = glyph("Translate") {
+internal val translateIcon = glyph("Translate") {
     moveTo(2f,5f); lineTo(14f,5f); moveTo(8f,2f); lineTo(8f,5f)
     moveTo(12f,5f); lineTo(9f,11f); lineTo(3f,16f)
     moveTo(5f,8f); lineTo(7f,11f); lineTo(11f,14f)
@@ -375,4 +417,19 @@ internal val askAiIcon = glyph("AskAiLibrary") {
     moveTo(4f, 5f); horizontalLineTo(20f); verticalLineTo(15f); horizontalLineTo(9f); lineTo(4f, 19f); close()
     moveTo(12f, 8f); lineTo(13f, 10f); lineTo(15f, 11f); lineTo(13f, 12f); lineTo(12f, 14f)
     lineTo(11f, 12f); lineTo(9f, 11f); lineTo(11f, 10f); close()
+}
+
+internal val sortIcon = glyph("Sort") {
+    moveTo(3f, 5f); horizontalLineTo(21f); verticalLineTo(7f); horizontalLineTo(3f); close()
+    moveTo(3f, 11f); horizontalLineTo(16f); verticalLineTo(13f); horizontalLineTo(3f); close()
+    moveTo(3f, 17f); horizontalLineTo(11f); verticalLineTo(19f); horizontalLineTo(3f); close()
+}
+internal val gridIcon = glyph("Grid") {
+    for (x in listOf(3f, 13f)) for (y in listOf(3f, 13f)) {
+        moveTo(x, y); lineTo(x + 8f, y); lineTo(x + 8f, y + 8f); lineTo(x, y + 8f); close()
+    }
+}
+internal val filterIcon = glyph("Filter") {
+    moveTo(3f, 4f); lineTo(21f, 4f); lineTo(21f, 6f); lineTo(13f, 14f)
+    lineTo(13f, 20f); lineTo(11f, 21f); lineTo(11f, 14f); lineTo(3f, 6f); close()
 }

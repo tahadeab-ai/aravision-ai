@@ -131,4 +131,50 @@ class CaptureGateTest {
         assertTrue(measure(pixels,200,200,page()).sharpness>5)
         assertEquals(0.0,measure(ByteArray(40000),200,200,page()).confidence,.001)
     }
+
+    @Test fun qualityGuidanceAndBestRecentFrame() {
+        val thresholds = Thresholds()
+        assertEquals(Guidance.CLOSER, good.copy(quad=page(.85)).guidance(thresholds))
+        assertEquals(Guidance.CORNERS, good.copy(weakestEdge=.05).guidance(thresholds))
+        assertEquals(Guidance.LEVEL, good.copy(perspective=2.0).guidance(thresholds))
+        assertEquals(Guidance.LIGHT, good.copy(exposure=50).guidance(thresholds))
+        assertEquals(Guidance.GLARE, good.copy(exposure=250).guidance(thresholds))
+        assertEquals(Guidance.STEADY, good.copy(sharpness=2.0).guidance(thresholds))
+        val lowDetail = good.copy(sharpness=6.0)
+        for(i in 0..6) assertFalse(gate.frame(good,i*100L))
+        assertFalse(gate.frame(lowDetail,700))
+        assertTrue(gate.frame(good,800))
+    }
+
+    @Test fun previewSmoothsJitterButNeverHidesRapidMotionOrDropouts() {
+        val preview = PreviewCorners()
+        assertSame(good.quad, preview.update(good, 0))
+        val next = good.copy(quad = page(.11))
+        val filtered = requireNotNull(preview.update(next,100))
+        assertTrue(filtered[0].x > .10 && filtered[0].x < .11)
+        val moving = good.copy(quad = page(.25))
+        assertSame(moving.quad, preview.update(moving,200))
+        assertNull(preview.update(null,300))
+        assertSame(next.quad, preview.update(next,400))
+        assertSame(good.quad, preview.update(good,800))
+        assertNull(preview.update(good.copy(confidence=.1),900))
+    }
+
+    @Test fun pageOnlySamplesFlagUnevenLightingAndUnsupportedEdges() {
+        val y=ByteArray(200*200) { i ->
+            val x=i%200
+            val row=i/200
+            when {
+                row !in 20..179 || x !in 20..179 -> 20
+                x < 100 -> 80
+                else -> 205.toByte()
+            }
+        }
+        val shadow = measure(y,200,200,page())
+        assertEquals(Guidance.SHADOW,shadow.guidance(Thresholds()))
+        for(i in y.indices) if(i%200 in 20..99 && i/200 in 20..179) y[i]=255.toByte()
+        assertEquals(Guidance.GLARE,measure(y,200,200,page()).guidance(Thresholds()))
+        for(i in y.indices) if(i/200 < 20) y[i]=y[25*200+i%200]
+        assertEquals(0.0,measure(y,200,200,page()).weakestEdge,.001)
+    }
 }

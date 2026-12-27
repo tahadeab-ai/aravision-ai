@@ -35,17 +35,25 @@ class AraDegDocRuntime(
         if (!model.isFile || !mmproj.isFile) return false
         if (model.length() != expectedModelSize || mmproj.length() != expectedMmprojSize) return false
         val marker = File(modelsDir, ".verified_sha256")
-        if (marker.isFile) {
-            val content = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
-            return content.contains(MODEL_Q4_FILENAME) && content.contains(MMPROJ_FILENAME)
-        }
-        return true
+        if (!marker.isFile || marker.length() !in 1L..4096L) return false
+        return runCatching { marker.readText(Charsets.UTF_8) }.getOrNull() ==
+            ai.tahadeab.aravision.core.common.VlmManifest.expectedMarker
     }
 
     fun canRunVlm(): Boolean = isEngineAvailable() && areModelsReady()
 
-    @Synchronized
     fun runPrompt(imageBytes: ByteArray, prompt: String, maxTokens: Int = 512): String {
+        require(imageBytes.isNotEmpty() && maxTokens in 1..4096)
+        // Instances are created by several screens. A per-instance monitor permits concurrent models.
+        if (!inferenceSlot.tryAcquire(timeoutSeconds, TimeUnit.SECONDS)) {
+            throw IllegalStateException("Inference queue timeout")
+        }
+        try {
+            return runExclusive(imageBytes, prompt, maxTokens)
+        } finally { inferenceSlot.release() }
+    }
+
+    private fun runExclusive(imageBytes: ByteArray, prompt: String, maxTokens: Int): String {
         check(isEngineAvailable()) { "Native engine ($BINARY_NAME) unavailable" }
         val modelFile = File(modelsDir, MODEL_Q4_FILENAME)
         val mmprojFile = File(modelsDir, MMPROJ_FILENAME)
@@ -56,10 +64,10 @@ class AraDegDocRuntime(
 
         val tmpDir = File(cacheDir, "vlm_infer").apply { mkdirs() }
         val imageFile = File(tmpDir, "page_${System.nanoTime()}.jpg")
-        imageFile.writeBytes(imageBytes)
         val threads = max(2, minOf(Runtime.getRuntime().availableProcessors() - 1, 6))
 
         val process = try {
+            imageFile.writeBytes(imageBytes)
             ProcessBuilder(
                 binaryFile.absolutePath,
                 "-m", modelFile.absolutePath,
@@ -117,6 +125,7 @@ class AraDegDocRuntime(
     )
 
     companion object {
+        private val inferenceSlot = java.util.concurrent.Semaphore(1, true)
         const val BINARY_NAME: String = "libllama_mtmd.so"
         const val MODEL_Q4_FILENAME: String = "aradegdoc-vlm-2b-Q4_K_M.gguf"
         const val MMPROJ_FILENAME: String = "mmproj-aradegdoc-vlm-2b-f16.gguf"
@@ -156,10 +165,8 @@ class AraDegDocRuntime(
                 outThread.join(1000L)
                 errThread.join(1000L)
                 val stdout = stdoutBuf.toString(Charsets.UTF_8.name()).trim()
-                if (process.exitValue() != 0 && stdout.isBlank()) {
-                    val stderr = stderrBuf.toString(Charsets.UTF_8.name()).trim().take(240)
-                    throw IllegalStateException("VLM exit ${process.exitValue()}: $stderr")
-                }
+                // Native stderr can contain document text. Keep it out of exceptions and logs.
+                check(process.exitValue() == 0) { "VLM exit ${process.exitValue()}" }
                 return stdout
             } catch (e: InterruptedException) {
                 process.destroyForcibly()

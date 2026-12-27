@@ -13,7 +13,6 @@ import ai.tahadeab.aravision.core.opencv.TextModels
 import ai.tahadeab.aravision.core.opencv.VlmFiles
 import ai.tahadeab.aravision.core.pdf.DocxWriter
 import ai.tahadeab.aravision.core.pdf.PdfTextExtractor
-import ai.tahadeab.aravision.core.pdf.SearchablePdfExporter
 import ai.tahadeab.aravision.feature.scanner.decode
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -94,7 +93,7 @@ internal fun TranslationStudio(
 
     LaunchedEffect(dao, mode) {
         if (dao != null && mode == TranslationMode.SAVED_DOC) {
-            savedDocs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+            savedDocs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
             if (selectedDocId == null && savedDocs.isNotEmpty()) selectedDocId = savedDocs.first().id
         }
     }
@@ -134,12 +133,8 @@ internal fun TranslationStudio(
         if (uri == null || displayedOutput.isBlank()) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             val tmp = File.createTempFile("tr-", ".pdf", ctx.cacheDir)
-            val placeholder = File.createTempFile("tr-empty-", ".jpg", ctx.cacheDir).apply { delete() }
             try {
-                SearchablePdfExporter.export(
-                    pages = listOf(SearchablePdfExporter.PageInput(placeholder, displayedOutput, 595, 842)),
-                    outputFile = tmp,
-                )
+                writeTranslationPdf(displayedOutput, tmp)
                 saveDocument(ctx, uri, tmp)
                 withContext(Dispatchers.Main) { infoRes = R.string.saved }
             } catch (_: Exception) {
@@ -180,7 +175,7 @@ internal fun TranslationStudio(
                         TranslationMode.SAVED_DOC -> {
                             val db = requireNotNull(dao)
                             val docId = requireNotNull(selectedDocId)
-                            val pages = db.pages(docId)
+                            val pages = db.toolPages(ctx, docId)
                             require(pages.isNotEmpty())
                             val origParts = mutableListOf<String>()
                             val transParts = mutableListOf<String>()
@@ -375,16 +370,13 @@ internal fun TranslationStudio(
                             if (savedDocs.isEmpty()) {
                                 Text(stringResource(R.string.empty))
                             } else {
-                                Row(
-                                    Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    savedDocs.take(15).forEach { doc ->
-                                        FilterChip(
-                                            selected = selectedDocId == doc.id,
-                                            onClick = { selectedDocId = doc.id },
-                                            label = { Text(doc.title, maxLines = 1) },
-                                        )
+                                DocumentChoice(savedDocs,selectedDocId,job == null) {
+                                    if (selectedDocId != it.id) {
+                                        selectedDocId = it.id
+                                        originalOutput = ""
+                                        translatedOutput = ""
+                                        infoRes = 0
+                                        errorRes = 0
                                     }
                                 }
                             }
@@ -480,4 +472,34 @@ internal fun TranslationStudio(
             }
         }
     }
+}
+
+/** Use Android shaping and direction detection, and split only between full lines. */
+internal fun writeTranslationPdf(text: String, target: File) {
+    require(text.isNotBlank())
+    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f }
+    val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 523)
+        .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR)
+        .setLineSpacing(3f, 1f).build()
+    val pdf = android.graphics.pdf.PdfDocument()
+    try {
+        var first = 0
+        var number = 1
+        while (first < layout.lineCount) {
+            val top = layout.getLineTop(first)
+            var end = first + 1
+            while (end < layout.lineCount && layout.getLineBottom(end) - top <= 770) end++
+            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, number++).create())
+            try {
+                page.canvas.apply {
+                    translate(36f, 36f)
+                    clipRect(0, 0, 523, layout.getLineBottom(end - 1) - top)
+                    translate(0f, -top.toFloat())
+                    layout.draw(this)
+                }
+            } finally { pdf.finishPage(page) }
+            first = end
+        }
+        target.outputStream().use { pdf.writeTo(it) }
+    } finally { pdf.close() }
 }

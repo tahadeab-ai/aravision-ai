@@ -1,6 +1,7 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.workspaceString as stringResource
+import ai.tahadeab.aravision.core.inference.OfflineText
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,12 +15,39 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
 import java.io.File
 
+/** Keep coordinates and text bound to the same digest until all export inputs are ready. */
+internal class RecognizedPdfPage(file: File, session: OfflineText.Session, edge: Int) {
+    private lateinit var input: SearchablePdfExporter.PageInput
+    private val revision = ImageRevision.recognize(file) { source ->
+        val bitmap = decode(source, edge)
+        try {
+            val result = session.read(bitmap)
+            input = SearchablePdfExporter.PageInput(
+                source, result.text, bitmap.width, bitmap.height,
+                result.lines.map {
+                    SearchablePdfExporter.OcrLine(it.text, it.left.toFloat(), it.top.toFloat(),
+                        it.right.toFloat(), it.bottom.toFloat())
+                }
+            )
+            result.text
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun verifiedInput(): SearchablePdfExporter.PageInput {
+        check(revision.textFor(input.imageFile) == input.ocrText)
+        return input
+    }
+}
+
 @Composable
 internal fun PdfExport(
     title:String,
     paths:List<String>,
     enabled:Boolean,
     ocrTexts:List<String?> = emptyList(),
+    eraseInk:Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     TextButton(enabled=enabled,onClick={open=true}) { Text("PDF") }
@@ -110,24 +138,46 @@ internal fun PdfExport(
                     dir.listFiles()?.filter { it.name.startsWith("document-") &&
                         it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
                     val target=File(dir,"document-${java.util.UUID.randomUUID()}.pdf")
-                    if(searchable) {
-                        val inputs = orderedIndices.mapIndexed { idx, originalIdx ->
-                            val f = pages[idx]
-                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            android.graphics.BitmapFactory.decodeFile(f.path, bounds)
-                            SearchablePdfExporter.PageInput(
-                                imageFile = f,
-                                ocrText = ocrTexts.getOrNull(originalIdx),
-                                widthPx = bounds.outWidth.coerceAtLeast(1),
-                                heightPx = bounds.outHeight.coerceAtLeast(1),
-                            )
+                    val temporary = mutableListOf<File>()
+                    try {
+                        val root = File(ctx.noBackupFilesDir, "ocr")
+                        if (searchable) ai.tahadeab.aravision.core.opencv.TextModels.prepare(root, currentCoroutineContext().job)
+                        val rendered = if (!searchable && !eraseInk) pages else pages.map { file ->
+                            ensureActive()
+                            val source = decode(checkedSource(File(ctx.filesDir, "scans"), file.path), options.quality.edge)
+                            try {
+                                val finalImage = if (eraseInk) ai.tahadeab.aravision.core.opencv.enhance(
+                                    source, ai.tahadeab.aravision.core.opencv.Preset.ERASE_HANDWRITING
+                                ) else source
+                                try {
+                                    val tmp = File.createTempFile("pdf-page-", ".jpg", dir)
+                                    temporary.add(tmp)
+                                    tmp.outputStream().use { check(finalImage.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) }
+                                    tmp
+                                } finally { if (finalImage !== source) finalImage.recycle() }
+                            } finally { source.recycle() }
                         }
-                        SearchablePdfExporter.export(inputs, target)
-                        count = inputs.size
-                    } else {
-                        createPdf(target,pages,options,::decode,{ensureActive()},{count=it})
+                        if (searchable) {
+                            val recognized = OfflineText.withSession(root) { session ->
+                                rendered.mapIndexed { index, file ->
+                                    ensureActive()
+                                    RecognizedPdfPage(file, session, options.quality.edge).also { count = index + 1 }
+                                }
+                            }
+                            val inputs = recognized.map { ensureActive(); it.verifiedInput() }
+                            check(inputs.any { !it.ocrText.isNullOrBlank() })
+                            SearchablePdfExporter.export(inputs, target)
+                        } else {
+                            createPdf(target,rendered,options,::decode,{ensureActive()},{count=it})
+                        }
+                        ensureActive()
+                        target
+                    } catch (failure: Throwable) {
+                        target.delete()
+                        throw failure
+                    } finally {
+                        temporary.forEach { it.delete() }
                     }
-                    target
                 }
             }
         }) { Text(stringResource(if(file==null) R.string.pdf_create else R.string.save)) }

@@ -1,4 +1,5 @@
-# AraVision AI 1.0.0
+# AraVision AI 1.1.0
 
-EN: First stable production release of AraVision AI — Offline-First Arabic Intelligent Document Workspace (arm64-v8a, < 50 MB, 16 KB ELF aligned). Includes dual ML Kit Pro & YOLO11n-seg v1.1.0 NCNN scanning, ERASE_HANDWRITING, PDF Studio with Searchable PDF & true destructive redaction, AES-256-GCM encrypted vault with FLAG_SECURE, 6-language offline Translation Studio, persistent multi-turn local AI Chat (Room v5 FTS5 RAG), Structured Extractor, 4 Smart Workflows, adaptive tablet UI, zero-rate-limit signed OTA updates, and full third-party license attribution.
-AR: أول إصدار إنتاجي مستقر من AraVision AI — مساحة عمل ذكية متكاملة للمستندات العربية تعمل بدون إنترنت بالكامل (arm64-v8a، أقل من 50 ميجابايت، محاذاة صفحات ELF بدقة 16 كيلوبايت). يتضمن المسح المزدوج (ML Kit Pro وYOLO11n-seg v1.1.0 NCNN)، إزالة خط اليد، استوديو PDF مع البحث والتعتيم الإتلافي الحقيقي، الخزنة المشفّرة AES-256-GCM مع FLAG_SECURE، الترجمة لـ 6 لغات بدون إنترنت، المحادثة الذكية الدائمة (Room v5 FTS5 RAG)، استخراج البيانات المنظمة، 4 تدفقات عمل ذكية، واجهة متكيفة للأجهزة اللوحية، تحديثات OTA موقّعة بدون قيود معدل، وإشعارات تراخيص الأطراف الثالثة الكاملة.
+AR: تحسين واجهات المكتبة والأدوات والإعدادات، والبحث في المستندات، ومعالجة النص العربي في PDF، وحماية المسودات. لتحديث النسخة الرسمية على أجهزة ARM64، افتح ملف APK دون حذف التطبيق الحالي. يُنصح بأخذ نسخة احتياطية قبل التحديث.
+
+EN: Updated Library, Tools and Settings, document search, Arabic searchable PDF handling and draft protection. Install the ARM64 APK over the official release without uninstalling. Back up important documents before upgrading.

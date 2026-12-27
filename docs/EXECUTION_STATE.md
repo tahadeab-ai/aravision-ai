@@ -1,3 +1,28 @@
+# AraVision v2 engineering checkpoints
+
+Branch `feat/aravision-v2-production` | baseline `11a8af2` (1.0.0 / 16). Hybrid, production app and separate research. Standards `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
+
+Development review [#34](https://github.com/tahadeab-ai/aravision-ai/pull/34) is a draft. Version remains 1.0.0 / 16. No production signing or publication.
+
+| Stage | Status | Evidence and remaining work |
+| --- | --- | --- |
+| Reliability | IN_PROGRESS | Cleaned-page OCR is isolated, final rasters have digests and line geometry, Room v6 and scanner persistence are integrated. Cloud schema 52064235618, identity ffc0f7fe72ef3db6431917f6c0f42ae5. Verify PDF extraction, backup restore and interrupted transfers. |
+| Design | IN_PROGRESS | Home, Library, Tools and Settings, responsive navigation, bilingual controls and runtime captures. Inspect actual screenshots and test large fonts, keyboard, camera and tablet. |
+| Capture | IN_PROGRESS | Local contrast, clipped edges, shadow and motion gates with smoothed overlay. Physical camera calibration and false capture rates remain unmeasured. |
+| Intelligence | IN_PROGRESS | Scoped FTS, input normalization, provenance, review labels, serialized inference and pack controls. No semantic model or calibrated scores. |
+| Evaluation | IN_PROGRESS | Seven synthetic metric tests. No real benchmark or trained model results. See [research protocol](../research/README.md). |
+| Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
+
+## Verification log
+
+- Local checks pass for 534 app and 117 scanner keys, six SQL checks through Room v6, three APK security tests and seven synthetic research tests. The offline pack check covers three source revisions and seven digest declarations. No model weights were downloaded for these checks.
+- `cdf342a` passed 133 JVM tests including searchable PDF extraction. The subsequent lint fixes are included in `b128c2b`.
+- [b128c2b](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52084315579) passed build and crop. Debug APK 45,431,611 bytes, unsigned release APK 38,385,440 bytes. Runtime failed. These measurements apply only to this revision.
+- [8dbebc1](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52084818514) failed the new 100-document picker test while waiting for Compose idle. Studio stalled after opening Merge PDFs. Navigation stalled switching the Home theme. The controls were visible in the captured frames.
+- [362e744](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52115683223) removes live blur, bounds the picker and preserves first-attempt frames on timeout. Security, crop and both runtime navigation tests passed. Studio matched both the Book search field and its result. The picker still timed out on the JVM. Follow-up changes target the actionable Book row and expand the picker inline to avoid a nested dialog window.
+
+## Historical evidence (superseded checkpoint)
+
 # AraVision AI execution checkpoint
 
 - Current task: T29 CI_VERIFIED · final approval gate, production BLOCKED. Last completed: T28 by user acceptance for preparation. Physical checks remain open. [Acceptance matrix and manual checks](T28_QA.md).

@@ -15,7 +15,8 @@ class ArchiveTest {
             fun file(name:String)=File(root,"$name$i").apply { writeText("$name$i") }.path
             PageEntity(UUID.randomUUID().toString(),doc.id,i,file("input"),file("result"))
         }
-        val s=Snapshot(listOf(doc),pages,2,1,true,true,setOf(doc.id))
+        val s=Snapshot(listOf(doc.copy(favorite=true, archived=true, trashed=true)),pages,
+            2,1,true,true,setOf(doc.id),trash=setOf(doc.id),archived=setOf(doc.id))
         val bytes=ByteArrayOutputStream().also { Archive.write(s,root,it) }.toByteArray()
         val copy=Archive.read(bytes.inputStream(),tmp.newFolder())
         Assert.assertEquals(s,copy.copy(pages=pages))

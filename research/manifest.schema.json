@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AraVision ScanBench JSONL record",
+  "type": "object",
+  "required": [
+    "id",
+    "source_ids",
+    "session_id",
+    "split",
+    "tags",
+    "task",
+    "gold"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "enum": [
+        "train",
+        "validation",
+        "test"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "arabic",
+          "english",
+          "receipt",
+          "curved_book",
+          "low_light",
+          "shadow",
+          "reflection",
+          "difficult_background",
+          "multiple_documents",
+          "negative",
+          "oblique"
+        ]
+      }
+    },
+    "task": {
+      "enum": [
+        "scan",
+        "ocr",
+        "extraction",
+        "rag"
+      ]
+    },
+    "gold": {
+      "type": "object"
+    },
+    "asset_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

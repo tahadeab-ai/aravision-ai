@@ -43,6 +43,7 @@ internal fun StructuredExtractDialog(
     initialDocId: String? = null,
     initialTitle: String = "",
     initialText: String = "",
+    onCsvSaved: (() -> Unit)? = null,
     close: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -55,6 +56,7 @@ internal fun StructuredExtractDialog(
     var statusRes by remember { mutableIntStateOf(0) }
 
     var docType by remember { mutableStateOf(StructuredExtractor.DocType.GENERAL) }
+    var baseline by remember { mutableStateOf<StructuredExtractor.StructuredDoc?>(null) }
     var confidence by remember { mutableFloatStateOf(0f) }
     var docNumber by remember { mutableStateOf("") }
     var issuer by remember { mutableStateOf("") }
@@ -66,6 +68,7 @@ internal fun StructuredExtractDialog(
     var total by remember { mutableStateOf("") }
 
     fun applyExtracted(doc: StructuredExtractor.StructuredDoc) {
+        baseline = doc
         sourceTitle = doc.title
         docType = doc.documentType
         confidence = doc.confidence
@@ -79,7 +82,7 @@ internal fun StructuredExtractDialog(
         total = doc.total?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
     }
 
-    fun currentDoc(): StructuredExtractor.StructuredDoc = StructuredExtractor.StructuredDoc(
+    fun currentDoc(): StructuredExtractor.StructuredDoc = StructuredExtractor.edited(baseline, StructuredExtractor.StructuredDoc(
         title = sourceTitle.ifBlank { ctx.getString(R.string.extract_fields_title) },
         documentType = docType,
         confidence = confidence,
@@ -91,7 +94,7 @@ internal fun StructuredExtractDialog(
         subtotal = subtotal.trim().toDoubleOrNull(),
         tax = tax.trim().toDoubleOrNull(),
         total = total.trim().toDoubleOrNull(),
-    )
+    ))
 
     val vlmRuntime = remember(ctx) {
         AraDegDocRuntime(
@@ -108,22 +111,30 @@ internal fun StructuredExtractDialog(
         statusRes = 0
         try {
             val extracted = withContext(Dispatchers.IO) {
-                val pages = db.pages(docId)
-                var text = pages.mapNotNull { it.ocrText }.filter { it.isNotBlank() }.joinToString("\n")
-                if (text.isBlank() && pages.isNotEmpty()) {
-                    val firstPage = pages.first()
-                    val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
-                    if (vlmRuntime.canRunVlm()) {
-                        text = vlmRuntime.ocr(src.readBytes())
-                    } else {
+                val pages = db.toolPages(ctx, docId)
+                val sources = pages.map { page ->
+                    val cached = page.ocrText.orEmpty()
+                    val text = if (cached.isNotBlank()) cached else {
+                        val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
+                        val job = currentCoroutineContext()[Job]!!
+                        val vision = vlmRuntime.canRunVlm()
                         val root = File(ctx.noBackupFilesDir, "ocr")
-                        TextModels.prepare(root, currentCoroutineContext()[Job]!!)
-                        val bmp = decode(src, 2200)
-                        text = try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                        if (!vision) TextModels.prepare(root, job)
+                        val recognized = ImageRevision.recognize(src) { file ->
+                            if (vision) vlmRuntime.ocr(file.readBytes()) else {
+                                val bmp = decode(file, 2200)
+                                try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
+                            }
+                        }
+                        checkNotNull(recognized.textFor(src)).also {
+                            if (it.isNotBlank()) db.storeText(page.id, it)
+                        }
                     }
-                    if (text.isNotBlank()) db.storeText(firstPage.id, text)
+                    page.position + 1 to text
                 }
-                var parsed = StructuredExtractor.extract(text, title)
+                val text = sources.joinToString("\n") { it.second }
+                check(text.isNotBlank())
+                var parsed = StructuredExtractor.locate(StructuredExtractor.extract(text, title), sources)
                 if (vlmRuntime.canRunVlm() && pages.isNotEmpty()) {
                     val firstPage = pages.first()
                     val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
@@ -149,8 +160,8 @@ internal fun StructuredExtractDialog(
     }
 
     LaunchedEffect(dao, initialDocId) {
-        if (dao != null) {
-            docs = runCatching { dao.recent().first() }.getOrDefault(emptyList())
+        if (dao != null && onCsvSaved == null) {
+            docs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
             val pickId = initialDocId ?: docs.firstOrNull()?.id
             if (initialText.isBlank() && pickId != null) {
                 selectedDocId = pickId
@@ -193,6 +204,7 @@ internal fun StructuredExtractDialog(
                         tmp.delete()
                     }
                 }
+                onCsvSaved?.invoke()
                 statusRes = R.string.cv_done
             } catch (_: Exception) {
                 statusRes = R.string.cv_fail
@@ -222,7 +234,7 @@ internal fun StructuredExtractDialog(
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.extract_fields_title), style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    stringResource(R.string.extract_confidence, (confidence * 100).toInt()),
+                                    stringResource(if (baseline?.origins?.values?.any { it.method == StructuredExtractor.Method.LOCAL_MODEL } == true) R.string.extract_model_review else R.string.extract_confidence),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -231,21 +243,9 @@ internal fun StructuredExtractDialog(
                         }
 
                         if (dao != null && docs.isNotEmpty() && initialText.isBlank()) {
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                docs.take(15).forEach { d ->
-                                    FilterChip(
-                                        selected = selectedDocId == d.id,
-                                        enabled = !busy,
-                                        onClick = {
-                                            selectedDocId = d.id
-                                            scope.launch { extractForDoc(d.id, d.title) }
-                                        },
-                                        label = { Text(d.title, maxLines = 1) },
-                                    )
-                                }
+                            DocumentChoice(docs,selectedDocId,!busy) { d ->
+                                selectedDocId = d.id
+                                scope.launch { extractForDoc(d.id, d.title) }
                             }
                         }
 

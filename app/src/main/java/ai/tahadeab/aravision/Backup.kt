@@ -15,18 +15,18 @@ internal data class Snapshot(val docs: List<DocumentEntity>, val pages: List<Pag
     val folders:List<Folder> = emptyList(), val placements:List<Placement> = emptyList(),
     val labels:List<Label> = emptyList()) {
     fun applyTo(p: SharedPreferences) = p.edit().putInt("theme",theme).putInt("language",language)
-        .putBoolean("auto",auto).putBoolean("hide",hide).putStringSet("stars",stars)
+        .putBoolean("auto",auto).putBoolean("hide",hide)
         .putInt("mode",mode).putInt("quality",quality).putBoolean("grid",grid)
-        .putStringSet("trash",trash).putStringSet("archived",archived).commit()
+        .commit()
 }
 
 internal suspend fun snapshot(dao: LibraryDao,p: SharedPreferences): Snapshot {
     val docs = dao.recent().first()
     return Snapshot(docs, dao.allPages().first(), p.getInt("theme",0),
         p.getInt("language",0),p.getBoolean("auto",false),p.getBoolean("hide",false),
-        p.getStringSet("stars",emptySet()).orEmpty().toSet(),p.getInt("mode",0),p.getInt("quality",95),
-        p.getBoolean("grid",false),p.getStringSet("trash",emptySet()).orEmpty().toSet(),
-        p.getStringSet("archived",emptySet()).orEmpty().toSet())
+        docs.filter { it.favorite }.map { it.id }.toSet(),p.getInt("mode",0),p.getInt("quality",95),
+        p.getBoolean("grid",false),docs.filter { it.trashed }.map { it.id }.toSet(),
+        docs.filter { it.archived }.map { it.id }.toSet())
 }
 
 internal object Archive {
@@ -129,11 +129,12 @@ internal object Archive {
             var metadata=0L
             repeat(readInt().also { require(it in 0..5000) }){
                 val start=limited.left
-                val doc=DocumentEntity(nextId(),readUTF(),readLong())
+                val doc=DocumentEntity(nextId(),readUTF(),readLong(),
+                    favorite=readBoolean(), trashed=readBoolean(), archived=readBoolean())
                 docs.add(doc)
-                if(readBoolean()) stars.add(doc.id)
-                if(readBoolean()) trash.add(doc.id)
-                if(readBoolean()) archived.add(doc.id)
+                if(doc.favorite) stars.add(doc.id)
+                if(doc.trashed) trash.add(doc.id)
+                if(doc.archived) archived.add(doc.id)
                 metadata+=start-limited.left
                 repeat(readInt().also { require(it in 1..(10000-pages.size)) }) { pos ->
                     val before=limited.left
@@ -237,9 +238,10 @@ internal suspend fun importBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPre
             val digest=MessageDigest.getInstance("SHA-256")
             val stream=EncryptedBackup.open(DigestInputStream(input,digest),password,progress)
             val s=Archive.read(stream,stage)
-            val old=snapshot(dao,p)
-            val ids=old.docs.map { it.id }.toSet()
-            val titles=old.docs.map { it.title }.toSet()
+            // Preview needs only document identities, never the existing library's OCR payload.
+            val existing=dao.recent().first()
+            val ids=existing.map { it.id }.toSet()
+            val titles=existing.map { it.title }.toSet()
             val preview=Preview(digest.digest().toList(),s.docs.size,s.pages.size,s.folders.size,
                 s.docs.count { it.id in ids || it.title in titles },
                 s.docs.maxOfOrNull { it.updatedAt } ?: 0L)
@@ -258,6 +260,7 @@ internal suspend fun importBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPre
                 }
                 Folder(folders.getValue(f.id),folders.getValue(f.parent),name,name.lowercase())
             }
+            // The decoded flags travel with each row, including when its ID changes.
             val docs=s.docs.map { it.copy(id=doc(it.id)) }
             val pages=s.pages.map { it.copy(id=fresh(),documentId=doc(it.documentId)) }
             val placements=s.placements.map { Placement(doc(it.documentId),folders.getValue(it.folderId)) }
@@ -267,9 +270,9 @@ internal suspend fun importBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPre
             submitted=true
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 dao.importLibrary(docs,pages,rows,placements,labels)
-                val merged=(if(settings) s else old).copy(stars=old.stars+s.stars.map(::doc),
-                trash=old.trash+s.trash.map(::doc),archived=old.archived+s.archived.map(::doc))
-                if(!merged.applyTo(p)) throw SettingsFailure()
+                // Lifecycle flags are already committed with their documents. Leave
+                // legacy preference sets untouched and restore settings only by choice.
+                if(settings && !s.applyTo(p)) throw SettingsFailure()
             }
             preview
         } finally {

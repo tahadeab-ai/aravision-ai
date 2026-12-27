@@ -8,12 +8,15 @@ import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "documents", indices = [Index("updatedAt"), Index("title")])
+@Entity(tableName = "documents", indices = [Index("updatedAt"), Index("title"), Index(value = ["trashed", "archived", "updatedAt"])])
 data class DocumentEntity(
     @PrimaryKey val id: String,
     val title: String,
     val updatedAt: Long,
     val expiryEpochMs: Long? = null,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val trashed: Boolean = false,
 )
 
 @Entity(
@@ -42,8 +45,54 @@ data class PageEntity(
     }
 }
 
+data class DocumentPreview(val documentId: String, val pageCount: Int, val coverPath: String?)
+data class LibraryPagePath(
+    val documentId: String, val position: Int, val originalPath: String, val processedPath: String?
+)
+
+private const val PREVIEW_SQL = """
+        SELECT p.documentId, COUNT(*) AS pageCount,
+            (SELECT COALESCE(c.processedPath,c.originalPath) FROM pages c
+             WHERE c.documentId=p.documentId ORDER BY c.position LIMIT 1) AS coverPath
+        FROM pages p
+    """
+
 @Dao
 interface LibraryDao {
+    @Query(PREVIEW_SQL + " WHERE p.documentId IN (:ids) GROUP BY p.documentId")
+    suspend fun previewsFor(ids: List<String>): List<DocumentPreview>
+
+    @Query(PREVIEW_SQL + " GROUP BY p.documentId")
+    fun previews(): Flow<List<DocumentPreview>>
+
+    @Query("SELECT COALESCE(processedPath,originalPath) FROM pages WHERE documentId=:id ORDER BY position LIMIT 1")
+    suspend fun coverPath(id: String): String?
+
+    @Query("SELECT documentId,position,originalPath,processedPath FROM pages WHERE documentId IN (:ids) ORDER BY documentId,position")
+    suspend fun pagePaths(ids: List<String>): List<LibraryPagePath>
+
+    @Query("SELECT originalPath FROM pages UNION SELECT processedPath FROM pages WHERE processedPath IS NOT NULL")
+    suspend fun referencedPaths(): List<String>
+
+    @Query("SELECT ocrText FROM pages WHERE documentId=:id AND ocrText IS NOT NULL ORDER BY position")
+    suspend fun ocrLines(id: String): List<String>
+
+    @Query("UPDATE documents SET favorite=:enabled WHERE id=:id")
+    suspend fun setFavorite(id: String, enabled: Boolean)
+
+    // Trash keeps archive membership. Restoring from trash returns to the previous location.
+    @Query("""UPDATE documents SET
+        archived=CASE WHEN :destination=2 OR trashed=1 THEN archived ELSE :destination END,
+        trashed=CASE WHEN :destination=2 THEN 1 ELSE 0 END
+        WHERE id IN (:ids)""")
+    suspend fun moveBatch(ids: List<String>, destination: Int)
+
+    @Transaction
+    suspend fun moveDocuments(ids: List<String>, destination: Int) {
+        require(destination in 0..2)
+        ids.chunked(900).forEach { moveBatch(it, destination) }
+    }
+
     @Query("UPDATE documents SET title=:title WHERE id=:id")
     suspend fun rename(id:String,title:String)
     @Query("UPDATE documents SET expiryEpochMs=:expiryEpochMs WHERE id=:id")
@@ -85,6 +134,8 @@ interface LibraryDao {
     suspend fun searchPageIds(query:RoomRawQuery):List<String>
     @Query("SELECT * FROM pages WHERE id IN (:ids)")
     suspend fun pagesByIds(ids:List<String>):List<PageEntity>
+    @Query("SELECT * FROM documents WHERE id IN (:ids) AND trashed=0 AND archived=0")
+    suspend fun activeDocuments(ids:List<String>):List<DocumentEntity>
     @Query("SELECT * FROM pages WHERE ocrText IS NOT NULL AND ocrText != '' ORDER BY documentId, position LIMIT :limit")
     suspend fun ocrPages(limit:Int):List<PageEntity>
     @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
@@ -138,7 +189,7 @@ interface ChatDao {
         ChatMessageEntity::class,
     ],
     autoMigrations = [AutoMigration(from = 1, to = 2)],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class LibraryDb : RoomDatabase() {
@@ -173,9 +224,30 @@ abstract class LibraryDb : RoomDatabase() {
             }
         }
 
+        // Room runs this inside the schema upgrade transaction. Keep the legacy
+        // preferences untouched on both success and rollback. Never re-import at startup.
+        fun lifecycleMigration(context: Context) = object : Migration(5, 6) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE documents ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE documents ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE documents ADD COLUMN trashed INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("CREATE INDEX index_documents_trashed_archived_updatedAt ON documents(trashed, archived, updatedAt)")
+                val prefs = context.getSharedPreferences("workspace", Context.MODE_PRIVATE)
+                for ((key, column) in listOf("stars" to "favorite", "archived" to "archived", "trash" to "trashed")) {
+                    connection.prepare("UPDATE documents SET $column=1 WHERE id=?").use { statement ->
+                        for (id in prefs.getStringSet(key, emptySet()).orEmpty()) {
+                            statement.bindText(1, id)
+                            statement.step()
+                            statement.reset()
+                        }
+                    }
+                }
+            }
+        }
+
         fun open(context: Context): LibraryDb =
             Room.databaseBuilder(context, LibraryDb::class.java, "library.db")
-                .addMigrations(TextMigration, ExpiryMigration, ChatHistoryMigration)
+                .addMigrations(TextMigration, ExpiryMigration, ChatHistoryMigration, lifecycleMigration(context.applicationContext))
                 .addCallback(object:RoomDatabase.Callback() {
                     override fun onCreate(connection:SQLiteConnection) = createTextIndex(connection)
                 })
@@ -205,12 +277,15 @@ fun LibraryDao.findText(input:String):Flow<List<String>> {
         onBindStatement={ it.bindText(1,words.joinToString(" AND ")) }))
 }
 
-suspend fun LibraryDao.searchMatchingPageIds(input:String,limit:Int=30):List<String> {
+suspend fun LibraryDao.searchMatchingPageIds(input:String,limit:Int=30,offset:Int=0,scope:String?=null):List<String> {
     val words=Regex("[\\p{L}\\p{N}]+").findAll(input.take(256)).take(12).map { "\"${it.value}\"*" }.toList()
     if(words.isEmpty()) return emptyList()
-    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search WHERE page_search MATCH ? ORDER BY bm25(page_search) LIMIT ?",
+    return searchPageIds(RoomRawQuery("SELECT pageId FROM page_search JOIN documents d ON d.id=page_search.documentId WHERE page_search MATCH ? AND d.trashed=0 AND d.archived=0 AND (? IS NULL OR d.id=?) ORDER BY bm25(page_search),pageId LIMIT ? OFFSET ?",
         onBindStatement={
             it.bindText(1,words.joinToString(" OR "))
-            it.bindLong(2,limit.coerceIn(1,100).toLong())
+            if (scope == null) { it.bindNull(2); it.bindNull(3) }
+            else { it.bindText(2,scope); it.bindText(3,scope) }
+            it.bindLong(4,limit.coerceIn(1,100).toLong())
+            it.bindLong(5,offset.coerceAtLeast(0).toLong())
         }))
 }
