@@ -3,7 +3,7 @@ package ai.tahadeab.aravision.core.common
 import java.util.Locale
 
 /**
- * Deterministic Arabic/English structured document extractor with calibrated heuristic confidence,
+ * Deterministic Arabic/English structured document extractor with uncalibrated rule scores,
  * optional JSON refinement from AraDegDocRuntime, and JSON / UTF-8 BOM CSV serializers.
  */
 object StructuredExtractor {
@@ -17,6 +17,10 @@ object StructuredExtractor {
         GENERAL,
     }
 
+    enum class Method { RULES, LOCAL_MODEL, USER_EDIT }
+
+    data class Origin(val method: Method, val page: Int? = null)
+
     data class StructuredDoc(
         val title: String,
         val documentType: DocType,
@@ -29,6 +33,7 @@ object StructuredExtractor {
         val subtotal: Double? = null,
         val tax: Double? = null,
         val total: Double? = null,
+        val origins: Map<String, Origin> = emptyMap(),
     )
 
     private val isoDate = Regex("\\b(20\\d{2}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\\d|0?[1-9]))\\b")
@@ -122,13 +127,13 @@ object StructuredExtractor {
             receipt.total?.toString(),
         ).count { !it.isNullOrBlank() } * 0.03f
 
-        val calibratedConfidence = (baseConfidence + fieldBonus).coerceIn(0.0f, 1.0f)
+        val ruleScore = (baseConfidence + fieldBonus).coerceIn(0.0f, 1.0f)
 
         val isMonetary = docType == DocType.INVOICE || docType == DocType.RECEIPT || docType == DocType.CONTRACT
         return StructuredDoc(
             title = title.trim().ifBlank { "Document" },
             documentType = docType,
-            confidence = calibratedConfidence,
+            confidence = ruleScore,
             documentNumber = documentNumber,
             issuerOrParties = issuerOrParties,
             issueDate = issueDate,
@@ -166,46 +171,72 @@ object StructuredExtractor {
      * Falls back cleanly to the deterministic extraction when JSON is blank or malformed.
      */
     fun refineWithJson(base: StructuredDoc, json: String?): StructuredDoc {
-        if (json.isNullOrBlank()) return base
-        fun str(vararg keys: String): String? {
-            for (key in keys) {
-                val m = Regex(""""$key"\s*:\s*"([^"]+)"""").find(json)
-                    ?.groupValues?.get(1)?.trim()
-                if (!m.isNullOrEmpty()) return m
-            }
-            return null
+        if (json.isNullOrBlank() || json.length > 65536) return base
+        val fields = try {
+            val parser = org.json.JSONTokener(json)
+            val value = parser.nextValue() as? org.json.JSONObject ?: return base
+            if (parser.nextClean().code != 0) return base
+            value
+        } catch (_: org.json.JSONException) { return base }
+        fun str(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+            (fields.opt(key) as? String)?.trim()?.takeIf { it.length in 1..256 && it.none(Char::isISOControl) }
         }
-        fun num(vararg keys: String): Double? {
-            for (key in keys) {
-                val m = Regex(""""$key"\s*:\s*"?([0-9]+(?:\.[0-9]+)?)"?""").find(json)
-                    ?.groupValues?.get(1)?.toDoubleOrNull()
-                if (m != null) return m
-            }
-            return null
+        fun num(vararg keys: String): Double? = keys.firstNotNullOfOrNull { key ->
+            fields.opt(key)?.toString()?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
         }
         val refinedType = str("documentType", "type", "document_type")?.let { raw ->
             DocType.entries.firstOrNull { it.name.equals(raw.replace('-', '_').replace(' ', '_'), ignoreCase = true) }
         } ?: base.documentType
-        val refinedConfidence = num("confidence")?.toFloat()?.coerceIn(0f, 1f) ?: base.confidence
-        return base.copy(
+        val result = base.copy(
             documentType = refinedType,
-            confidence = refinedConfidence,
             documentNumber = str("documentNumber", "document_number", "number", "invoiceNumber") ?: base.documentNumber,
             issuerOrParties = str("issuerOrParties", "issuer", "parties", "merchant", "vendor") ?: base.issuerOrParties,
             issueDate = str("issueDate", "issue_date", "date") ?: base.issueDate,
             expiryDate = str("expiryDate", "expiry_date", "dueDate", "due_date") ?: base.expiryDate,
-            currency = str("currency") ?: base.currency,
+            currency = str("currency")?.uppercase(Locale.ROOT)?.takeIf { it.matches(Regex("[A-Z]{3}")) } ?: base.currency,
             subtotal = num("subtotal", "subTotal") ?: base.subtotal,
             tax = num("tax", "vat") ?: base.tax,
             total = num("total", "grandTotal", "amountDue") ?: base.total,
         )
+        return result.withChangesFrom(base, Origin(Method.LOCAL_MODEL, 1))
+    }
+
+    private fun StructuredDoc.valuesByField() = linkedMapOf<String, Any?>(
+        "documentType" to documentType, "documentNumber" to documentNumber,
+        "issuerOrParties" to issuerOrParties, "issueDate" to issueDate, "expiryDate" to expiryDate,
+        "currency" to currency, "subtotal" to subtotal, "tax" to tax, "total" to total
+    )
+
+    private fun StructuredDoc.withChangesFrom(base: StructuredDoc, origin: Origin): StructuredDoc {
+        val old = base.valuesByField()
+        val updated = valuesByField().filter { (key, value) -> value != null && old[key] != value }
+        return copy(origins = base.origins + updated.keys.associateWith { origin })
+    }
+
+    fun edited(base: StructuredDoc?, current: StructuredDoc): StructuredDoc =
+        if (base == null) current else current.withChangesFrom(base, Origin(Method.USER_EDIT))
+
+    fun locate(doc: StructuredDoc, pages: List<Pair<Int, String>>): StructuredDoc {
+        val normalized = pages.map { (number, text) -> number to ReceiptLedger.normalizeDigits(text) }
+        val locations = doc.valuesByField().filterValues { it != null }.mapValues { (_, value) ->
+            val matches = normalized.filter { it.second.contains(value.toString(), ignoreCase = true) }
+            Origin(Method.RULES, matches.singleOrNull()?.first)
+        }
+        return doc.copy(origins = locations)
     }
 
     fun toJson(doc: StructuredDoc): String = buildString {
         appendLine("{")
         appendLine("""  "title": ${jsonStr(doc.title)},""")
         appendLine("""  "documentType": ${jsonStr(doc.documentType.name)},""")
-        appendLine("""  "confidence": ${String.format(Locale.US, "%.2f", doc.confidence.coerceIn(0f, 1f))},""")
+        appendLine("""  "confidenceType": "UNCALIBRATED_RULE_SCORE",""")
+        appendLine("""  "reviewRequired": true,""")
+        val provenance = doc.valuesByField().filterValues { it != null }.keys.joinToString(",") { key ->
+            val origin = doc.origins[key] ?: Origin(Method.RULES)
+            """"$key":{"method":"${origin.method}","sourcePage":${origin.page},"sourceRegion":null}"""
+        }
+        appendLine("""  "provenance": {$provenance},""")
+        appendLine("""  "ruleScore": ${String.format(Locale.US, "%.2f", doc.confidence.coerceIn(0f, 1f))},""")
         appendLine("""  "documentNumber": ${jsonStrOrNull(doc.documentNumber)},""")
         appendLine("""  "issuerOrParties": ${jsonStrOrNull(doc.issuerOrParties)},""")
         appendLine("""  "issueDate": ${jsonStrOrNull(doc.issueDate)},""")
@@ -220,7 +251,7 @@ object StructuredExtractor {
     fun toCsv(docs: List<StructuredDoc>): String = buildString {
         // UTF-8 BOM ensures Arabic text opens cleanly in Microsoft Excel & Google Sheets.
         append('\uFEFF')
-        appendLine("Title,DocumentType,Confidence,DocumentNumber,IssuerOrParties,IssueDate,ExpiryDate,Currency,Subtotal,Tax,Total")
+        appendLine("Title,DocumentType,UncalibratedRuleScore,DocumentNumber,IssuerOrParties,IssueDate,ExpiryDate,Currency,Subtotal,Tax,Total")
         for (doc in docs) {
             append(csvCell(doc.title)).append(',')
             append(csvCell(doc.documentType.name)).append(',')
@@ -244,22 +275,23 @@ object StructuredExtractor {
             '\n' -> append("\\n")
             '\r' -> append("\\r")
             '\t' -> append("\\t")
-            else -> append(c)
+            else -> if (c.code < 32) append("\\u" + c.code.toString(16).padStart(4, '0')) else append(c)
         }
         append('"')
     }
 
     private fun jsonStrOrNull(value: String?): String =
-        if (value == null) "null" else jsonStr(value)
+        if (value == null || !value.isFinite()) "null" else jsonStr(value)
 
     private fun jsonNumOrNull(value: Double?): String =
-        if (value == null) "null" else String.format(Locale.US, "%.2f", value)
+        if (value == null || !value.isFinite()) "null" else String.format(Locale.US, "%.2f", value)
 
     private fun formatNum(value: Double?): String =
-        if (value == null) "" else String.format(Locale.US, "%.2f", value)
+        if (value == null || !value.isFinite()) "" else String.format(Locale.US, "%.2f", value)
 
     private fun csvCell(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
+        val safe = if (value.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'" + value else value
+        val escaped = safe.replace("\"", "\"\"")
         return if (escaped.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"$escaped\"" else escaped
     }
 }

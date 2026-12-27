@@ -8,12 +8,42 @@ import kotlinx.coroutines.tasks.await
 import java.io.File
 
 object OfflineText {
-    @Synchronized fun read(root: File, image: Bitmap): String {
+    data class Line(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
+    data class Recognition(val text: String, val lines: List<Line>)
+
+    fun read(root: File, image: Bitmap): String = recognize(root, image, false).text
+
+    fun readWithLines(root: File, image: Bitmap): Recognition = recognize(root, image, true)
+
+    @Synchronized private fun recognize(root: File, image: Bitmap, locate: Boolean): Recognition {
         val engine = TessBaseAPI()
         try {
             check(engine.init(root.absolutePath + File.separator, "ara+eng"))
             engine.setImage(image)
-            return engine.getUTF8Text().orEmpty().trim()
+            val text = engine.getUTF8Text().orEmpty().trim()
+            val plain = Recognition(text, emptyList())
+            if (!locate || text.isBlank()) return plain
+            val iterator = engine.getResultIterator() ?: return plain
+            val level = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE
+            try {
+                val lines = mutableListOf<Line>()
+                iterator.begin()
+                do {
+                    if (!iterator.isAtBeginningOf(level)) continue
+                    val line = iterator.getUTF8Text(level).orEmpty().trim()
+                    if (line.isBlank()) continue
+                    val box = iterator.getBoundingBox(level) ?: return plain
+                    if (box.size != 4 || box[0] < 0 || box[1] < 0 ||
+                        box[2] > image.width || box[3] > image.height ||
+                        box[0] >= box[2] || box[1] >= box[3] || '\n' in line || '\r' in line) return plain
+                    lines.add(Line(line, box[0], box[1], box[2], box[3]))
+                } while (iterator.next(level))
+                // A partial iterator result must never erase text recognized on the whole page.
+                val located = lines.joinToString("") { it.text }.filterNot(Char::isWhitespace)
+                return if (located == text.filterNot(Char::isWhitespace)) Recognition(text, lines) else plain
+            } finally {
+                iterator.delete()
+            }
         } finally {
             engine.recycle()
         }

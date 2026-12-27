@@ -35,11 +35,9 @@ class AraDegDocRuntime(
         if (!model.isFile || !mmproj.isFile) return false
         if (model.length() != expectedModelSize || mmproj.length() != expectedMmprojSize) return false
         val marker = File(modelsDir, ".verified_sha256")
-        if (marker.isFile) {
-            val content = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
-            return content.contains(MODEL_Q4_FILENAME) && content.contains(MMPROJ_FILENAME)
-        }
-        return true
+        if (!marker.isFile || marker.length() !in 1L..4096L) return false
+        return runCatching { marker.readText(Charsets.UTF_8) }.getOrNull() ==
+            ai.tahadeab.aravision.core.common.VlmManifest.expectedMarker
     }
 
     fun canRunVlm(): Boolean = isEngineAvailable() && areModelsReady()

@@ -55,6 +55,7 @@ internal fun StructuredExtractDialog(
     var statusRes by remember { mutableIntStateOf(0) }
 
     var docType by remember { mutableStateOf(StructuredExtractor.DocType.GENERAL) }
+    var baseline by remember { mutableStateOf<StructuredExtractor.StructuredDoc?>(null) }
     var confidence by remember { mutableFloatStateOf(0f) }
     var docNumber by remember { mutableStateOf("") }
     var issuer by remember { mutableStateOf("") }
@@ -66,6 +67,7 @@ internal fun StructuredExtractDialog(
     var total by remember { mutableStateOf("") }
 
     fun applyExtracted(doc: StructuredExtractor.StructuredDoc) {
+        baseline = doc
         sourceTitle = doc.title
         docType = doc.documentType
         confidence = doc.confidence
@@ -79,7 +81,7 @@ internal fun StructuredExtractDialog(
         total = doc.total?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
     }
 
-    fun currentDoc(): StructuredExtractor.StructuredDoc = StructuredExtractor.StructuredDoc(
+    fun currentDoc(): StructuredExtractor.StructuredDoc = StructuredExtractor.edited(baseline, StructuredExtractor.StructuredDoc(
         title = sourceTitle.ifBlank { ctx.getString(R.string.extract_fields_title) },
         documentType = docType,
         confidence = confidence,
@@ -91,7 +93,7 @@ internal fun StructuredExtractDialog(
         subtotal = subtotal.trim().toDoubleOrNull(),
         tax = tax.trim().toDoubleOrNull(),
         total = total.trim().toDoubleOrNull(),
-    )
+    ))
 
     val vlmRuntime = remember(ctx) {
         AraDegDocRuntime(
@@ -123,7 +125,8 @@ internal fun StructuredExtractDialog(
                     }
                     if (text.isNotBlank()) db.storeText(firstPage.id, text)
                 }
-                var parsed = StructuredExtractor.extract(text, title)
+                var parsed = StructuredExtractor.locate(StructuredExtractor.extract(text, title),
+                    pages.map { it.position + 1 to it.ocrText.orEmpty() })
                 if (vlmRuntime.canRunVlm() && pages.isNotEmpty()) {
                     val firstPage = pages.first()
                     val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
@@ -222,7 +225,7 @@ internal fun StructuredExtractDialog(
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.extract_fields_title), style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    stringResource(R.string.extract_confidence, (confidence * 100).toInt()),
+                                    stringResource(if (baseline?.origins?.values?.any { it.method == StructuredExtractor.Method.LOCAL_MODEL } == true) R.string.extract_model_review else R.string.extract_confidence),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )

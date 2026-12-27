@@ -400,7 +400,8 @@
     <string name="chat_clear_confirm">Clear all messages in this chat?</string>
     <string name="extract_fields_title">Structured Document Extractor</string>
     <string name="extract_fields_short">Extract Fields</string>
-    <string name="extract_confidence">Confidence · %1$d%%</string>
+    <string name="extract_confidence">Rule-based extraction · Review all fields</string>
+    <string name="extract_model_review">Rules and local model · Review all fields</string>
     <string name="extract_doc_type">Document type</string>
     <string name="extract_field_number">Document number</string>
     <string name="extract_field_issuer">Issuer / Parties</string>

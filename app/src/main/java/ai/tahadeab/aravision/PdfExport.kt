@@ -1,6 +1,7 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.workspaceString as stringResource
+import ai.tahadeab.aravision.core.inference.OfflineText
 import ai.tahadeab.aravision.core.pdf.*
 import ai.tahadeab.aravision.feature.scanner.decode
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +14,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
 import java.io.File
+
+/** Keep coordinates and text bound to the same digest until all export inputs are ready. */
+internal class RecognizedPdfPage(file: File, root: File, edge: Int) {
+    private lateinit var input: SearchablePdfExporter.PageInput
+    private val revision = ImageRevision.recognize(file) { source ->
+        val bitmap = decode(source, edge)
+        try {
+            val result = OfflineText.readWithLines(root, bitmap)
+            input = SearchablePdfExporter.PageInput(
+                source, result.text, bitmap.width, bitmap.height,
+                result.lines.map {
+                    SearchablePdfExporter.OcrLine(it.text, it.left.toFloat(), it.top.toFloat(),
+                        it.right.toFloat(), it.bottom.toFloat())
+                }
+            )
+            result.text
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun verifiedInput(): SearchablePdfExporter.PageInput {
+        check(revision.textFor(input.imageFile) == input.ocrText)
+        return input
+    }
+}
 
 @Composable
 internal fun PdfExport(
@@ -131,17 +158,11 @@ internal fun PdfExport(
                             } finally { source.recycle() }
                         }
                         if (searchable) {
-                            val inputs = rendered.mapIndexed { index, file ->
+                            val recognized = rendered.mapIndexed { index, file ->
                                 ensureActive()
-                                val bitmap = decode(file, options.quality.edge)
-                                try {
-                                    val revision = ImageRevision.recognize(file) {
-                                        ai.tahadeab.aravision.core.inference.OfflineText.read(root, bitmap)
-                                    }
-                                    count = index + 1
-                                    SearchablePdfExporter.PageInput(file, checkNotNull(revision.textFor(file)), bitmap.width, bitmap.height)
-                                } finally { bitmap.recycle() }
+                                RecognizedPdfPage(file, root, options.quality.edge).also { count = index + 1 }
                             }
+                            val inputs = recognized.map { ensureActive(); it.verifiedInput() }
                             check(inputs.any { !it.ocrText.isNullOrBlank() })
                             SearchablePdfExporter.export(inputs, target)
                         } else {

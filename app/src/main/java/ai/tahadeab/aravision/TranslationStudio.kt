@@ -484,7 +484,8 @@ internal fun writeTranslationPdf(text: String, target: File) {
     val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 523)
         .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR)
         .setLineSpacing(3f, 1f).build()
-    android.graphics.pdf.PdfDocument().use { pdf ->
+    val pdf = android.graphics.pdf.PdfDocument()
+    try {
         var first = 0
         var number = 1
         while (first < layout.lineCount) {
@@ -503,5 +504,5 @@ internal fun writeTranslationPdf(text: String, target: File) {
             first = end
         }
         target.outputStream().use { pdf.writeTo(it) }
-    }
+    } finally { pdf.close() }
 }

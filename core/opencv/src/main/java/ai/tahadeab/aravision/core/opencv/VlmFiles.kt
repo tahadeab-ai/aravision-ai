@@ -11,22 +11,18 @@ import kotlinx.coroutines.ensureActive
 internal class RangeIgnored : IOException()
 
 object VlmFiles {
-    const val MODEL_Q4_FILENAME = "aradegdoc-vlm-2b-Q4_K_M.gguf"
-    const val MMPROJ_FILENAME = "mmproj-aradegdoc-vlm-2b-f16.gguf"
-    const val LORA_FILENAME = "aradegdoc-vlm-2b-lora-f16.gguf"
-    const val MODEL_Q4_BYTES = 1285213152L
-    const val MMPROJ_BYTES = 668226592L
-    const val LORA_BYTES = 21837184L
+    const val revision = "a0c8d4df"
+    const val MODEL_Q4_FILENAME = ai.tahadeab.aravision.core.common.VlmManifest.MODEL_Q4_FILENAME
+    const val MMPROJ_FILENAME = ai.tahadeab.aravision.core.common.VlmManifest.MMPROJ_FILENAME
+    const val LORA_FILENAME = ai.tahadeab.aravision.core.common.VlmManifest.LORA_FILENAME
+    const val MODEL_Q4_BYTES = ai.tahadeab.aravision.core.common.VlmManifest.MODEL_Q4_BYTES
+    const val MMPROJ_BYTES = ai.tahadeab.aravision.core.common.VlmManifest.MMPROJ_BYTES
+    const val LORA_BYTES = ai.tahadeab.aravision.core.common.VlmManifest.LORA_BYTES
     private const val VERIFIED_MARKER = ".verified_sha256"
 
     private const val BASE = "https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf/resolve/a0c8d4df9b79db569781b8d1e9b368a4b6dc7457/"
-    private data class Pin(val name: String, val size: Long, val hash: String)
-    private val pins = listOf(
-        Pin(MODEL_Q4_FILENAME, MODEL_Q4_BYTES, "8ff02f88297a98277fcdd1e24de189a2dc4374ab64f7a30d8d6e8e8523de0839"),
-        Pin(MMPROJ_FILENAME, MMPROJ_BYTES, "b556f18de1239d806dd91fea86df385d17951a682e6455e5b1e75554c7eb1bf2"),
-        Pin(LORA_FILENAME, LORA_BYTES, "61f3a0abcfd73453395ae7f91afa4645cdab778f361d21833ebd74c166f32426"),
-    )
-    private val expectedMarker: String = pins.joinToString("\n") { "${it.name}:${it.size}:${it.hash}" }
+    private val pins = ai.tahadeab.aravision.core.common.VlmManifest.pins
+    private val expectedMarker = ai.tahadeab.aravision.core.common.VlmManifest.expectedMarker
 
     val total = pins.sumOf { it.size }
 
@@ -61,7 +57,7 @@ object VlmFiles {
         }
     }
 
-    private fun valid(file: File, pin: Pin, job: Job): Boolean {
+    private fun valid(file: File, pin: ai.tahadeab.aravision.core.common.VlmManifest.Pin, job: Job): Boolean {
         if (file.length() != pin.size || file.canonicalFile != file.absoluteFile) return false
         val sha = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -74,6 +70,22 @@ object VlmFiles {
             }
         }
         return sha.digest().joinToString("") { "%02x".format(it) } == pin.hash
+    }
+
+    /** Local-only recheck. Never fetch or replace a model as a side effect of verification. */
+    @Synchronized fun verify(root: File, job: Job): Boolean {
+        val dir = modelsDir(root)
+        val marker = File(dir, VERIFIED_MARKER)
+        for (pin in pins) {
+            job.ensureActive()
+            if (!valid(File(dir, pin.name), pin, job)) {
+                Files.deleteIfExists(marker.toPath())
+                return false
+            }
+        }
+        job.ensureActive()
+        writeMarker(dir)
+        return isVerifiedInstalled(root)
     }
 
     @Synchronized fun install(root: File, job: Job, progress: (Long) -> Unit) {
@@ -120,7 +132,13 @@ object VlmFiles {
             done += pin.size
             progress(done)
         }
+        job.ensureActive()
+        writeMarker(dir)
+    }
+
+    private fun writeMarker(dir: File) {
         val markerStage = File(dir, ".tmp-$VERIFIED_MARKER")
+        check(markerStage.canonicalFile == markerStage.absoluteFile)
         markerStage.writeText(expectedMarker, Charsets.UTF_8)
         publish(markerStage, File(dir, VERIFIED_MARKER))
     }

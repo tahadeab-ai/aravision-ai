@@ -220,7 +220,7 @@ internal fun SmartWorkflowsDialog(
                                         val out = File.createTempFile("wf-clean-", ".jpg", ctx.cacheDir)
                                         temporary.add(out)
                                         out.outputStream().use { check(erased.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
-                                        SearchablePdfExporter.PageInput(out, null, erased.width, erased.height)
+                                        out
                                     } finally { erased.recycle() }
                                 }
                             }
@@ -231,25 +231,22 @@ internal fun SmartWorkflowsDialog(
                             val revisions = withContext(Dispatchers.IO) {
                                 val root = File(ctx.noBackupFilesDir, "ocr")
                                 TextModels.prepare(root, currentCoroutineContext()[Job]!!)
-                                cleaned.map { input ->
+                                cleaned.map { file ->
                                     currentCoroutineContext().ensureActive()
-                                    ImageRevision.recognize(input.imageFile) { file ->
-                                        val bmp = decode(file, 1600)
-                                        try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
-                                    }
+                                    RecognizedPdfPage(file, root, 1600)
                                 }
                             }
-                            check(revisions.any { it.text.isNotBlank() })
                             updateStep(1, StepStatus.DONE)
                             currentStep = 2
                             updateStep(2, StepStatus.RUNNING)
                             val pdfFile = withContext(Dispatchers.IO) {
                                 val out = File.createTempFile("wf-exam-", ".pdf", ctx.cacheDir)
                                 output = out
-                                val inputs = cleaned.zip(revisions) { input, revision ->
+                                val inputs = revisions.map { revision ->
                                     currentCoroutineContext().ensureActive()
-                                    input.copy(ocrText = checkNotNull(revision.textFor(input.imageFile)))
+                                    revision.verifiedInput()
                                 }
+                                check(inputs.any { !it.ocrText.isNullOrBlank() })
                                 SearchablePdfExporter.export(inputs, out)
                                 out
                             }
