@@ -24,9 +24,9 @@ internal suspend fun snapshot(dao: LibraryDao,p: SharedPreferences): Snapshot {
     val docs = dao.recent().first()
     return Snapshot(docs, dao.allPages().first(), p.getInt("theme",0),
         p.getInt("language",0),p.getBoolean("auto",false),p.getBoolean("hide",false),
-        p.getStringSet("stars",emptySet()).orEmpty().toSet(),p.getInt("mode",0),p.getInt("quality",95),
-        p.getBoolean("grid",false),p.getStringSet("trash",emptySet()).orEmpty().toSet(),
-        p.getStringSet("archived",emptySet()).orEmpty().toSet())
+        docs.filter { it.favorite }.map { it.id }.toSet(),p.getInt("mode",0),p.getInt("quality",95),
+        p.getBoolean("grid",false),docs.filter { it.trashed }.map { it.id }.toSet(),
+        docs.filter { it.archived }.map { it.id }.toSet())
 }
 
 internal object Archive {
@@ -258,7 +258,9 @@ internal suspend fun importBackup(dao:LibraryDao,org:OrganizationDao,p:SharedPre
                 }
                 Folder(folders.getValue(f.id),folders.getValue(f.parent),name,name.lowercase())
             }
-            val docs=s.docs.map { it.copy(id=doc(it.id)) }
+            val docs=s.docs.map {
+                it.copy(id=doc(it.id), favorite=it.id in s.stars, archived=it.id in s.archived, trashed=it.id in s.trash)
+            }
             val pages=s.pages.map { it.copy(id=fresh(),documentId=doc(it.documentId)) }
             val placements=s.placements.map { Placement(doc(it.documentId),folders.getValue(it.folderId)) }
             val labels=s.labels.map { Label(doc(it.documentId),it.tag) }

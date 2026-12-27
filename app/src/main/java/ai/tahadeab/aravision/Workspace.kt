@@ -280,7 +280,6 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
 @Composable private fun Shelf(importFiles:()->Unit,organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
     prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,vault:Boolean,changeVault:(Set<String>)->Unit,chatDao:ChatDao?=null,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
-    var stars by remember { mutableStateOf(prefs.getStringSet("stars",emptySet()).orEmpty().toSet()) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(LibraryOrder.DATE) }
     var format by rememberSaveable { mutableStateOf<String?>(null) }
@@ -288,18 +287,16 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     var labelTarget by remember { mutableStateOf<DocumentEntity?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var pageError by remember(attempt) { mutableStateOf(false) }
-    val pages by key(dao,attempt) {
-        remember { dao.allPages().catch { pageError=true; emit(emptyList()) } }
-            .collectAsStateWithLifecycle(initialValue=null as List<PageEntity>?)
+    val previews by key(dao,attempt) {
+        remember { dao.previews().catch { pageError=true; emit(emptyList()) } }
+            .collectAsStateWithLifecycle(initialValue=null as List<DocumentPreview>?)
     }
-    val groups=remember(pages,docs){val ids=docs.map { it.id }.toSet(); pages.orEmpty().filter { it.documentId in ids }.groupBy { it.documentId }}
+    val covers = remember(previews) { previews.orEmpty().associateBy { it.documentId } }
     val scope=rememberCoroutineScope()
     val ctx=LocalContext.current
     var grid by remember { mutableStateOf(prefs.getBoolean("grid",false)) }
 
     var folder by rememberSaveable{mutableIntStateOf(0)}
-    var trash by remember { mutableStateOf(prefs.getStringSet("trash",emptySet()).orEmpty().toSet()) }
-    var archived by remember { mutableStateOf(prefs.getStringSet("archived",emptySet()).orEmpty().toSet()) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
     var selecting by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
@@ -337,13 +334,8 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
             confirmButton = { TextButton(onClick = { labelTarget = null }) { Text(stringResource(R.string.close)) } },
         )
     }
-    val info by produceState<Map<String,LibraryInfo>>(emptyMap(),groups,attempt) {
-        try { value=withContext(Dispatchers.IO) { inspectPages(groups) } }
-        catch(e:CancellationException){ throw e }
-        catch(_:Exception){ pageError=true }
-    }
-    val locations=remember(docs,trash,archived) {
-        docs.groupBy { when(it.id) { in trash->2; in archived->1; else->0 } }
+    val locations=remember(docs) {
+        docs.groupBy { when { it.trashed -> 2; it.archived -> 1; else -> 0 } }
     }
     var branch by rememberSaveable { mutableStateOf("") }
     val prefix = query.trim().removePrefix("^").trim()
@@ -362,34 +354,75 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                 (hits==null || it.id in hits)
         }
     }
+    val ids = remember(current, covers) { current.map { it.id }.filter { it in covers } }
+    val info by key(dao, attempt, ids, previews) {
+        produceState<Map<String, LibraryInfo>>(emptyMap()) {
+            try {
+                for (batch in ids.chunked(64)) {
+                    val next = withContext(Dispatchers.IO) {
+                        inspectPages(dao.pagePaths(batch).groupBy { it.documentId })
+                    }
+                    value = value + next
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { pageError = true }
+        }
+    }
     val types=remember(current,info){ current.flatMap { info[it.id]?.formats.orEmpty() }.toSortedSet() }
-    val collectionFiltered=remember(current,smartCollection,catalog,groups) {
+    // OCR is fetched for one document at a time, only in an explicit smart collection.
+    val inferred by key(dao, attempt, ids, smartCollection, catalog.tags) {
+        produceState<Set<String>>(emptySet()) {
+            if (smartCollection != "all" && smartCollection != "expiring") {
+                try {
+                    dao.previews().collect {
+                        value = withContext(Dispatchers.Default) {
+                            ids.filterTo(mutableSetOf()) { id ->
+                                smartCollection !in catalog.tags[id].orEmpty() &&
+                                    dao.ocrLines(id).joinToString("\n").let { text ->
+                                        text.isNotBlank() && smartCollection in
+                                            ai.tahadeab.aravision.core.common.DocumentIntelligence.analyze(text).tags
+                                    }
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { pageError = true }
+            }
+        }
+    }
+    val collectionFiltered=remember(current,smartCollection,catalog,inferred) {
         if(smartCollection=="all") current
         else if(smartCollection=="expiring") {
             val now=System.currentTimeMillis()
             current.filter { ai.tahadeab.aravision.core.common.DocumentIntelligence.isExpiringWithin(it.expiryEpochMs,60L,now) }
-        } else {
-            current.filter { doc ->
-                val tagSet=catalog.tags[doc.id].orEmpty()
-                if(smartCollection in tagSet) true
-                else {
-                    val text=groups[doc.id].orEmpty().mapNotNull { it.ocrText }.joinToString("\n")
-                    text.isNotBlank() && smartCollection in ai.tahadeab.aravision.core.common.DocumentIntelligence.analyze(text).tags
-                }
-            }
-        }
+        } else current.filter { smartCollection in catalog.tags[it.id].orEmpty() || it.id in inferred }
     }
-    val shown=remember(collectionFiltered,info,query,format,order,stars,onlyStars,catalog,indexed) {
-        libraryResults(if(onlyStars) collectionFiltered.filter { it.id in stars } else collectionFiltered,
+    val shown=remember(collectionFiltered,info,query,format,order,onlyStars,catalog,indexed) {
+        libraryResults(if(onlyStars) collectionFiltered.filter { it.favorite } else collectionFiltered,
             info,if(indexed!=null) "" else query,format,order,catalog.tags)
     }
     fun finishSelection(){ selection=emptySet(); selecting=false }
     fun move(destination:Int){
-        trash=if(destination==2)trash+selection else trash-selection
-        if(destination!=2 && folder!=2) archived=if(destination==1) archived+selection else archived-selection
-        prefs.edit().putStringSet("trash",trash).putStringSet("archived",archived).apply()
-        finishSelection()
+        val targets = selection.toList()
+        copying = true
+        scope.launch {
+            try {
+                dao.moveDocuments(targets, destination)
+                finishSelection()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
+            finally { copying = false }
+        }
     }
+    fun favorite(doc: DocumentEntity, enabled: Boolean) {
+        scope.launch {
+            try { dao.setFavorite(doc.id, enabled) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
+        }
+    }
+    suspend fun selectedPages(targets: List<DocumentEntity>) =
+        targets.associate { it.id to dao.pages(it.id) }
     val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
     val columns=if(grid && LocalDensity.current.fontScale<1.5f) GridCells.Adaptive(148.dp) else GridCells.Fixed(1)
     val locale=LocalConfiguration.current.locales[0]
@@ -492,7 +525,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                         val targets=docs.filter { it.id in selection }
                         copying=true
                         scope.launch {
-                            try { shareDocuments(ctx,targets,groups); finishSelection() }
+                            try { shareDocuments(ctx,targets,selectedPages(targets)); finishSelection() }
                             catch(e:CancellationException){ throw e }
                             catch(_:Exception){ Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
                             catch(_:OutOfMemoryError){ Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
@@ -507,7 +540,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                         copying=true
                         scope.launch {
                             try {
-                                withContext(NonCancellable+Dispatchers.IO){ copyDocuments(ctx,dao,targets,groups) }
+                                withContext(NonCancellable+Dispatchers.IO){ copyDocuments(ctx,dao,targets,selectedPages(targets)) }
                                 finishSelection()
                             } catch(_:Exception){Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show()}
                             finally {copying=false}
@@ -516,12 +549,12 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                 }
             }
         }
-        if(failed || pageError || loading || pages==null || shown.isEmpty()) {
+        if(failed || pageError || loading || previews==null || shown.isEmpty()) {
             item(span={GridItemSpan(maxLineSpan)}) {
                 when {
                     failed || pageError -> AraErrorState(stringResource(R.string.error_db),
                         stringResource(R.string.home_retry)){ attempt++;retry() }
-                    loading || pages==null -> AraLoadingState(stringResource(R.string.loading))
+                    loading || previews==null -> AraLoadingState(stringResource(R.string.loading))
                     docs.isEmpty() -> AraEmptyState(stringResource(R.string.empty),stringResource(R.string.home_hint))
                     else -> Text(stringResource(R.string.nothing))
                 }
@@ -534,7 +567,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                 details?.bytes?.let { android.text.format.Formatter.formatShortFileSize(ctx,it) },
                 dateFormat.format(Date(doc.updatedAt))
             ).joinToString(" · ")
-            val cover=groups[doc.id]?.firstOrNull()?.let { it.processedPath?:it.originalPath }
+            val cover=covers[doc.id]?.coverPath
             AraDocumentCard(doc.title,metadata,grid=grid,selected=doc.id in selection,thumbnail={
                 if(hide) Icon(Icons.Default.Lock,null)
                 else if(cover!=null) Picture(cover,if(grid)384 else 160)
@@ -545,11 +578,10 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     IconButton(onClick = { labelTarget = doc }) {
                         Icon(Icons.Default.Edit, stringResource(R.string.sc_pick_label), tint = MaterialTheme.colorScheme.outline)
                     }
-                    IconToggleButton(doc.id in stars,{on->
-                        stars=if(on)stars+doc.id else stars-doc.id
-                        prefs.edit().putStringSet("stars",stars).apply()
+                    IconToggleButton(doc.favorite,{on->
+                        favorite(doc,on)
                     }) {Icon(Icons.Default.Star,stringResource(R.string.starred),
-                        tint=if(doc.id in stars)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
+                        tint=if(doc.favorite)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)}
                 }
             }) {
                 if(!selecting) {

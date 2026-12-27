@@ -24,7 +24,7 @@ internal suspend fun recoverCopies(root: File, dao: LibraryDao) = copyLock.withL
         it.name.matches(batchName) && !Files.isSymbolicLink(it.toPath()) && it.isDirectory
     }
     if (candidates.isEmpty()) return@withLock
-    val live = dao.allPages().first().flatMap { listOfNotNull(it.originalPath,it.processedPath) }
+    val live = dao.referencedPaths()
         .map { File(it).canonicalFile.parentFile }.toSet()
     candidates.filter { it.canonicalFile !in live }.forEach { dir ->
         val files = dir.listFiles() ?: return@forEach
@@ -71,7 +71,7 @@ internal suspend fun copyDocuments(context: Context, dao: LibraryDao, docs: List
             var number = 2
             var name: String
             do { name = doc.title.take(145) + " (" + number++ + ")" } while (!names.add(name.lowercase()))
-            doc.copy(id=uid,title=name,updatedAt=System.currentTimeMillis())
+            doc.copy(id=uid,title=name,updatedAt=System.currentTimeMillis(),favorite=false,archived=false,trashed=false)
         }
         submitting = true
         dao.restore(copies,pages)

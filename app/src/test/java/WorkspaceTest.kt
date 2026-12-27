@@ -25,7 +25,22 @@ class WorkspaceTest {
     private val saved=java.util.concurrent.CopyOnWriteArrayList<PageEntity>()
     private val documents=kotlinx.coroutines.flow.MutableStateFlow(emptyList<DocumentEntity>())
     private val dao=object:LibraryDao {
-        override fun allPages()=flowOf(emptyList<PageEntity>())
+        override suspend fun setFavorite(id: String, enabled: Boolean) {
+            documents.value = documents.value.map { if (it.id == id) it.copy(favorite = enabled) else it }
+        }
+        override suspend fun moveBatch(ids: List<String>, destination: Int) {
+            documents.value = documents.value.map {
+                if (it.id !in ids) it else it.copy(trashed = destination == 2,
+                    archived = if (destination == 2 || it.trashed) it.archived else destination == 1)
+            }
+        }
+        override suspend fun previewsFor(ids: List<String>) = emptyList<DocumentPreview>()
+        override fun previews() = flowOf(emptyList<DocumentPreview>())
+        override suspend fun coverPath(id: String): String? = null
+        override suspend fun pagePaths(ids: List<String>) = emptyList<LibraryPagePath>()
+        override suspend fun referencedPaths() = emptyList<String>()
+        override suspend fun ocrLines(id: String) = emptyList<String>()
+        override fun allPages(): kotlinx.coroutines.flow.Flow<List<PageEntity>> = error("Rendering must never load all OCR pages")
         override fun recent()=documents
         override fun count()=flowOf(0)
         override suspend fun cover(id:String):PageEntity?=null

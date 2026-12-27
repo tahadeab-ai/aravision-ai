@@ -23,7 +23,9 @@ class BackupTest {
             dao.save(DocumentEntity(id,"Book",3),listOf(PageEntity(UUID.randomUUID().toString(),id,0,file.path)))
             org.move(listOf(id),org.create(org.create("","Books"),"Private"))
             org.replaceTags(listOf(id),"tag")
-            check(prefs.edit().putInt("theme",2).putStringSet("stars",setOf(id)).commit())
+            dao.setFavorite(id,true)
+            dao.moveDocuments(listOf(id),1)
+            check(prefs.edit().putInt("theme",2).commit())
             val pass="fixture-123456".toCharArray()
             val out=ByteArrayOutputStream()
             exportBackup(dao,org,prefs,root,File(c.noBackupFilesDir,"drafts"),"Draft",out,pass){}
@@ -41,6 +43,7 @@ class BackupTest {
             recoverCopies(root,dao)
             check(!orphan.exists() && dao.count().first()==2)
             val copy=dao.recent().first().single { it.id!=id }
+            check(copy.favorite && copy.archived && !copy.trashed)
             val path=File(dao.pages(copy.id).single().originalPath)
             check(path!=file && path.readBytes().contentEquals(file.readBytes()))
             check(org.labels().first().size==2 && org.placements().first().size==2 && org.folders().first().size==4)

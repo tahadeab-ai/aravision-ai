@@ -34,6 +34,14 @@ class DraftTest {
     private class Dao:LibraryDao {
         var failure:Exception?=null
         var rows=emptyList<PageEntity>()
+        override suspend fun setFavorite(id: String, enabled: Boolean) = Unit
+        override suspend fun moveBatch(ids: List<String>, destination: Int) = Unit
+        override suspend fun previewsFor(ids: List<String>) = emptyList<DocumentPreview>()
+        override fun previews() = flowOf(emptyList<DocumentPreview>())
+        override suspend fun coverPath(id: String): String? = null
+        override suspend fun pagePaths(ids: List<String>) = emptyList<LibraryPagePath>()
+        override suspend fun referencedPaths() = emptyList<String>()
+        override suspend fun ocrLines(id: String) = emptyList<String>()
         override fun allPages()=flowOf(rows)
         override fun recent()=flowOf(emptyList<DocumentEntity>())
         override fun count()=flowOf(0)

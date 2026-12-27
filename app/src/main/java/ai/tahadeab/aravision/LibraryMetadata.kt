@@ -1,7 +1,7 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.core.database.DocumentEntity
-import ai.tahadeab.aravision.core.database.PageEntity
+import ai.tahadeab.aravision.core.database.LibraryPagePath
 import android.graphics.BitmapFactory
 import java.io.File
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,7 +11,7 @@ internal data class LibraryInfo(val formats: Set<String>, val bytes: Long?)
 internal enum class LibraryOrder { DATE, NAME, SIZE }
 
 // Imported originals may have no suffix. Probe headers without allocating page bitmaps.
-internal suspend fun inspectPages(groups: Map<String, List<PageEntity>>) = groups.mapValues { (_, pages) ->
+internal suspend fun inspectPages(groups: Map<String, List<LibraryPagePath>>) = groups.mapValues { (_, pages) ->
     val formats = sortedSetOf<String>()
     var bytes = 0L
     var complete = true
