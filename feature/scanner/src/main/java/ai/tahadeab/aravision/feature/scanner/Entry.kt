@@ -653,6 +653,7 @@ private fun BatchActions(s:Session,r:Review){
     }
     TextButton(enabled=enabled && index>0,onClick={s.movePage(-1)}){Text(stringResource(R.string.move_earlier))}
     TextButton(enabled=enabled && !s.finalShot,onClick={s.movePage(1)}){Text(stringResource(R.string.move_later))}
+    TextButton(enabled=enabled && s.count < 50,onClick=s::duplicatePage){Text(stringResource(R.string.duplicate_scan))}
     TextButton(enabled=enabled,onClick={deleting=true}){Text(stringResource(R.string.delete_scan))}
     if(deleting) AlertDialog(onDismissRequest={deleting=false},
         title={Text(stringResource(R.string.delete_scan)+" "+(index+1)+"?")},

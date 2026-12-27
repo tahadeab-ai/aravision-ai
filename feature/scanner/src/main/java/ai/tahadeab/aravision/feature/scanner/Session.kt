@@ -288,6 +288,35 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
             }
         }
     }
+    // Explicit duplication is separate from automatic duplicate-capture rejection.
+    fun duplicatePage() = task {
+        require(mode == Mode.BATCH && !taking && !replacing && sources.size < 50)
+        val original = sources[cursor]
+        val target = store.target(doc)
+        val copy = target.resolveSibling(target.nameWithoutExtension + "." + original.file.extension)
+        val nextIndex = cursor + 1
+        var published = false
+        try {
+            withContext(Dispatchers.IO) {
+                store.validate(original)
+                require(copy.parentFile!!.usableSpace > original.file.length() + 1024L * 1024)
+                store.publish(copy) { out -> original.file.inputStream().use { it.copyTo(out) } }
+                check(store.digest(copy) == original.hash)
+            }
+            val duplicate = original.copy(file = copy, edit = original.edit?.let { it.copy(corners = it.corners.copyOf()) })
+            val updated = sources.toMutableList().apply { add(nextIndex, duplicate) }
+            val next = snapshot().copy(shots = updated, reviewing = true)
+            withContext(NonCancellable) {
+                draftQueue.transaction { store.write(next) }
+                published = true
+                sources.add(nextIndex, duplicate)
+                count = sources.size
+            }
+        } finally {
+            if (!published) copy.delete()
+        }
+    }
+
     fun movePage(delta:Int){
         val to=cursor+delta
         if(to !in sources.indices)return

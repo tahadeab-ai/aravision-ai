@@ -83,6 +83,28 @@ class DraftTest {
         }
         return Draft(id,Mode.BATCH,false,shots,1,true)
     }
+    @Test fun explicitDuplicateSurvivesRecoveryAndIndependentDeletion() {
+        val job = fixture()
+        store.write(job)
+        val session = Session(app,SavedStateHandle())
+        session.restore(Dao())
+        settle(session)
+        session.duplicatePage()
+        settle(session)
+        val restored = requireNotNull(store.read())
+        assertEquals(3,restored.shots.size)
+        val source = restored.shots[1]
+        val duplicate = restored.shots[2]
+        assertNotEquals(source.file,duplicate.file)
+        assertEquals(source.hash,duplicate.hash)
+        store.validate(duplicate)
+        session.deletePage()
+        settle(session)
+        assertFalse(source.file.exists())
+        store.validate(duplicate)
+        assertEquals(2,requireNotNull(store.read()).shots.size)
+    }
+
     @Test fun batchOrderFiltersRecoveryAndDeletion(){
         val job=fixture()
         store.write(job.copy(shots=job.shots.map { it.copy(edit=null) }))
