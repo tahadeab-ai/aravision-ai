@@ -47,6 +47,10 @@ class RuntimeNavigationTest {
         try {
             applySettings(2, 1)
             screen(name, dialog)
+            applySettings(2, 2)
+            screen("$name-en-dark", dialog)
+            applySettings(1, 1)
+            screen("$name-ar-light", dialog)
             applySettings(1, 2)
             val expected = when (name) {
                 "merge-pdf" -> "دمج ملفات PDF"
@@ -142,12 +146,24 @@ class RuntimeNavigationTest {
         try { exerciseNavigation() } finally { watchdog.interrupt() }
     }
     private fun exerciseNavigation(){
+        // Exercise CameraX explicitly. Play Services availability must not select a different test path.
+        ui.runOnIdle { context.getSharedPreferences("workspace", 0).edit().putInt("scanner_engine", 1).apply() }
+        ui.waitForIdle()
         checkPdf(context.cacheDir)
         waitText("AraVision AI")
         val buttons=listOf("Import photos","Import files","Scan document").map {ui.onNodeWithText(it).assertHasClickAction()}
         separate(*buttons.toTypedArray())
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
+        paired("home")
+        ui.onNodeWithText("Ask Documents").performScrollTo().performClick()
+        ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        paired("chat-empty",true)
+        back()
+        ui.onNodeWithText("Translate").performScrollTo().performClick()
+        ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        paired("translation",true)
+        back()
         trace("merge-click")
         val merge=ui.onNodeWithText("Merge PDFs").assertIsDisplayed().assertHasClickAction()
         trace("merge-visible")
@@ -178,6 +194,7 @@ class RuntimeNavigationTest {
         back()
         destination("Library")
         library("02-library")
+        paired("library-empty")
         trace("library-back")
         back()
         ui.onNodeWithTag("nav-Home").assertIsSelected()
@@ -198,12 +215,18 @@ class RuntimeNavigationTest {
         tap("English")
         tap("Light")
         screen("settings-en-light")
+        paired("settings")
+        ui.onNodeWithText("AI and models").performScrollTo().performClick()
+        ui.onNodeWithText("Offline readiness").performScrollTo().assertIsDisplayed()
+        paired("model-manager")
+        ui.onNodeWithText("Back to settings").performScrollTo().performClick()
         ui.onNodeWithText("App updates").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()
         ui.onNodeWithText("Open-source licenses").performScrollTo().assertIsDisplayed()
         screen("settings-about-light")
         destination("Tools")
         screen("tools-en-light")
+        paired("tools")
         ui.onNodeWithText("Book").performScrollTo().performClick()
         ui.onNodeWithText("Allow camera").assertIsDisplayed()
         back()
