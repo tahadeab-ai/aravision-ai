@@ -566,14 +566,15 @@ private fun PackCard(wifiOnly: Boolean) {
         catch(_:Exception) { failure=R.string.model_invalid }
     }
     fun run(remove:Boolean) {
-        if (!remove && bytes != VlmFiles.total && !networkAllowed(context, wifiOnly)) return
+        val verifyOnly = !remove && bytes == VlmFiles.total && failure != R.string.model_invalid
+        if (!remove && !verifyOnly && !networkAllowed(context, wifiOnly)) return
         failure=0
         verified=false
         task=scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     if(remove) VlmFiles.delete(root)
-                    else if (bytes == VlmFiles.total && VlmFiles.isVerifiedInstalled(root)) {
+                    else if (verifyOnly) {
                         check(VlmFiles.verify(root, coroutineContext.job))
                     } else VlmFiles.install(root,requireNotNull(coroutineContext[kotlinx.coroutines.Job])) { bytes=it }
                 }
@@ -602,7 +603,7 @@ private fun PackCard(wifiOnly: Boolean) {
             if (executable) OutlinedButton({run(false)}) {
                 Text(stringResource(when(bytes) {
                     0L -> R.string.detector_download
-                    VlmFiles.total -> R.string.model_check
+                    VlmFiles.total -> if (failure == R.string.model_invalid) R.string.detector_download else R.string.model_check
                     else -> R.string.model_partial
                 }))
             }
@@ -630,6 +631,7 @@ private fun ConfirmRemoval(name: String, dismiss: () -> Unit, remove: () -> Unit
 
 @Composable
 private fun ModelReadiness() {
+    val displayLocale = LocalConfiguration.current.locales[0]
     val ctx = LocalContext.current
     val prefs = remember(ctx) { ctx.getSharedPreferences("workspace", 0) }
     var wifi by remember { mutableStateOf(prefs.getBoolean("model_wifi", true)) }
@@ -705,7 +707,7 @@ private fun ModelReadiness() {
         val packs = installed
         if (packs == null) Detail(stringResource(R.string.models_unknown))
         else for (code in TranslationModels.codes) {
-            val label = java.util.Locale.forLanguageTag(code).getDisplayLanguage(ctx.resources.configuration.locales[0])
+            val label = java.util.Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(label,Modifier.weight(1f))
                 TextButton({ if (code in packs) remove=code else perform(code,false) }, enabled=task==null) {
@@ -716,7 +718,7 @@ private fun ModelReadiness() {
     }
     remove?.let { code ->
         val name = if (code=="ocr") stringResource(R.string.models_ocr)
-            else java.util.Locale.forLanguageTag(code).getDisplayLanguage(ctx.resources.configuration.locales[0])
+            else java.util.Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
         ConfirmRemoval(name, { remove=null }) { remove=null; perform(code,true) }
     }
 }

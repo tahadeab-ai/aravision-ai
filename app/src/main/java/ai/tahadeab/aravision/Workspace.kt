@@ -762,7 +762,7 @@ internal fun workspaceString(@androidx.annotation.StringRes id: Int, vararg args
     return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
 }
 
-private fun authenticateVault(host:androidx.fragment.app.FragmentActivity,ctx:Context,success:()->Unit) {
+internal fun authenticateVault(host:androidx.fragment.app.FragmentActivity,ctx:Context,success:()->Unit) {
     val prompt=androidx.biometric.BiometricPrompt(host,androidx.core.content.ContextCompat.getMainExecutor(host),
         object:androidx.biometric.BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result:androidx.biometric.BiometricPrompt.AuthenticationResult) {

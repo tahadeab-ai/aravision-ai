@@ -43,6 +43,7 @@ internal fun StructuredExtractDialog(
     initialDocId: String? = null,
     initialTitle: String = "",
     initialText: String = "",
+    onCsvSaved: (() -> Unit)? = null,
     close: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -159,7 +160,7 @@ internal fun StructuredExtractDialog(
     }
 
     LaunchedEffect(dao, initialDocId) {
-        if (dao != null) {
+        if (dao != null && onCsvSaved == null) {
             docs = runCatching { dao.toolDocuments(ctx) }.getOrDefault(emptyList())
             val pickId = initialDocId ?: docs.firstOrNull()?.id
             if (initialText.isBlank() && pickId != null) {
@@ -203,6 +204,7 @@ internal fun StructuredExtractDialog(
                         tmp.delete()
                     }
                 }
+                onCsvSaved?.invoke()
                 statusRes = R.string.cv_done
             } catch (_: Exception) {
                 statusRes = R.string.cv_fail

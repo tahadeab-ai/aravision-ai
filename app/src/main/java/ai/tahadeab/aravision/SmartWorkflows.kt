@@ -70,9 +70,14 @@ internal fun SmartWorkflowsDialog(
     var docs by remember { mutableStateOf<List<DocumentEntity>>(emptyList()) }
     var selectedDocId by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
+    var workflowJob by remember { mutableStateOf<Job?>(null) }
+    var contractReview by remember { mutableStateOf<String?>(null) }
+    var confirmVault by remember { mutableStateOf(false) }
+    var reviewTitle by remember { mutableStateOf("") }
     var statusRes by remember { mutableIntStateOf(0) }
 
     var pendingFile by remember { mutableStateOf<File?>(null) }
+    DisposableEffect(Unit) { onDispose { pendingFile?.delete() } }
     var pendingMime by remember { mutableStateOf("application/octet-stream") }
     var pendingName by remember { mutableStateOf("output") }
 
@@ -162,16 +167,19 @@ internal fun SmartWorkflowsDialog(
                 combined.append(txt)
             }
         }
+        check(combined.isNotBlank())
         return pages to combined.toString()
     }
 
     fun runWorkflow() {
         val doc = docs.firstOrNull { it.id == selectedDocId } ?: return
         if (running) return
+        pendingFile?.delete()
+        pendingFile = null
         running = true
         statusRes = 0
         steps = initialSteps(workflow)
-        scope.launch {
+        workflowJob = scope.launch {
             var currentStep = 0
             try {
                 when (workflow) {
@@ -182,22 +190,8 @@ internal fun SmartWorkflowsDialog(
 
                         currentStep = 1
                         updateStep(1, StepStatus.RUNNING)
-                        val extracted = withContext(Dispatchers.Default) {
-                            StructuredExtractor.extract(text, doc.title)
-                        }
-                        updateStep(1, StepStatus.DONE)
-
-                        currentStep = 2
-                        updateStep(2, StepStatus.RUNNING)
-                        val csvFile = withContext(Dispatchers.IO) {
-                            File.createTempFile("wf-invoice-", ".csv", ctx.cacheDir).also {
-                                it.writeText(StructuredExtractor.toCsv(listOf(extracted)), Charsets.UTF_8)
-                            }
-                        }
-                        pendingFile = csvFile
-                        pendingMime = "text/csv"
-                        pendingName = "${doc.title}.csv"
-                        updateStep(2, StepStatus.DONE)
+                        check(text.isNotBlank())
+                        // The review dialog owns CSV creation, using the final edited values.
                         openExtractDocId = doc.id
                         openExtractTitle = doc.title
                         openExtractText = text
@@ -285,15 +279,9 @@ internal fun SmartWorkflowsDialog(
                             appendLine()
                             appendLine(translated)
                         }
-                        val docxFile = withContext(Dispatchers.IO) {
-                            File.createTempFile("wf-contract-", ".docx", ctx.cacheDir).also {
-                                DocxWriter.write(it, doc.title, bilingualBody)
-                            }
-                        }
-                        pendingFile = docxFile
-                        pendingMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        pendingName = "${doc.title}_bilingual.docx"
-                        updateStep(2, StepStatus.DONE)
+                        check(translated.isNotBlank())
+                        reviewTitle = doc.title
+                        contractReview = bilingualBody
                     }
                     WorkflowKind.ID_TO_VAULT -> {
                         updateStep(0, StepStatus.RUNNING)
@@ -306,6 +294,8 @@ internal fun SmartWorkflowsDialog(
                     }
                 }
             } catch (e: CancellationException) {
+                statusRes = R.string.cv_cancelled
+                steps = initialSteps(workflow)
                 throw e
             } catch (_: Exception) {
                 updateStep(currentStep, StepStatus.FAILED)
@@ -316,14 +306,89 @@ internal fun SmartWorkflowsDialog(
         }
     }
 
+    if (confirmVault) {
+        val target = docs.firstOrNull { it.id == selectedDocId }
+        AlertDialog(onDismissRequest = { confirmVault = false },
+            title = { Text(stringResource(R.string.vault_title)) },
+            text = {
+                Column {
+                    Text(target?.title.orEmpty())
+                    Text(stringResource(R.string.vault_note))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = target != null, onClick = {
+                    confirmVault = false
+                    val host = generateSequence<Context>(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                        .filterIsInstance<androidx.fragment.app.FragmentActivity>().firstOrNull()
+                    if (host == null) statusRes = R.string.cv_fail
+                    else authenticateVault(host, ctx) { runWorkflow() }
+                }) { Text(stringResource(R.string.wf_step_encrypt)) }
+            },
+            dismissButton = { TextButton({ confirmVault = false }) { Text(stringResource(R.string.pdf_cancel)) } })
+        return
+    }
+    if (contractReview != null) {
+        fun dismissReview() {
+            contractReview = null
+            updateStep(2, StepStatus.PENDING)
+        }
+        AlertDialog(onDismissRequest = { if (!running) dismissReview() },
+            title = { Text(stringResource(R.string.wf_step_export)) },
+            text = { OutlinedTextField(contractReview.orEmpty(), { contractReview = it },
+                enabled = !running, minLines = 5, maxLines = 14) },
+            confirmButton = {
+                TextButton(enabled = !running && !contractReview.isNullOrBlank(), onClick = {
+                    val body = contractReview.orEmpty()
+                    running = true
+                    workflowJob = scope.launch {
+                        var partial: File? = null
+                        try {
+                            pendingFile = withContext(Dispatchers.IO) {
+                                File.createTempFile("wf-contract-", ".docx", ctx.cacheDir).also {
+                                    partial = it
+                                    DocxWriter.write(it, reviewTitle, body)
+                                }
+                            }
+                            partial = null
+                            pendingName = "${reviewTitle}_bilingual.docx"
+                            pendingMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            contractReview = null
+                            updateStep(2, StepStatus.DONE)
+                        } catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) {
+                            contractReview = null
+                            statusRes = R.string.cv_fail
+                            updateStep(2, StepStatus.FAILED)
+                        } finally {
+                            partial?.delete()
+                            running = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.wf_step_export)) }
+            },
+            dismissButton = { TextButton(enabled = !running, onClick = ::dismissReview) { Text(stringResource(R.string.pdf_cancel)) } })
+        return
+    }
+
     if (openExtractDocId != null) {
         StructuredExtractDialog(
             dao = dao,
             initialDocId = openExtractDocId,
             initialTitle = openExtractTitle,
             initialText = openExtractText,
-            close = { openExtractDocId = null },
+            onCsvSaved = {
+                updateStep(1, StepStatus.DONE)
+                updateStep(2, StepStatus.DONE)
+                statusRes = R.string.cv_done
+                openExtractDocId = null
+            },
+            close = {
+                openExtractDocId = null
+                updateStep(1, StepStatus.PENDING)
+            },
         )
+        return
     }
 
     Dialog(
@@ -346,7 +411,10 @@ internal fun SmartWorkflowsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(stringResource(workflow.titleRes), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            TextButton(enabled = !running, onClick = close) { Text(stringResource(R.string.close)) }
+                            TextButton(enabled = !running || workflow != WorkflowKind.ID_TO_VAULT,
+                                onClick = { if (running) workflowJob?.cancel() else close() }) {
+                                Text(stringResource(if (running) R.string.pdf_cancel else R.string.close))
+                            }
                         }
 
                         if (docs.isEmpty()) {
@@ -361,7 +429,15 @@ internal fun SmartWorkflowsDialog(
                                     FilterChip(
                                         selected = selectedDocId == d.id,
                                         enabled = !running,
-                                        onClick = { selectedDocId = d.id },
+                                        onClick = {
+                                            if (selectedDocId != d.id) {
+                                                pendingFile?.delete()
+                                                pendingFile = null
+                                                steps = initialSteps(workflow)
+                                                statusRes = 0
+                                            }
+                                            selectedDocId = d.id
+                                        },
                                         label = { Text(d.title, maxLines = 1) },
                                     )
                                 }
@@ -398,7 +474,9 @@ internal fun SmartWorkflowsDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 enabled = !running && selectedDocId != null,
-                                onClick = ::runWorkflow,
+                                onClick = {
+                                    if (workflow == WorkflowKind.ID_TO_VAULT) confirmVault = true else runWorkflow()
+                                },
                             ) { Text(stringResource(R.string.wf_run)) }
                             pendingFile?.let {
                                 OutlinedButton(onClick = { runCatching { saveLauncher.launch(pendingName) } }) {
