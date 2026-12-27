@@ -4,6 +4,30 @@ from zipfile import ZipFile
 import re,sys,os
 from apk_security import check_entries
 
+def verify_model_pins():
+    """Check committed metadata only. Downloaded bytes are verified at installation."""
+    opencv = Path("core/opencv/src/main/java/ai/tahadeab/aravision/core/opencv")
+    detector = (opencv / "DetectorModels.kt").read_text(encoding="utf-8")
+    vlm = (opencv / "VlmFiles.kt").read_text(encoding="utf-8")
+    manifest = Path("core/common/src/main/java/ai/tahadeab/aravision/core/common/VlmManifest.kt").read_text(encoding="utf-8")
+    for source, prefix, count in (
+        (detector, "https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn/resolve/", 2),
+        (detector, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/", 2),
+        (vlm, "https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf/resolve/", 3),
+    ):
+        refs = re.findall(re.escape(prefix) + r"([a-f0-9]{40})/", source)
+        assert len(refs) == 1 and f'const val revision = "{refs[0][:8]}"' in source, prefix
+        print(f"{prefix}{refs[0]} ({count} files)")
+    hashes = re.findall(r'"([0-9a-f]{64})"', detector + manifest)
+    assert len(hashes) == len(set(hashes)) == 7, "Expected seven distinct SHA-256 pins"
+    sizes = re.findall(r"_BYTES = ([1-9]\d*)L", manifest)
+    assert len(sizes) == 3 and manifest.count("Pin(") == 4, "Invalid VLM manifest"
+    assert len(re.findall(r'Triple\("(?:ara|eng)\.traineddata",\s*[1-9]\d*L,', detector)) == 2
+    assert re.search(r"DetectorPins\([^)]*?\b[1-9]\d*L,\s*[1-9]\d*L\s*\)", detector)
+
+
+verify_model_pins()
+
 for module in ('app','feature/scanner'):
     folder = Path(module)/'src/main'
     keys=[]

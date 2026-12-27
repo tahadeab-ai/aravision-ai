@@ -61,7 +61,7 @@ class StudioNavigationTest {
         click(R.string.home_more)
         ui.onNodeWithTag("nav-Tools").assertIsSelected()
         ui.onNodeWithTag("tools-search").performTextInput("Book")
-        ui.onNodeWithText("Book").assertIsDisplayed()
+        ui.onNode(hasText("Book") and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
         ui.onNodeWithText("Merge PDFs").assertDoesNotExist()
         ui.onNodeWithTag("favorite-book").performClick().assertIsOn()
         ui.onNodeWithTag("tools-search").performTextClearance()

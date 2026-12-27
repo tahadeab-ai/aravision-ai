@@ -21,7 +21,6 @@ AraVision AI **v1.0.0** includes or integrates the following open-source librari
 |---|---|---|---|
 | **PDFBox-Android** | `com.tom-roush:pdfbox-android:2.0.27.0` (`:core:pdf`) | Apache-2.0 | [TomRoush/PdfBox-Android](https://github.com/TomRoush/PdfBox-Android) — PDF generation, merge, split, encryption, searchable text layer, and destructive redaction |
 | **ZXing Core** | `com.google.zxing:core:3.5.3` (`:app`) | Apache-2.0 | [zxing/zxing](https://github.com/zxing/zxing) — offline QR & barcode decoding and generation |
-| **Haze & Haze Materials** | `dev.chrisbanes.haze:haze:1.6.1`, `haze-materials:1.6.1` (`:app`) | Apache-2.0 | [chrisbanes/haze](https://github.com/chrisbanes/haze) — Compose blur and glassmorphism effects |
 | **Dagger Hilt** | `com.google.dagger:hilt-android:2.56.2`, `hilt-compiler:2.56.2` (`:app`) | Apache-2.0 | [google/dagger](https://github.com/google/dagger) — dependency injection |
 | **Kotlinx Coroutines** | `kotlinx-coroutines-android:1.10.2` (`:core:opencv`), `kotlinx-coroutines-play-services:1.9.0` (`:core:inference`) | Apache-2.0 | [Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) |
 
@@ -62,6 +61,15 @@ AraVision AI **ships zero model weights in Git or the APK**. All AI model weight
 | **Tesseract `ara+eng` fast models** | `tesseract-ocr/tessdata_fast` (pinned revision) | **Apache-2.0** | Optional offline Arabic + English OCR language data (~5.5 MB). |
 
 ---
+
+## Offline pack audit
+
+Run `python scripts/verify.py` from the repository root to check the pinned
+revisions, artifact counts, positive byte sizes and digest formats without
+downloading weights. The detector, OCR and VLM packs are optional. License
+labels above describe the recorded upstream terms. Recheck the exact revision
+and any base model obligations before redistributing a pack. A passing
+structural check does not establish redistribution rights or model accuracy.
 
 ## Test-Only Dependencies
 

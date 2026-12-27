@@ -51,9 +51,8 @@ Apply safe drawing and IME insets once using consumed insets. Keep thumbnail
 and camera geometry independent of RTL. Supply localized strings from the host.
 
 AraGlassSurface uses a 1dp highlight, 0 or 4dp shadow and a near-opaque tint.
-An optional aligned static backdrop can be blurred at 12dp on API 31+.
-Older and low-RAM devices get opaque surfaces. Never pass preview frames,
-scrolling lists or an entire screen into the blur slot. Use one layer per panel.
+The background is a cached static gradient. Raised controls use a tint without live blur.
+Use opaque surfaces for dense content and a single layer per panel.
 Press feedback runs for 120ms, selection for 180ms and progress for 240ms.
 Use Material sheet, ripple and busy indicator motion with system animation scale.
 Compose busy indicators only while work is pending.
