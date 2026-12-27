@@ -248,18 +248,43 @@ import kotlinx.coroutines.*
                     TextButton({zoom+=.5f},enabled=zoom<4){Text("+")}
                 }
                 AraGlassSurface {
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        MarkupTool.values().forEach { item ->
-                            FilterChip(tool==item,{
-                                message=""
-                                when(item){
-                                    MarkupTool.Signature -> pad=true
-                                    MarkupTool.Image -> runCatching { image.launch(arrayOf("image/*")) }.onFailure { message=ctx.getString(R.string.edit_no_file_picker) }
-                                    MarkupTool.Numbers -> insert(Mark(-1,item,listOf(Offset(.42f,.93f),Offset(.58f,.98f))))
-                                    else -> {tool=item;input="";selected=-1}
+                    var menu by remember { mutableStateOf(false) }
+                    fun enabled(item: MarkupTool) = !busy && (!maxed || item==MarkupTool.Move || item==MarkupTool.Pan) &&
+                        (item!=MarkupTool.Image || images<3) && (item!=MarkupTool.Numbers || marks.none { it.page==-1 })
+                    fun choose(item: MarkupTool) {
+                        menu = false
+                        message = ""
+                        when (item) {
+                            MarkupTool.Signature -> pad=true
+                            MarkupTool.Image -> runCatching { image.launch(arrayOf("image/*")) }
+                                .onFailure { message=ctx.getString(R.string.edit_no_file_picker) }
+                            MarkupTool.Numbers -> insert(Mark(-1,item,listOf(Offset(.42f,.93f),Offset(.58f,.98f))))
+                            else -> { tool=item; input=""; selected=-1 }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=Ara.sm),
+                        verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        val quick = listOf(MarkupTool.Move, MarkupTool.Pan, MarkupTool.Pen)
+                        quick.forEach { item ->
+                            val label = labels[item.ordinal]
+                            val modifier = Modifier.weight(1f).heightIn(min=Ara.target)
+                            if (tool == item) FilledTonalButton({choose(item)},modifier,enabled=enabled(item),
+                                contentPadding=PaddingValues(Ara.xs)) { Text(label) }
+                            else TextButton({choose(item)},modifier,enabled=enabled(item),
+                                contentPadding=PaddingValues(Ara.xs)) { Text(label) }
+                        }
+                        Box(Modifier.weight(1.5f)) {
+                            TextButton({ menu=true },Modifier.fillMaxWidth(),enabled=!busy,
+                                contentPadding=PaddingValues(Ara.xs)) {
+                                Text(if (tool in quick) ctx.getString(R.string.home_more) else labels[tool.ordinal],
+                                    maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                            DropdownMenu(menu,{menu=false}) {
+                                MarkupTool.values().filterNot { it in quick }.forEach { item ->
+                                    DropdownMenuItem(text={ Text(labels[item.ordinal]) },enabled=enabled(item),
+                                        onClick={choose(item)})
                                 }
-                            },{Text(labels[item.ordinal])},enabled=!busy && (!maxed || item==MarkupTool.Move || item==MarkupTool.Pan)
-                                && (item!=MarkupTool.Image || images<3) && (item!=MarkupTool.Numbers || marks.none {it.page==-1}))
+                            }
                         }
                     }
                 }

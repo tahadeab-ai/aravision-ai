@@ -74,13 +74,11 @@ fi
 adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. runtime-evidence/ || true
 grep -E 'FAILED|AssertionError|Caused by:|Exception:|[A-Za-z]+\.(kt|java):[0-9]+|tests completed|All tests passed|OK \(' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
 if [ "$status" -ne 0 ]; then exit "$status"; fi
-for route in home library-empty tools settings chat-empty translation model-manager merge-pdf book-gutter crop-adjusted enhance-adjusted library-list library-grid pdf-settings pdf-viewer pdf-thumbnails scanner-batch document pdf-editor; do
+for route in home-empty library-empty tools settings chat-empty translation model-manager merge-pdf book-gutter crop-adjusted enhance-adjusted library-list library-grid pdf-settings pdf-viewer pdf-thumbnails scanner-batch document pdf-editor; do
     test -s "runtime-evidence/$route.png"
     test -s "runtime-evidence/$route-ar-dark.png"
-    if [ "$route" != pdf-editor ]; then
-        test -s "runtime-evidence/$route-en-dark.png"
-        test -s "runtime-evidence/$route-ar-light.png"
-    fi
+    test -s "runtime-evidence/$route-en-dark.png"
+    test -s "runtime-evidence/$route-ar-light.png"
 done
 test "$(find runtime-evidence -name '0*.png' | wc -l)" -eq 9
 pkg=ai.tahadeab.aravision.emulator

@@ -68,6 +68,17 @@ class RuntimeNavigationTest {
     private fun screen(name:String, dialog:Boolean=false) {
         trace(name)
         if(name!="08-granted" && name!="scanner-landscape" && name!="live-failure") ui.waitForIdle()
+        // Semantics can update before SurfaceFlinger presents the new locale or palette.
+        if (!name.startsWith("live-") && name != "08-granted" && name != "scanner-landscape") {
+            val presented = java.util.concurrent.CountDownLatch(1)
+            val activity = ui.activity
+            instrumentation.runOnMainSync {
+                val root = activity.window.decorView
+                root.postOnAnimation { root.postOnAnimation { root.postOnAnimation { presented.countDown() } } }
+                root.postInvalidateOnAnimation()
+            }
+            check(presented.await(3, java.util.concurrent.TimeUnit.SECONDS)) { "No frame after $name" }
+        }
         // PixelCopy of the Compose root omits camera SurfaceView and can
         // invalidate a live backdrop layer. Capture the complete display.
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -114,21 +125,25 @@ class RuntimeNavigationTest {
                 ui.onNodeWithText("Save copy").assertIsNotEnabled()
                 tap("Redo")
                 ui.onNodeWithText("Save copy").assertIsEnabled()
-                ui.activityRule.scenario.onActivity { activity ->
-                    val config = android.content.res.Configuration(activity.resources.configuration).apply {
-                        setLocale(java.util.Locale("ar"))
+                for (suffix in listOf("en-dark", "ar-light", "ar-dark")) {
+                    val arabic = suffix.startsWith("ar")
+                    val dark = suffix.endsWith("dark")
+                    ui.activityRule.scenario.onActivity { activity ->
+                        val config = android.content.res.Configuration(activity.resources.configuration).apply {
+                            setLocale(java.util.Locale(if (arabic) "ar" else "en"))
+                        }
+                        val localized = android.view.ContextThemeWrapper(activity, 0).apply { applyOverrideConfiguration(config) }
+                        activity.setContent {
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalContext provides localized,
+                                androidx.compose.ui.platform.LocalConfiguration provides config,
+                                androidx.compose.ui.platform.LocalLayoutDirection provides if (arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+                            ) { AraTheme(dark) { PdfEditor(session,source,0){} } }
+                        }
                     }
-                    val localized = android.view.ContextThemeWrapper(activity, 0).apply { applyOverrideConfiguration(config) }
-                    activity.setContent {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            androidx.compose.ui.platform.LocalContext provides localized,
-                            androidx.compose.ui.platform.LocalConfiguration provides config,
-                            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                        ) { AraTheme(true) { PdfEditor(session,source,0){} } }
-                    }
+                    ui.waitUntil(15000){ui.onAllNodesWithTag("editor-page").fetchSemanticsNodes().isNotEmpty()}
+                    screen("pdf-editor-$suffix",true)
                 }
-                ui.waitUntil(15000){ui.onAllNodesWithTag("editor-page").fetchSemanticsNodes().isNotEmpty()}
-                screen("pdf-editor-ar-dark",true)
             }
         } finally { source.delete();rotated.delete();output.delete() }
     }
@@ -155,7 +170,7 @@ class RuntimeNavigationTest {
         separate(*buttons.toTypedArray())
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
-        paired("home")
+        paired("home-empty")
         ui.onNodeWithContentDescription("Ask Documents").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
         paired("chat-empty",true)
