@@ -21,6 +21,19 @@ import ai.tahadeab.aravision.feature.scanner.decode
 import kotlinx.coroutines.*
 import java.io.File
 
+/** Only public document thumbnails. Never retain decrypted vault previews. */
+internal object DocumentThumbnails {
+    private data class Key(val path: String, val limit: Int, val size: Long, val modified: Long)
+    private val cache = object : android.util.LruCache<Key, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: Key, value: Bitmap) = value.allocationByteCount
+    }
+    fun load(file: File, limit: Int): Bitmap {
+        val key = Key(file.absolutePath, limit, file.length(), file.lastModified())
+        return cache.get(key) ?: decode(file, limit).also { cache.put(key, it) }
+    }
+    fun clear() = cache.evictAll()
+}
+
 @Composable
 internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxSize()) {
     val ctx=LocalContext.current
@@ -32,7 +45,7 @@ internal fun Picture(path:String, limit:Int, modifier:Modifier=Modifier.fillMaxS
                 val start=System.nanoTime()
                 val rawFile=File(path)
                 val target=if(VaultCrypto.isEncrypted(rawFile)) VaultCrypto.decryptToEphemeral(rawFile, ctx.cacheDir) else rawFile
-                decode(target,limit).also {
+                (if (target == rawFile && limit <= 384) DocumentThumbnails.load(target, limit) else decode(target, limit)).also {
                     if(limit<=160 && BuildConfig.DEBUG) android.util.Log.i("AraThumb",((System.nanoTime()-start)/1000000).toString())
                 }
             } catch(_:Exception){ null } catch(_:OutOfMemoryError){ null }

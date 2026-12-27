@@ -67,13 +67,15 @@ fun AraToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier,
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AraDocumentCard(title: String, metadata: String, thumbnail: @Composable () -> Unit,
                     modifier: Modifier = Modifier, grid: Boolean = false, selected: Boolean = false,
-                    action: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+                    action: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick, modifier.fillMaxWidth().semantics { this.selected = selected }, shape = Ara.card,
-        color = if (selected) colors.primaryContainer else colors.surface.copy(alpha=.68f),
+    Surface(modifier.fillMaxWidth().clip(Ara.card).combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick)
+        .semantics { this.selected = selected }, shape = Ara.card,
+        color = if (selected) colors.primaryContainer else colors.surface,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface) {
         val preview: @Composable () -> Unit = {
             Box((if (grid) Modifier.fillMaxWidth().height(128.dp) else Modifier.size(Ara.target, Ara.scan))
@@ -105,12 +107,12 @@ fun AraSearchField(value: String, label: String, enabled: Boolean = true, error:
                    fieldModifier: Modifier = Modifier, onSearch: (() -> Unit)? = null,
                    onChange: (String) -> Unit) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    AraGlassSurface(Modifier.fillMaxWidth(), shape=Ara.capsule) {
+    AraGlassSurface(Modifier.fillMaxWidth(), shape=Ara.card, raised=false) {
         OutlinedTextField(value, onChange, fieldModifier.fillMaxWidth(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() ?: focus.clearFocus() }), enabled = enabled, singleLine = true,
             label = { Text(label) }, leadingIcon = { Icon(Icons.Default.Search, null) },
-            isError = error != null, supportingText = error?.let { { Text(it) } }, shape = Ara.panel,
+            isError = error != null, supportingText = error?.let { { Text(it) } }, shape = Ara.card,
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent))
     }
 }

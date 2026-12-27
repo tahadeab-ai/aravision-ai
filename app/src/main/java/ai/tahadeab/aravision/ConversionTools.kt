@@ -60,9 +60,10 @@ private enum class Mode(val title:Int) {
         Tool(R.string.cv_word, wordIcon) { wordOpen = true },
         Tool(R.string.cv_long_image, longImageIcon) { longImageOpen = true },
         Tool(R.string.ledger_title, ledgerIcon) { ledgerOpen = true },
-        Tool(R.string.pdf_protect, Icons.Default.Lock) { protectMode = true },
-        Tool(R.string.pdf_unlock, unlockIcon) { protectMode = false },
     )).toTypedArray())
+    ToolGroup(R.string.v2_privacy,
+        Tool(R.string.pdf_protect, Icons.Default.Lock) { protectMode = true },
+        Tool(R.string.pdf_unlock, unlockIcon) { protectMode = false })
     mode?.let { Converter(it) { mode = null } }
     protectMode?.let { encrypt -> PdfSecurityDialog(encrypt) { protectMode = null } }
     if (wordOpen) WordExportDialog(dao) { wordOpen = false }

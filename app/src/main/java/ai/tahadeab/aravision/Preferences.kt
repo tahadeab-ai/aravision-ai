@@ -3,7 +3,12 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.workspaceString as stringResource
 import android.content.SharedPreferences
 import ai.tahadeab.aravision.core.inference.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -62,7 +67,7 @@ internal class WorkspaceSettings(private val prefs: SharedPreferences) {
         get() = flag("auto")
         set(value) { prefs.edit().putBoolean("auto", value).apply() }
     var scannerEngine: Int
-        get() = number("scanner_engine", 0)
+        get() = number("scanner_engine", 2).takeIf { it in 0..2 } ?: 2
         set(value) { prefs.edit().putInt("scanner_engine", value).apply() }
     var hide: Boolean
         get() = flag("hide")
@@ -86,11 +91,19 @@ private fun Section(title: Int, icon: ImageVector, content: @Composable ColumnSc
 @Composable
 private fun Options(title: Int, labels: List<String>, index: Int, choose: (Int) -> Unit) {
     Text(stringResource(title), style = MaterialTheme.typography.labelLarge)
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Ara.xs)) {
         labels.forEachIndexed { position, label ->
             val chip = Modifier.heightIn(min = Ara.target)
-            FilterChip(position == index, { choose(position) }, { Text(label) },
-                modifier = if (title == R.string.language && position == 0) chip.testTag("language-system") else chip)
+            val target = if (title == R.string.language && position == 0) chip.testTag("language-system") else chip
+            val selected = position == index
+            val c = MaterialTheme.colorScheme
+            Surface(target.selectable(selected, role = Role.RadioButton, onClick = { choose(position) }),
+                shape = Ara.field, color = if (selected) c.primaryContainer else c.surface,
+                contentColor = if (selected) c.onPrimaryContainer else c.onSurfaceVariant) {
+                Box(Modifier.padding(horizontal = Ara.gap, vertical = Ara.xs), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }
@@ -189,51 +202,105 @@ private fun DetectorCard() {
 internal fun SettingsScreen(state: WorkspaceSettings, backup: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    Page(R.string.settings) {
-        Section(R.string.app_preferences, Icons.Default.Settings) {
-            Options(R.string.appearance, listOf(R.string.system, R.string.light, R.string.dark).map { stringResource(it) },
-                state.theme) { state.theme = it }
-            HorizontalDivider()
-            Options(R.string.language, listOf(R.string.system, R.string.language_ar, R.string.language_en).map { stringResource(it) },
-                state.language) { state.language = it }
-        }
-        Section(R.string.scanner_preferences, scanIcon) {
-            Toggle(R.string.automatic, R.string.auto_desc, state.auto) { state.auto = it }
-            HorizontalDivider()
-            Options(
-                R.string.scanner_engine_title,
-                listOf(R.string.scanner_engine_mlkit, R.string.scanner_engine_standalone).map { stringResource(it) },
-                state.scannerEngine.coerceIn(0, 1)
-            ) { state.scannerEngine = it }
-            Options(R.string.default_mode, listOf(R.string.auto_mode, R.string.book, R.string.receipt, R.string.batch)
-                .map { stringResource(it) }, state.mode) { state.mode = it }
-            val labels = remember(locale) {
-                val format = NumberFormat.getPercentInstance(locale)
-                qualities.map { format.format(it / 100.0) }
-            }
-            Options(R.string.quality, labels, qualities.indexOf(state.quality)) { state.quality = qualities[it] }
-        }
-        DetectorCard()
-        PackCard()
-        BenchmarkCard()
-        Section(R.string.security_title, Icons.Default.Lock) {
-            Toggle(R.string.protect, R.string.protect_desc, state.hide) { state.hide = it }
-            Detail(stringResource(R.string.security_detail))
-        }
-        Section(R.string.storage_backup, batchIcon) {
-            for ((label, dir) in listOf(R.string.storage_usage to ctx.filesDir, R.string.cache_usage to ctx.cacheDir)) {
-                val bytes by produceState<Long?>(null, dir) {
-                    value = withContext(Dispatchers.IO) { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(section != 0) { section = 0 }
+    val sections = listOf(
+        R.string.scanner_preferences to scanIcon, R.string.v2_models to askAiIcon,
+        R.string.storage_backup to batchIcon, R.string.security_title to Icons.Default.Lock,
+        R.string.about to Icons.Default.Refresh, R.string.v2_advanced to Icons.Default.Build,
+        R.string.project_title to Icons.Default.Info
+    )
+    key(section) {
+        Page(R.string.settings) {
+            if (section == 0) {
+                Section(R.string.app_preferences, Icons.Default.Settings) {
+                    Options(R.string.appearance, listOf(R.string.system, R.string.light, R.string.dark).map { stringResource(it) },
+                        state.theme) { state.theme = it }
+                    HorizontalDivider()
+                    Options(R.string.language, listOf(R.string.system, R.string.language_ar, R.string.language_en).map { stringResource(it) },
+                        state.language) { state.language = it }
                 }
-                Detail(stringResource(label) + " · " + (bytes?.let { android.text.format.Formatter.formatFileSize(ctx, it) } ?: "…"))
+                Surface(shape = Ara.card) {
+                    Column {
+                        sections.forEachIndexed { index, (title, icon) ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(Modifier.fillMaxWidth().heightIn(min = Ara.scan).clickable(role = Role.Button) { section = title }
+                                .padding(horizontal = Ara.margin, vertical = Ara.sm),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
+                                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    }
+                }
+            } else {
+                TextButton({ section = 0 }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                    Spacer(Modifier.width(Ara.sm))
+                    Text(stringResource(R.string.v2_back))
+                }
+                when (section) {
+                    R.string.scanner_preferences -> Section(R.string.scanner_preferences, scanIcon) {
+                        Options(
+                            R.string.scanner_engine_title,
+                            listOf(R.string.v2_recommended, R.string.v2_manual, R.string.v2_automatic).map { stringResource(it) },
+                            state.scannerEngine.coerceIn(0, 2)
+                        ) { state.scannerEngine = it }
+                        Detail(stringResource(R.string.v2_local_hint))
+                        HorizontalDivider()
+                        Toggle(R.string.automatic, R.string.auto_desc, state.auto) { state.auto = it }
+                        Options(R.string.default_mode, listOf(R.string.auto_mode, R.string.book, R.string.receipt, R.string.batch)
+                            .map { stringResource(it) }, state.mode) { state.mode = it }
+                        val labels = remember(locale) {
+                            val format = NumberFormat.getPercentInstance(locale)
+                            qualities.map { format.format(it / 100.0) }
+                        }
+                        Options(R.string.quality, labels, qualities.indexOf(state.quality)) { state.quality = qualities[it] }
+                    }
+                    R.string.v2_models -> {
+                        DetectorCard()
+                        PackCard()
+                    }
+                    R.string.v2_advanced -> {
+                        Section(R.string.scanner_engine_title, scanIcon) {
+                            Detail(stringResource(R.string.scanner_engine_mlkit))
+                            Detail(stringResource(R.string.scanner_engine_standalone))
+                        }
+                        BenchmarkCard()
+                    }
+                    R.string.security_title -> Section(R.string.security_title, Icons.Default.Lock) {
+                        Toggle(R.string.protect, R.string.protect_desc, state.hide) { state.hide = it }
+                        Detail(stringResource(R.string.security_detail))
+                    }
+                    R.string.storage_backup -> Section(R.string.storage_backup, batchIcon) {
+                        for ((label, dir) in listOf(R.string.storage_usage to ctx.filesDir, R.string.cache_usage to ctx.cacheDir)) {
+                            val bytes by produceState<Long?>(null, dir) {
+                                value = withContext(Dispatchers.IO) { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+                            }
+                            Detail(stringResource(label) + " · " + (bytes?.let { android.text.format.Formatter.formatFileSize(ctx, it) } ?: "…"))
+                        }
+                        HorizontalDivider()
+                        val installed by produceState<Long?>(null, ctx) {
+                            value = withContext(Dispatchers.IO) { runCatching { VlmFiles.bytes(ctx.filesDir) }.getOrNull() }
+                        }
+                        installed?.let {
+                            Detail(stringResource(R.string.v2_storage_models) + " · " + android.text.format.Formatter.formatFileSize(ctx, it))
+                        }
+                        TextButton(onClick = {
+                            DocumentThumbnails.clear()
+                            android.widget.Toast.makeText(ctx, R.string.v2_cleared, android.widget.Toast.LENGTH_SHORT).show()
+                        }) { Text(stringResource(R.string.v2_thumbnails)) }
+                        backup()
+                    }
+                    R.string.about -> Section(R.string.about, Icons.Default.Refresh) { Updates() }
+                    R.string.project_title -> Section(R.string.project_title, Icons.Default.Info) {
+                        Detail(stringResource(R.string.project_summary))
+                        Detail(stringResource(R.string.v2_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+                        Licenses()
+                    }
+                    else -> Unit
+                }
             }
-            HorizontalDivider()
-            backup()
-        }
-        Section(R.string.about, Icons.Default.Refresh) { Updates() }
-        Section(R.string.project_title, Icons.Default.Info) {
-            Detail(stringResource(R.string.project_summary))
-            Licenses()
         }
     }
 }
@@ -268,32 +335,88 @@ private fun Licenses() {
 
 internal data class Tool(val name: Int, val icon: ImageVector, val action: () -> Unit)
 
-@Composable
-internal fun ToolGroup(title: Int, vararg tools: Tool) {
-    AraSectionHeader(stringResource(title))
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns=if(maxWidth.value/LocalDensity.current.fontScale<235) 1 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(Ara.gap)) {
-            tools.toList().chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Ara.gap)) {
-                    row.forEach { tool ->
-                        StudioCard(tool,Modifier.weight(1f).fillMaxHeight())
-                    }
-                    if(row.size<columns) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
+private class ToolShelf(private val prefs: SharedPreferences) {
+    var favorites by mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().toSet())
+    var recent by mutableStateOf(prefs.getString("recent", "").orEmpty().split(",").filter { it.isNotEmpty() })
+    fun toggle(key: String) {
+        favorites = if (key in favorites) favorites - key else favorites + key
+        prefs.edit().putStringSet("favorites", favorites).apply()
+    }
+    fun record(key: String) {
+        recent = (listOf(key) + (recent - key)).take(6)
+        prefs.edit().putString("recent", recent.joinToString(",")).apply()
     }
 }
 
+private class ToolView(val shelf: ToolShelf, val filter: Int, val query: String) {
+    val groups = mutableStateMapOf<Int, Int>()
+}
+
+private val LocalToolView = staticCompositionLocalOf<ToolView?> { null }
+
+private fun toolLabel(name: Int): Int = when (name) {
+    R.string.wf_invoice_csv -> R.string.v2_invoice
+    R.string.wf_exam_pdf -> R.string.v2_exam
+    R.string.wf_contract_docx -> R.string.v2_contract
+    R.string.wf_id_vault -> R.string.v2_secure
+    R.string.rag_title -> R.string.v2_ask
+    R.string.import_edit -> R.string.v2_enhance
+    else -> name
+}
+
 @Composable
-private fun StudioCard(tool:Tool,modifier:Modifier,available:Boolean=true){
-    AraGlassSurface(modifier,shape=Ara.card,raised=false) {
-        Surface(onClick=tool.action,enabled=available,color=androidx.compose.ui.graphics.Color.Transparent) {
-            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(10.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Icon(tool.icon,null,tint=MaterialTheme.colorScheme.primary)
-                Text(stringResource(tool.name),style=MaterialTheme.typography.labelLarge)
+internal fun ToolGroup(title: Int, vararg tools: Tool) {
+    val view = LocalToolView.current
+    val resources = LocalContext.current.resources
+    val category = stringResource(title)
+    val filtered = tools.map { tool -> tool to resources.getResourceEntryName(tool.name) }.filter { (tool, key) ->
+        view == null || ((view.filter != 1 || key in view.shelf.recent) &&
+            (view.filter != 2 || key in view.shelf.favorites) &&
+            (category.contains(view.query, true) || resources.getString(toolLabel(tool.name)).contains(view.query, true)
+                || resources.getString(tool.name).contains(view.query, true)))
+    }.let { entries -> if (view?.filter == 1) entries.sortedBy { view.shelf.recent.indexOf(it.second) } else entries }
+    if (view != null) SideEffect { view.groups[title] = filtered.size }
+    if (filtered.isEmpty()) return
+    AraSectionHeader(category)
+    if (title == R.string.studio_pdf) Detail(stringResource(R.string.pdf_instructions))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth.value / LocalDensity.current.fontScale >= 500) 2 else 1
+        Surface(shape = Ara.card) {
+            Column {
+                filtered.chunked(columns).forEachIndexed { index, row ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
+                        row.forEach { (tool, key) ->
+                            Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = Ara.scan),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) {
+                                    view?.shelf?.record(key)
+                                    tool.action()
+                                }.padding(horizontal = Ara.gap, vertical = Ara.sm),
+                                    horizontalArrangement = Arrangement.spacedBy(Ara.gap),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text(stringResource(toolLabel(tool.name)), style = MaterialTheme.typography.labelLarge)
+                                        if (tool.name == R.string.rag_title || tool.name == R.string.studio_translation)
+                                            Detail(stringResource(if (tool.name == R.string.rag_title)
+                                                R.string.v2_offline_pack else R.string.v2_download_translation))
+                                    }
+                                }
+                                if (view != null) {
+                                    val saved = key in view.shelf.favorites
+                                    IconToggleButton(saved, { view.shelf.toggle(key) },
+                                        modifier = Modifier.testTag("favorite-$key")) {
+                                        Icon(Icons.Default.Star, stringResource(if (saved) R.string.v2_unfavorite_action
+                                            else R.string.v2_favorite_action),
+                                            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                                    }
+                                }
+                            }
+                        }
+                        if (row.size < columns) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -320,36 +443,54 @@ internal fun ToolsScreen(
     if(diffOpen) DocumentDiffDialog(dao) { diffOpen=false }
     if(ragOpen && dao != null) AiChatStudio(dao = dao, chatDao = chatDao, openDocument = openDocument) { ragOpen=false }
     if(extractOpen) StructuredExtractDialog(dao = dao) { extractOpen=false }
+    val host = LocalContext.current.applicationContext
+    val shelf = remember(host) { ToolShelf(host.getSharedPreferences("tool_shelf", 0)) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    val view = remember(shelf, filter, query) { ToolView(shelf, filter, query.trim()) }
     Page(R.string.studio_title) {
-        ToolGroup(R.string.studio_ai,
-            Tool(R.string.rag_title, askAiIcon) { if (dao != null) ragOpen = true else library() },
-            Tool(R.string.extract_fields_short, receiptIcon) { extractOpen = true },
-            Tool(R.string.studio_restore,Icons.Default.Star) { scan(9,true) },
-            Tool(R.string.import_edit,photoIcon) { scan(0,true) },
-            Tool(R.string.studio_ocr,Icons.Default.Search,library),
-            Tool(R.string.studio_translation,Icons.Default.Send) { translation=true })
-        SmartWorkflowsSection(dao)
-        ToolGroup(R.string.studio_capture,
-            Tool(R.string.book, bookIcon) { scan(1,false) },
-            Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },
-            Tool(R.string.receipt, receiptIcon) { scan(2,false) },
-            Tool(R.string.studio_board, Icons.Default.Create) { scan(7,false) },
-            Tool(R.string.home_scan, scanIcon) { scan(0,false) },
-            Tool(R.string.batch, batchIcon) { scan(3,false) },
-            Tool(R.string.qr_studio_title, qrIcon) { qrOpen = true })
-        val editor=rememberOrganizer()
-        val open=rememberPdfPicker()
-        val sign=rememberPdfPicker(true)
-        ToolGroup(R.string.studio_pdf,
-            Tool(R.string.read_pdf,bookIcon,open),
-            Tool(R.string.merge_docs,mergeIcon){editor(true)},
-            Tool(R.string.organize_docs,Icons.Default.List){editor(false)},
-            Tool(R.string.studio_sign,Icons.Default.Edit,sign),
-            Tool(R.string.page_numbers_title,pageNumberIcon){ pageNumOpen = true },
-            Tool(R.string.diff_title,diffIcon){ diffOpen = true })
-        Detail(stringResource(R.string.pdf_instructions))
-        ConversionTools(dao)
-        ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library,Icons.Default.List,library))
+        AraSearchField(query, stringResource(R.string.v2_search_tools), fieldModifier = Modifier.testTag("tools-search")) { query = it }
+        AraSegmentedControl(listOf(R.string.v2_tool_all, R.string.v2_recent_tools, R.string.starred)
+            .map { stringResource(it) }, filter) { filter = it }
+        CompositionLocalProvider(LocalToolView provides view) {
+            ToolGroup(R.string.v2_studio,
+                Tool(R.string.rag_title, askAiIcon) { if (dao != null) ragOpen = true else library() },
+                Tool(R.string.extract_fields_short, receiptIcon) { extractOpen = true },
+
+                Tool(R.string.studio_ocr,Icons.Default.Search,library),
+                Tool(R.string.studio_translation,translateIcon) { translation=true })
+            ToolGroup(R.string.studio_capture,
+                Tool(R.string.book, bookIcon) { scan(1,false) },
+                Tool(R.string.studio_id, Icons.Default.Person) { scan(5,false) },
+                Tool(R.string.receipt, receiptIcon) { scan(2,false) },
+                Tool(R.string.studio_board, Icons.Default.Create) { scan(7,false) },
+                Tool(R.string.home_scan, scanIcon) { scan(0,false) },
+                Tool(R.string.batch, batchIcon) { scan(3,false) },
+                Tool(R.string.qr_studio_title, qrIcon) { qrOpen = true })
+            val editor=rememberOrganizer()
+            val open=rememberPdfPicker()
+            val sign=rememberPdfPicker(true)
+            ToolGroup(R.string.studio_pdf,
+                Tool(R.string.read_pdf,bookIcon,open),
+                Tool(R.string.merge_docs,mergeIcon){editor(true)},
+                Tool(R.string.organize_docs,Icons.Default.List){editor(false)},
+                Tool(R.string.studio_sign,Icons.Default.Edit,sign),
+                Tool(R.string.page_numbers_title,pageNumberIcon){ pageNumOpen = true },
+                Tool(R.string.diff_title,diffIcon){ diffOpen = true })
+            ConversionTools(dao)
+            ToolGroup(R.string.v2_image_tools,
+                Tool(R.string.studio_restore, Icons.Default.Star) { scan(9,true) },
+                Tool(R.string.import_edit,photoIcon) { scan(0,true) })
+            SmartWorkflowsSection(dao)
+            ToolGroup(R.string.tools_docs, Tool(R.string.import_files, photoIcon, importFiles), Tool(R.string.open_library,Icons.Default.List,library))
+        }
+        if (view.groups.isNotEmpty() && view.groups.values.all { it == 0 }) {
+            AraEmptyState(stringResource(R.string.v2_empty_tools), stringResource(when (filter) {
+                1 -> R.string.v2_recent_hint
+                2 -> R.string.v2_quick_hint
+                else -> R.string.v2_search_tools
+            }))
+        }
     }
 }
 

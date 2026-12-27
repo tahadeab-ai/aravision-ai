@@ -24,9 +24,9 @@ class AraDesignTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun glassPalette(){
-        check(araLight.primary==Color(0xFF4F46E5))
-        check(araDark.background==Color(0xFF0B1020))
-        check(araDark.secondary==Ara.cyan && araLight.tertiary==Ara.violet)
+        check(araLight.primary==Color(0xFF5056D8))
+        check(araDark.background==Color(0xFF0D111B))
+        check(araDark.secondary==araDark.onSurfaceVariant && araLight.tertiary==Ara.violet)
     }
 
     @Test fun readableColors() {
@@ -41,6 +41,7 @@ class AraDesignTest {
                     check(contrast(fg, bg) >= 4.5f)
                 check(contrast(c.primary, bg) >= 3f)
             }
+            check(contrast(c.secondary, c.onSecondary) >= 4.5f)
             check(contrast(c.primary, c.onPrimary) >= 4.5f)
             check(contrast(c.primaryContainer, c.onPrimaryContainer) >= 4.5f)
         }

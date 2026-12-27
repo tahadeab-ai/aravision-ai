@@ -144,7 +144,7 @@ class RuntimeNavigationTest {
     private fun exerciseNavigation(){
         checkPdf(context.cacheDir)
         waitText("AraVision AI")
-        val buttons=listOf("Import photos","Book","Batch").map {ui.onNodeWithText(it).assertHasClickAction()}
+        val buttons=listOf("Import photos","Import files","Scan document").map {ui.onNodeWithText(it).assertHasClickAction()}
         separate(*buttons.toTypedArray())
         ui.onNodeWithTag("nav-Home").assertIsSelected()
         screen("01-home")
@@ -190,7 +190,7 @@ class RuntimeNavigationTest {
         tap("العربية")
         screen("settings-ar-dark")
         destination("Tools")
-        ui.onNodeWithText("استوديو الذكاء الاصطناعي · AraDocKit").assertIsDisplayed()
+        ui.onNodeWithText("استوديو الذكاء الاصطناعي").assertIsDisplayed()
         screen("tools-ar-dark")
         destination("Library")
         library("04-rtl")
@@ -198,21 +198,22 @@ class RuntimeNavigationTest {
         tap("English")
         tap("Light")
         screen("settings-en-light")
+        ui.onNodeWithText("App updates").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()
         ui.onNodeWithText("Open-source licenses").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("App updates").assertIsDisplayed()
         screen("settings-about-light")
         destination("Tools")
         screen("tools-en-light")
-        tap("Book")
+        ui.onNodeWithText("Book").performScrollTo().performClick()
         ui.onNodeWithText("Allow camera").assertIsDisplayed()
         back()
         ui.onNodeWithTag("nav-Tools").assertIsSelected()
-        destination("Home")
         for(label in listOf("Book","Batch")){
-            tap(label)
+            ui.onNodeWithText(label).performScrollTo().performClick()
             ui.onNodeWithText("Allow camera").assertIsDisplayed()
             back()
         }
+        destination("Home")
         tap("Scan document")
         separate(ui.onNodeWithText("Close"),ui.onNodeWithText("Allow camera"),ui.onNodeWithText("Gallery"))
         ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
@@ -231,7 +232,8 @@ class RuntimeNavigationTest {
         Intents.init()
         try {
             Intents.intending(IntentMatchers.anyIntent()).respondWith(ActivityResult(Activity.RESULT_OK,Intent().apply { setDataAndType(uri,"image/png");clipData=android.content.ClipData.newRawUri("fixture",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }))
-            tap("Batch")
+            destination("Tools")
+            ui.onNodeWithText("Batch").performScrollTo().performClick()
             ui.onNodeWithText("Batch").assertIsSelected()
             tap("Gallery")
             waitText("Pages · 1")
@@ -241,7 +243,7 @@ class RuntimeNavigationTest {
             ui.waitUntil(5000){ui.onAllNodesWithText("Continue").fetchSemanticsNodes().isEmpty()}
             ui.onNodeWithTag("scanner-shutter").assertIsNotEnabled()
             tap("Close")
-            tap("Book")
+            ui.onNodeWithText("Book").performScrollTo().performClick()
             ui.onNodeWithText("Split spread").performScrollTo().performClick()
             tap("Gallery")
             waitText("Right page first")
@@ -272,6 +274,7 @@ class RuntimeNavigationTest {
             ui.onNode(hasText("Discard all") and hasAnyAncestor(isDialog())).performClick()
             waitText("Close")
             tap("Close")
+            destination("Home")
             tap("Import photos")
             ui.waitForIdle()
             check(Intents.getIntents().isNotEmpty()) { "Picker was not launched" }
@@ -311,16 +314,16 @@ class RuntimeNavigationTest {
         tap("Save document")
         ui.waitUntil(20000){ui.onAllNodesWithTag("library-title").fetchSemanticsNodes().isNotEmpty()}
         ui.activityRule.scenario.recreate()
-        waitText("Search by name")
+        waitText("Search titles, tags or text")
         ui.waitUntil(15000){ui.onAllNodes(hasText("Scan_",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(15000){ui.onAllNodes(hasText("JPEG",substring=true) or hasText("PNG",substring=true)).fetchSemanticsNodes().isNotEmpty()}
         paired("library-list")
-        ui.onNodeWithText("+ New folder").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Add").performClick()
+        ui.onNodeWithText("New folder").performClick()
         ui.onNodeWithTag("folder-input").performTextInput("Receipts")
         ui.onNodeWithText("Save").performClick()
         waitText("Receipts")
-        ui.onNodeWithText("Select").performScrollTo().performClick()
-        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo().performClick()
+        ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo().performTouchInput { longClick() }
         ui.onNodeWithText("Move to").performScrollTo().performClick()
         ui.onNodeWithText("Receipts").performClick()
         ui.waitUntil(15000) {
@@ -330,8 +333,7 @@ class RuntimeNavigationTest {
         waitText("Rename folder")
         ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo()
         screen("library-folder")
-        ui.onNodeWithText("Grid").performScrollTo()
-        tap("Grid")
+        ui.onNodeWithContentDescription("Grid").performScrollTo().performClick()
         ui.onAllNodes(hasText("Scan_",substring=true))[0].performScrollTo()
         paired("library-grid")
         ui.onAllNodes(hasText("Scan_",substring=true))[0].performClick()

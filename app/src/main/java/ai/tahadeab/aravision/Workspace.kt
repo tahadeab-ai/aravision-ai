@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +68,11 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(opened) {
+        opened?.takeUnless { vault || it in privateIds }?.let {
+            prefs.edit().putLong("opened-$it", System.currentTimeMillis()).apply()
+        }
+    }
     val hide=settings.hide || vault || (opened != null && opened in privateIds)
     var previous by rememberSaveable { mutableIntStateOf(0) }
     val host=base as? androidx.fragment.app.FragmentActivity
@@ -120,6 +124,11 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
         }
     }
     val homeScroll=rememberLazyGridState()
+    val libraryState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    LaunchedEffect(vault) {
+        if (!vault) libraryState.removeState("vault")
+    }
+    LaunchedEffect(privateIds) { DocumentThumbnails.clear() }
     val search = rememberSaveable { mutableStateOf("") }
     val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
     val back:()->Unit={ if(opened!=null)opened=null else if(vault) vault=false else tab=if(tab==1)previous else 0 }
@@ -138,48 +147,56 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
             val label:(AraDestination)->String={ labels.getValue(it) }
             val navigate:(AraDestination)->Unit={ tab=routes.getValue(it) }
             val scope = rememberCoroutineScope()
+            var scanPending by remember { mutableStateOf(false) }
+            fun acquisitionFailed() {
+                scanPending = false
+                android.widget.Toast.makeText(ctx, R.string.cv_fail, android.widget.Toast.LENGTH_LONG).show()
+            }
             val mlkitLauncher = rememberLauncherForActivityResult(StartIntentSenderForResult()) { res ->
-                if (res.resultCode == android.app.Activity.RESULT_OK && res.data != null) {
-                    val result = GmsDocumentScanningResult.fromActivityResultIntent(res.data)
-                    val pages = result?.pages.orEmpty()
-                    if (pages.isNotEmpty()) {
+                scanPending = false
+                if (res.resultCode == android.app.Activity.RESULT_OK) {
+                    val pages = runCatching { res.data?.let { GmsDocumentScanningResult.fromActivityResultIntent(it)?.pages } }
+                        .getOrNull().orEmpty()
+                    if (pages.isEmpty()) acquisitionFailed()
+                    else {
+                        scanPending = true
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    val dir = File(ctx.filesDir, "scans").apply { mkdirs() }
-                                    val docId = UUID.randomUUID().toString()
-                                    val entities = pages.mapIndexedNotNull { idx, page ->
-                                        val out = File(dir, "${UUID.randomUUID()}.jpg")
-                                        ctx.contentResolver.openInputStream(page.imageUri)?.use { input ->
-                                            out.outputStream().use { input.copyTo(it) }
-                                        } ?: return@mapIndexedNotNull null
-                                        PageEntity(UUID.randomUUID().toString(), docId, idx, out.path)
-                                    }
-                                    if (entities.isNotEmpty()) {
-                                        val now = System.currentTimeMillis()
-                                        dao.save(DocumentEntity(docId, "Scan_${DateFormat.getDateInstance(DateFormat.SHORT, Locale.US).format(Date(now)).replace('/', '-')}", now), entities)
-                                    }
+                                    persistScan(ctx, dao, pages.map { it.imageUri })
                                 }
                                 tab = 2
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
                             } catch (_: Exception) {
-                                scan(settings.mode, false)
-                            }
+                                acquisitionFailed()
+                            } finally { scanPending = false }
                         }
                     }
-                }
+                } else if (res.resultCode != android.app.Activity.RESULT_CANCELED) acquisitionFailed()
             }
-            val startScan: () -> Unit = {
-                if (settings.scannerEngine == 0 && host != null) {
-                    MlKitProScanner.buildIntentSender(
-                        activity = host,
-                        onReady = { sender ->
-                            try { mlkitLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
-                            catch (_: Exception) { scan(settings.mode, false) }
-                        },
-                        onError = { scan(settings.mode, false) },
-                    )
-                } else {
+            val startScan: () -> Unit = start@{
+                if (scanPending) return@start
+                if (useLocalScanner(settings.scannerEngine, settings.mode, settings.auto) || host == null) {
                     scan(settings.mode, false)
+                } else {
+                    scanPending = true
+                    fun fallback() {
+                        scanPending = false
+                        if (!host.isFinishing && !host.isDestroyed) scan(settings.mode, false)
+                    }
+                    try {
+                        MlKitProScanner.buildIntentSender(
+                            activity = host,
+                            onReady = { sender ->
+                                if (!host.isFinishing && !host.isDestroyed) {
+                                    try { mlkitLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+                                    catch (_: Exception) { fallback() }
+                                }
+                            },
+                            onError = { fallback() },
+                        )
+                    } catch (_: Exception) { fallback() }
                 }
             }
             val scanLabel=stringResource(R.string.scan)
@@ -204,7 +221,7 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
                         else->DocumentRoute(dao,organization,tab,opened,back,privateIds,vault && tab==2,chatDao) { catalog,docs,loading,dbError,retry ->
                             if(tab==0) Dashboard(importFiles,catalog,dao,docs,loading,dbError,retry,hide,prefs,
                                 homeScroll,search,startScan,scan,{tab=4},{tab=2},{opened=it},{tab=3})
-                            else key(vault) {
+                            else libraryState.SaveableStateProvider(if (vault) "vault" else "library") {
                                 Shelf(importFiles,organization,catalog,dao,docs,hide,prefs,loading,dbError,retry,
                                     vault,{ ids ->
                                         if(vault && ids.isEmpty()) {
@@ -277,9 +294,16 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun Shelf(importFiles:()->Unit,organization:OrganizationDao?,catalog:Catalog,dao:LibraryDao,docs:List<DocumentEntity>,hide:Boolean,
     prefs:SharedPreferences,loading:Boolean,failed:Boolean,retry:()->Unit,vault:Boolean,changeVault:(Set<String>)->Unit,chatDao:ChatDao?=null,open:(String)->Unit){
     var query by rememberSaveable { mutableStateOf("") }
+    var folders by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var changedDays by rememberSaveable { mutableIntStateOf(0) }
+    var sizeBand by rememberSaveable { mutableIntStateOf(0) }
+    var byOpened by rememberSaveable { mutableStateOf(false) }
     var onlyStars by rememberSaveable { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(LibraryOrder.DATE) }
     var format by rememberSaveable { mutableStateOf<String?>(null) }
@@ -397,18 +421,48 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
             current.filter { ai.tahadeab.aravision.core.common.DocumentIntelligence.isExpiringWithin(it.expiryEpochMs,60L,now) }
         } else current.filter { smartCollection in catalog.tags[it.id].orEmpty() || it.id in inferred }
     }
-    val shown=remember(collectionFiltered,info,query,format,order,onlyStars,catalog,indexed) {
-        libraryResults(if(onlyStars) collectionFiltered.filter { it.favorite } else collectionFiltered,
-            info,if(indexed!=null) "" else query,format,order,catalog.tags)
+    val ocrMatches by key(dao, query, attempt) {
+        remember {
+            if (query.isBlank() || query.trim().startsWith("^")) kotlinx.coroutines.flow.flowOf(emptyList<String>())
+            else dao.findText(query).catch { pageError = true; emit(emptyList()) }
+        }.collectAsStateWithLifecycle(emptyList())
+    }
+    val shown = remember(collectionFiltered, info, query, format, order, onlyStars, catalog, indexed,
+        ocrMatches, changedDays, sizeBand, byOpened) {
+        val since = System.currentTimeMillis() - changedDays * 86_400_000L
+        val candidates = collectionFiltered.filter { doc ->
+            val bytes = info[doc.id]?.bytes
+            (!onlyStars || doc.favorite) && (changedDays == 0 || doc.updatedAt >= since) &&
+                when (sizeBand) {
+                    1 -> bytes != null && bytes < 1_048_576L
+                    2 -> bytes != null && bytes > 10_485_760L
+                    else -> true
+                }
+        }
+        val result = libraryResults(candidates, info, if (indexed != null) "" else query,
+            format, order, catalog.tags, ocrMatches.toSet())
+        if (byOpened) result.sortedByDescending { prefs.getLong("opened-${it.id}", 0L) } else result
     }
     fun finishSelection(){ selection=emptySet(); selecting=false }
+    val messages = remember { SnackbarHostState() }
+    val moved = stringResource(R.string.v2_moved)
+    val undo = stringResource(R.string.v2_undo_move)
     fun move(destination:Int){
+        val from = folder
         val targets = selection.toList()
         copying = true
         scope.launch {
             try {
                 dao.moveDocuments(targets, destination)
                 finishSelection()
+                scope.launch {
+                    messages.currentSnackbarData?.dismiss()
+                    if (messages.showSnackbar(moved, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                        try { dao.moveDocuments(targets, from) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { Toast.makeText(ctx, R.string.unavailable, Toast.LENGTH_LONG).show() }
+                    }
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { Toast.makeText(ctx,R.string.unavailable,Toast.LENGTH_LONG).show() }
             finally { copying = false }
@@ -423,7 +477,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
     }
     suspend fun selectedPages(targets: List<DocumentEntity>) =
         targets.associate { it.id to dao.pages(it.id) }
-    val inset=if(LocalConfiguration.current.screenWidthDp>=840) 80.dp else 18.dp
+    val inset = Ara.margin
     val columns=if(grid && LocalDensity.current.fontScale<1.5f) GridCells.Adaptive(148.dp) else GridCells.Fixed(1)
     val locale=LocalConfiguration.current.locales[0]
     val dateFormat=remember(locale){ DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
@@ -439,82 +493,64 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
         }},
         dismissButton={TextButton(onClick={confirm=false}) { Text(stringResource(R.string.close)) }})
     var previewDocId by rememberSaveable { mutableStateOf<String?>(null) }
-    val expanded = LocalConfiguration.current.screenWidthDp >= 600
+    val expanded = LocalConfiguration.current.screenWidthDp >= 840
+    val hasFilters = format != null || smartCollection != "all" || changedDays != 0 || sizeBand != 0
+    if (showFilters) {
+        LibraryFilters(smartCollection, types.toList(), format, changedDays, sizeBand,
+            close = { showFilters = false },
+            apply = { collection, type, days, band ->
+                smartCollection = collection
+                format = type
+                changedDays = days
+                sizeBand = band
+                showFilters = false
+                finishSelection()
+            })
+    }
+    Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize()) {
-    LazyVerticalGrid(columns,if(expanded) Modifier.weight(0.40f).fillMaxHeight() else Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=if(expanded) 16.dp else inset,vertical=18.dp),
+    LazyVerticalGrid(columns,if(expanded) Modifier.weight(0.46f).fillMaxHeight() else Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=inset,vertical=Ara.sm),
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item(span={GridItemSpan(maxLineSpan)}) {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(Ara.sm)) {
-                Text(stringResource(R.string.library),Modifier.testTag("library-title"),
-                    style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text(stringResource(R.string.count,shown.size),Modifier.testTag("library-count"),
-                    color=MaterialTheme.colorScheme.primary)
-                val filters=remember { androidx.compose.ui.focus.FocusRequester() }
-                AraSearchField(query,stringResource(R.string.find),fieldModifier=Modifier.testTag("library-search"),
-                    onSearch={filters.requestFocus()}) {
-                    query=it; finishSelection()
-                }
-                if(query.isNotEmpty() && organization!=null) Text(stringResource(R.string.org_search),style=MaterialTheme.typography.bodySmall)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
-                    val collections = listOf(
-                        "all" to R.string.sc_all,
-                        "expiring" to R.string.sc_expiring,
-                        "receipt" to R.string.sc_receipts,
-                        "id-passport" to R.string.sc_ids,
-                        "contract" to R.string.sc_contracts,
-                        "invoice" to R.string.sc_invoices,
-                        "academic" to R.string.sc_academic,
-                        "medical" to R.string.sc_medical,
-                    )
-                    collections.forEach { (keyId, labelRes) ->
-                        AraFilterChip(stringResource(labelRes), smartCollection == keyId) {
-                            smartCollection = keyId
-                            finishSelection()
-                        }
+                LibraryToolbar(
+                    title = when (folder) {
+                        1 -> R.string.archive_docs
+                        2 -> R.string.trash_docs
+                        else -> if (vault) R.string.vault_title else R.string.library
+                    }, count = shown.size, grid = grid,
+                    toggleGrid = { grid = !grid; prefs.edit().putBoolean("grid", grid).apply() },
+                    order = if (byOpened) null else order,
+                    sort = { selected -> byOpened = selected == null; if (selected != null) order = selected },
+                    newFolder = if (organization != null && folder == 0) ({
+                        folders = true; onlyStars = false; showNewFolder = true; finishSelection()
+                    }) else null,
+                    importFiles = importFiles, select = { selecting = !selecting; selection = emptySet() },
+                    location = { folder = it; folders = false; branch = ""; format = null; onlyStars = false; finishSelection() },
+                    vault = vault, toggleVault = { changeVault(emptySet()) }, ask = { askOpen = true }
+                )
+                if (!selecting) {
+                    AraSearchField(query, stringResource(R.string.v2_search_hint),
+                        fieldModifier = Modifier.testTag("library-search")) { query = it; finishSelection() }
+                    if (query.isNotEmpty() && organization != null)
+                        Text(stringResource(R.string.org_search), style = MaterialTheme.typography.bodySmall)
+                    LibraryTabs(if (onlyStars) 1 else if (folders) 2 else 0, organization != null,
+                        activeFilter = hasFilters, filter = { showFilters = true }) { index ->
+                        folder = 0; onlyStars = index == 1; folders = index == 2
+                        branch = ""; finishSelection()
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.count, selection.size), Modifier.weight(1f))
+                        TextButton(onClick = { finishSelection() }) { Text(stringResource(R.string.close)) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().testTag("library-filters").horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(Ara.sm)) {
-                    AraFilterChip(stringResource(R.string.select_docs),selecting,modifier=Modifier.focusRequester(filters)){ selecting=!selecting;selection=emptySet() }
-                    AraFilterChip(stringResource(if(grid)R.string.list_view else R.string.grid_view),false){
-                        grid=!grid;prefs.edit().putBoolean("grid",grid).apply()
-                    }
-                    AraFilterChip(stringResource(R.string.starred),onlyStars){ onlyStars=!onlyStars;finishSelection() }
-                    AraFilterChip(stringResource(R.string.import_files),false,onClick=importFiles)
-                    AraFilterChip(stringResource(R.string.rag_title),false){ askOpen = true }
-                    types.forEach { type ->
-                        AraFilterChip(type,format==type){ format=if(format==type)null else type;finishSelection() }
-                    }
+                if (folder == 0 && organization != null && (folders || selection.isNotEmpty())) {
+                    FolderControls(organization, catalog, branch, selection, copying,
+                        { branch = it; format = null; query = ""; finishSelection() }, { finishSelection() },
+                        showNewFolder, { showNewFolder = false })
                 }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
-                    for((i,label) in listOf(1 to R.string.archive_docs,2 to R.string.trash_docs)) {
-                        AraFolderCard(stringResource(label),stringResource(R.string.count,locations[i].orEmpty().size),
-                            if(i==1) Icons.Default.List else Icons.Default.Delete,Modifier.weight(1f),
-                            selected=folder==i) {
-                            folder=if(folder==i)0 else i;format=null;finishSelection()
-                        }
-                    }
-                    AraFolderCard(
-                        stringResource(if(vault) R.string.vault_lock else R.string.vault_title),
-                        stringResource(R.string.studio_local),
-                        Icons.Default.Lock,
-                        Modifier.weight(1f),
-                        selected=vault,
-                    ) { changeVault(emptySet()) }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Ara.sm)){
-                    for((mode,label) in listOf(LibraryOrder.DATE to R.string.sort_new,
-                        LibraryOrder.NAME to R.string.sort_az,LibraryOrder.SIZE to R.string.sort_size)){
-                        AraFilterChip(stringResource(label),order==mode){order=mode}
-                    }
-                }
-                if(folder==0 && organization!=null) {
-                    FolderControls(organization,catalog,branch,selection,copying,
-                        { branch=it; format=null; query=""; finishSelection() }, { finishSelection() })
-                }
-                if(selection.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())){
-                    Text(selection.size.toString())
+                if(selection.isNotEmpty()) FlowRow(Modifier.fillMaxWidth()){
                     TextButton(enabled=!copying,onClick={changeVault(selection.toSet());finishSelection()}) {
                         Text(stringResource(if(vault) R.string.vault_out else R.string.vault_in))
                     }
@@ -563,12 +599,14 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
             val details=info[doc.id]
             val metadata=listOfNotNull(
                 catalog.summary(doc.id),
+                covers[doc.id]?.let { stringResource(R.string.v2_page_total, it.pageCount) },
                 details?.formats?.joinToString("/")?.takeIf { it.isNotEmpty() },
                 details?.bytes?.let { android.text.format.Formatter.formatShortFileSize(ctx,it) },
                 dateFormat.format(Date(doc.updatedAt))
             ).joinToString(" · ")
             val cover=covers[doc.id]?.coverPath
-            AraDocumentCard(doc.title,metadata,grid=grid,selected=doc.id in selection,thumbnail={
+            AraDocumentCard(doc.title,metadata,grid=grid,selected=doc.id in selection,
+                onLongClick = { selecting = true; selection = selection + doc.id }, thumbnail={
                 if(hide) Icon(Icons.Default.Lock,null)
                 else if(cover!=null) Picture(cover,if(grid)384 else 160)
                 else Icon(Icons.Default.List,null)
@@ -594,7 +632,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
         if (expanded) {
             VerticalDivider(Modifier.fillMaxHeight())
             Box(Modifier.weight(0.60f).fillMaxHeight().padding(8.dp)) {
-                val previewDoc = docs.find { it.id == previewDocId } ?: shown.firstOrNull()
+                val previewDoc = shown.find { it.id == previewDocId } ?: shown.firstOrNull()
                 if (previewDoc != null) {
                     Viewer(dao, previewDoc, back = { previewDocId = null }, chatDao = chatDao)
                 } else {
@@ -604,6 +642,8 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                 }
             }
         }
+    }
+        SnackbarHost(messages, Modifier.align(Alignment.BottomCenter))
     }
 }
 

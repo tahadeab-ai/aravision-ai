@@ -35,13 +35,14 @@ internal suspend fun inspectPages(groups: Map<String, List<LibraryPagePath>>) = 
 
 internal fun libraryResults(
     docs: List<DocumentEntity>, info: Map<String, LibraryInfo>, query: String,
-    format: String?, order: LibraryOrder, tags: Map<String,List<String>> = emptyMap()
+    format: String?, order: LibraryOrder, tags: Map<String,List<String>> = emptyMap(),
+    ocrMatches: Set<String> = emptySet()
 ): List<DocumentEntity> {
     val term = query.trim()
     val matches = docs.filter { doc ->
         val types = info[doc.id]?.formats.orEmpty()
         (format == null || format in types) &&
-            (doc.title.contains(term, true) || tags[doc.id].orEmpty().any { it.contains(term,true) } || types.any { it.contains(term, true) })
+            (doc.id in ocrMatches || doc.title.contains(term, true) || tags[doc.id].orEmpty().any { it.contains(term,true) } || types.any { it.contains(term, true) })
     }
     return when (order) {
         LibraryOrder.DATE -> matches.sortedByDescending { it.updatedAt }

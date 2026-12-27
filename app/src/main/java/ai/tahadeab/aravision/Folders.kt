@@ -35,10 +35,12 @@ internal fun catalogFlow(dao: OrganizationDao?) = if (dao == null) flowOf(Catalo
 
 internal fun globPrefix(value: String) = value.replace("[","[[]").replace("*","[*]").replace("?","[?]") + "*"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FolderControls(
     dao: OrganizationDao, catalog: Catalog, branch: String, selection: Set<String>,
-    copying: Boolean, navigate: (String) -> Unit, done: () -> Unit
+    copying: Boolean, navigate: (String) -> Unit, done: () -> Unit,
+    createRequested: Boolean = false, consumed: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val current = catalog.byId[branch]
@@ -50,6 +52,12 @@ internal fun FolderControls(
         input = initial
         error = false
         action = label
+    }
+    LaunchedEffect(createRequested) {
+        if (createRequested) {
+            show(R.string.org_new)
+            consumed()
+        }
     }
     fun submit(destination: String = "") {
         if (busy) return
@@ -69,7 +77,7 @@ internal fun FolderControls(
             finally { busy = false }
         }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Ara.xs)) {
         if (selection.isEmpty()) {
             if (current != null) {
                 TextButton({ navigate(current.parent) }) { Text("↑ " + catalog.path(current)) }
@@ -79,7 +87,7 @@ internal fun FolderControls(
                 TextButton({ show(R.string.org_new) }) { Text("+ " + stringResource(R.string.org_new)) }
             }
             catalog.folders.filter { it.parent == branch }.forEach { child ->
-                OutlinedButton({ navigate(child.id) }) { Text(child.name) }
+                FilledTonalButton({ navigate(child.id) }) { Text(child.name) }
             }
         } else {
             TextButton({ show(R.string.org_move) }, enabled = !copying) { Text(stringResource(R.string.org_move)) }

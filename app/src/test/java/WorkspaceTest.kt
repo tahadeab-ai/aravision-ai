@@ -66,6 +66,8 @@ class WorkspaceTest {
         ui.setContent { Workspace(dao) }
         ui.onNodeWithTag("nav-Settings").performClick()
         ui.onNodeWithText("Dark").performClick().assertIsSelected()
+        ui.onNodeWithText("Scanner preferences").performScrollTo().performClick()
+        ui.onNodeWithText("Automatic").assertIsSelected()
         ui.onNodeWithText("Batch").performScrollTo().performClick()
         ui.onNodeWithText("85%").performScrollTo().performClick()
         ui.onNodeWithText("Auto shutter").performScrollTo().performClick()
@@ -77,8 +79,9 @@ class WorkspaceTest {
             Snapshot(emptyList(),emptyList(),1,1,false,false,emptySet(),1,75).applyTo(prefs)
         }
         ui.onNodeWithTag("nav-Settings").assertIsSelected()
-        ui.onNodeWithText("العربية").assertIsSelected()
         ui.onNodeWithText("كتاب").assertIsSelected()
+        ui.onNodeWithText("العودة إلى الإعدادات").performScrollTo().performClick()
+        ui.onNodeWithText("العربية").assertIsSelected()
         Assert.assertEquals("keep",prefs.getString("unrelated",null))
         ui.onNodeWithTag("nav-Tools").performClick()
         ui.onNodeWithText("افتح مستندًا محفوظًا في المكتبة واختر PDF لتصدير صفحاته.").assertHasNoClickAction()
@@ -88,11 +91,12 @@ class WorkspaceTest {
     fun productionToolsAndLicenses() {
         ui.setContent { Workspace(dao) }
         ui.onNodeWithTag("nav-Tools").performClick()
-        ui.onNodeWithText("Import and enhance photos").assertHasClickAction()
+        ui.onNodeWithText("Enhance photos").assertHasClickAction()
         ui.onNodeWithText("Open a saved document in Library and choose PDF to export its pages.").assertHasNoClickAction()
         ui.onNodeWithText("Open library").performScrollTo().performClick()
         ui.onNodeWithTag("nav-Library").assertIsSelected()
         ui.onNodeWithTag("nav-Settings").performClick()
+        ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()
         ui.onNodeWithText("Open-source licenses").performScrollTo().performClick()
         ui.onNodeWithText("Apache License 2.0").assertExists()
         ui.onNodeWithText("Inter · IBM Plex Sans Arabic").assertExists()
@@ -196,15 +200,17 @@ class WorkspaceTest {
         ui.onNodeWithTag("library-search").performTextInput("999")
         ui.onNodeWithText("Sample 999").assertExists()
         ui.onNodeWithText("Sample 998").assertDoesNotExist()
-        ui.onNodeWithText("Select").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("More options").performClick()
+        ui.onNodeWithText("Select").performClick()
         ui.onNodeWithText("Sample 999").performClick()
         ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
-        ui.onNodeWithText("Close").performClick()
+        ui.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("Sample 999").assertExists()
         ui.onAllNodesWithText("Trash").onLast().performScrollTo().performClick()
         ui.onNodeWithTag("confirm-trash").performClick()
         ui.onNodeWithText("Sample 999").assertDoesNotExist()
-        ui.onNodeWithText("Trash").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("More options").performClick()
+        ui.onNodeWithText("Trash").performClick()
         ui.onNodeWithText("Sample 999").assertExists()
     }
     @Test @Config(qualifiers="en-rUS-w320dp-h800dp-port")
@@ -293,11 +299,13 @@ class WorkspaceTest {
         val close=if(arabic) "إغلاق" else "Close"
         val actions=if(arabic) listOf("كتاب","مسح متعدد","بطاقة الهوية","ترميم ذكي","استيراد صور") else listOf("Book","Batch","ID 2-in-1","AI Restore","Import photos")
         for((i,label) in (listOf(scan,scan)+actions).withIndex()){
+            if (i in 2..4) ui.onNodeWithTag("nav-Tools").performClick()
             val button=when(i){
                 0->ui.onNodeWithText(if(arabic)"مسح مستند" else "Scan document")
                 1->ui.onNodeWithContentDescription(scan)
                 else->ui.onNodeWithText(label)
             }
+            if (i in 2..4) button.performScrollTo()
             button.performClick()
             ui.onNodeWithText(close).assertExists()
             if(label in actions.takeLast(2)) {
@@ -311,6 +319,7 @@ class WorkspaceTest {
             }
             if(i%2==0) ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
             else ui.onNodeWithText(close).performClick()
+            if (i in 2..4) ui.onNodeWithTag("nav-Home").performClick()
             ui.onNodeWithText("AraVision AI").assertExists()
         }
     }
@@ -337,6 +346,7 @@ class WorkspaceTest {
                 app.grantPermissions(permission)
             }
             ui.onNodeWithText("Close").performClick()
+            if (i in 2..4) ui.onNodeWithTag("nav-Home").performClick()
             ui.onNodeWithText("AraVision AI").assertExists()
         }
     }
