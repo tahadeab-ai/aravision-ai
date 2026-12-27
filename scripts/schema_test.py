@@ -103,7 +103,11 @@ with sqlite3.connect(":memory:") as m5:
     m5.execute("DELETE FROM chat_messages WHERE scopeKey='library'")
     assert m5.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 1
 print("Room v4 -> v5 ChatHistoryMigration OK")
+
 # Run the production migration SQL on v5 rows, including OCR and out-of-order pages.
+v6 = json.loads(next(Path("core/database/schemas").glob("*/6.json")).read_text())["database"]
+assert v6["version"] == 6
+assert v6["entities"][1:] == v5["entities"][1:]
 with sqlite3.connect(":memory:") as m6:
     m6.execute("PRAGMA foreign_keys=ON")
     for entity in v5["entities"]:
@@ -114,9 +118,21 @@ with sqlite3.connect(":memory:") as m6:
         "INSERT INTO pages(id,documentId,position,originalPath,processedPath,ocrText) VALUES(?,'d',?,?,?,?)",
         [("b", 1, "second", None, "text"), ("a", 0, "first", "cover", "text")],
     )
+    m6.execute("INSERT INTO Folder VALUES('f','','Folder','folder')")
+    m6.execute("INSERT INTO Placement VALUES('d','f')")
+    m6.execute("INSERT INTO Label VALUES('d','invoice')")
+    m6.execute("UPDATE documents SET expiryEpochMs=5000 WHERE id='d'")
     upgrade = source.split("fun lifecycleMigration", 1)[1].split("fun open(", 1)[0]
     for statement in re.findall(r'connection.execSQL\("([^"]+)"\)', upgrade):
         m6.execute(statement)
+    exported = next(e for e in v6["entities"] if e["tableName"] == "documents")
+    with sqlite3.connect(":memory:") as fresh:
+        for statement in [exported, *exported["indices"]]:
+            fresh.execute(statement["createSql"].replace("${TABLE_NAME}", "documents"))
+        for pragma in ["table_info(documents)", "index_list(documents)"] + [
+            f"index_info({index['name']})" for index in exported["indices"]
+        ]:
+            assert m6.execute("PRAGMA " + pragma).fetchall() == fresh.execute("PRAGMA " + pragma).fetchall(), pragma
     flags = "SELECT favorite,archived,trashed FROM documents WHERE id='d'"
     assert m6.execute(flags).fetchone() == (0, 0, 0)
     preview = source.split('const val PREVIEW_SQL = """', 1)[1].split('"""', 1)[0]
@@ -129,4 +145,10 @@ with sqlite3.connect(":memory:") as m6:
     for destination, expected in [(1, (0, 1, 0)), (2, (0, 1, 1)), (0, (0, 1, 0)), (0, (0, 0, 0))]:
         m6.execute("UPDATE documents SET" + move, {"destination": destination, "ids": "d"})
         assert m6.execute(flags).fetchone() == expected
-print("Room v5 -> v6 lifecycle, indexed cover projection and OCR preservation OK")
+    assert m6.execute(
+        "SELECT expiryEpochMs,Folder.name,Label.tag FROM documents d "
+        "JOIN Placement p ON p.documentId=d.id JOIN Folder ON Folder.id=p.folderId "
+        "JOIN Label ON Label.documentId=d.id"
+    ).fetchall() == [(5000, "Folder", "invoice")]
+    assert not m6.execute("PRAGMA foreign_key_check").fetchall()
+print("Room v5 -> v6 matches exported schema and preserves OCR, lifecycle, folder, label and expiry data")

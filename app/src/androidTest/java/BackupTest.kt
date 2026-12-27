@@ -25,12 +25,17 @@ class BackupTest {
             org.replaceTags(listOf(id),"tag")
             dao.setFavorite(id,true)
             dao.moveDocuments(listOf(id),1)
-            check(prefs.edit().putInt("theme",2).commit())
+            dao.moveDocuments(listOf(id),2)
+            check(prefs.edit().putInt("theme",2).putStringSet("stars",setOf("legacy")).commit())
             val pass="fixture-123456".toCharArray()
             val out=ByteArrayOutputStream()
             exportBackup(dao,org,prefs,root,File(c.noBackupFilesDir,"drafts"),"Draft",out,pass){}
             val data=out.toByteArray()
+            dao.setFavorite(id,false)
+            dao.moveDocuments(listOf(id),0)
+            dao.moveDocuments(listOf(id),0)
             check(prefs.edit().putInt("theme",1).commit())
+            val settingsBeforeRestore = prefs.all.toMap()
             suspend fun load(consent:Preview?,tick:(Long)->Unit={})=
                 importBackup(dao,org,prefs,root,data.inputStream(),pass,consent,false,tick)
             val preview=load(null)
@@ -43,11 +48,23 @@ class BackupTest {
             recoverCopies(root,dao)
             check(!orphan.exists() && dao.count().first()==2)
             val copy=dao.recent().first().single { it.id!=id }
-            check(copy.favorite && copy.archived && !copy.trashed)
+            check(copy.favorite && copy.archived && copy.trashed)
+            val original = dao.recent().first().single { it.id == id }
+            check(!original.favorite && !original.archived && !original.trashed)
+            check(dao.activeDocuments(listOf(id,copy.id)) == listOf(original))
+            dao.moveDocuments(listOf(copy.id),0)
+            val restored = dao.recent().first().single { it.id == copy.id }
+            check(restored.favorite && restored.archived && !restored.trashed)
             val path=File(dao.pages(copy.id).single().originalPath)
             check(path!=file && path.readBytes().contentEquals(file.readBytes()))
             check(org.labels().first().size==2 && org.placements().first().size==2 && org.folders().first().size==4)
-            check(prefs.getInt("theme",0)==1 && prefs.getStringSet("stars",null)!!.size==2)
+            val folders = org.folders().first().associateBy { it.id }
+            val placements = org.placements().first().associateBy { it.documentId }
+            val child = folders.getValue(placements.getValue(copy.id).folderId)
+            check(child.name == "Private" && child.id != placements.getValue(id).folderId)
+            check(folders.getValue(child.parent).name.startsWith("Books ("))
+            check(org.labels().first().single { it.documentId == copy.id }.tag == "tag")
+            check(prefs.all == settingsBeforeRestore)
         } finally { db.close() }
     }
 }
