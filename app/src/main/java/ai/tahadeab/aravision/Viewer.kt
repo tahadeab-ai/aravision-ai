@@ -1,5 +1,7 @@
 package ai.tahadeab.aravision
 
+import kotlinx.coroutines.flow.first
+
 import ai.tahadeab.aravision.workspaceString as stringResource
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -91,6 +93,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
     }
     var original by rememberSaveable(doc.id){mutableStateOf(false)}
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingErase by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun export(path:String, uri:android.net.Uri?) {
         busy=true
@@ -100,7 +103,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
                     val source=checkedSource(File(ctx.filesDir,"scans"),path)
                     val file=File.createTempFile("scan",".jpg",exportDir(ctx))
                     try {
-                        val bitmap=decode(source,2560)
+                        val bitmap=displayRaster(source, pendingErase, 2560)
                         try {
                             file.outputStream().use {
                                 check(bitmap.compress(Bitmap.CompressFormat.JPEG,ctx.getSharedPreferences("workspace",0)
@@ -156,6 +159,22 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
         var eraseInk by rememberSaveable(doc.id){ mutableStateOf(false) }
         val visible=if(original) items else items.outputSheets()
         val pager=rememberPagerState { visible.size }
+        val citation = LocalCitationRoute.current
+        LaunchedEffect(doc.id, citation?.page, items) {
+            if (citation != null && citation.page > 0) {
+                val target = items.indexOfFirst { it.position == citation.page - 1 }
+                if (target < 0) message = R.string.unavailable
+                else {
+                    val shown = visible.indexOfFirst { it.id == items[target].id }
+                    if (shown < 0) {
+                        original = true
+                        androidx.compose.runtime.snapshotFlow { pager.pageCount }.first { it == items.size }
+                    }
+                    pager.scrollToPage(if (shown < 0) target else shown)
+                }
+                citation.consumed()
+            }
+        }
         fun path(i:Int)=visible[i.coerceIn(visible.indices)].let { if(original && pdf==null) it.originalPath else it.processedPath?:it.originalPath }
         HorizontalPager(pager,Modifier.weight(1f)) { i ->
             var zoom by remember(i,original){mutableFloatStateOf(1f)}
@@ -223,7 +242,10 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
             if(pdf!=null) TextButton({readOriginal=true}){ Text(stringResource(R.string.original_pdf)) }
             else FilterChip(original,{original=!original},{Text(stringResource(if(original) R.string.original else R.string.output))})
             FilterChip(eraseInk,{eraseInk=!eraseInk},{Text(stringResource(R.string.filter_erase_ink))})
-            TextExtraction(dao,visible[pager.currentPage.coerceIn(visible.indices)],doc.title)
+            val shownPage = visible[pager.currentPage.coerceIn(visible.indices)]
+            key(shownPage.id, path(pager.currentPage), eraseInk) {
+                TextExtraction(dao, shownPage, doc.title, path(pager.currentPage), eraseInk)
+            }
             TextButton({ extractOpen = true }) { Text(stringResource(R.string.extract_fields_short)) }
             TextButton({ askOpen = true }) { Text(stringResource(R.string.chat_ask_short)) }
             TextButton({ translateOpen = true }) { Text(stringResource(R.string.studio_translation)) }
@@ -234,21 +256,41 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
                 ocrTexts = visible.map { it.ocrText },
                 eraseInk = eraseInk,
             )
-            TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
+            TextButton(enabled=!busy,onClick={try { pending=path(pager.currentPage);pendingErase=eraseInk;picker.launch("AraVision.jpg") } catch(_:Exception){pending=null;message=R.string.unavailable}}){Text(stringResource(R.string.export_image))}
             QuickShare(dao,doc,visible.indices.map { path(it) },!busy)
         }
     }
 }
 
-@Composable private fun TextExtraction(dao:LibraryDao,page:PageEntity,title:String) {
+private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): Bitmap {
+    val raw = decode(source, if (eraseInk) 1600 else edge)
+    if (!eraseInk) return raw
+    return try {
+        ai.tahadeab.aravision.core.opencv.enhance(raw, ai.tahadeab.aravision.core.opencv.Preset.ERASE_HANDWRITING)
+    } finally { raw.recycle() }
+}
+
+@Composable private fun TextExtraction(dao:LibraryDao,page:PageEntity,title:String,source:String,eraseInk:Boolean) {
     val ctx=LocalContext.current
     var show by remember(page.id) { mutableStateOf(false) }
     var translating by remember(page.id) { mutableStateOf(false) }
-    var result by remember(page.id) { mutableStateOf(page.ocrText.orEmpty()) }
+    val canonical = !eraseInk && source == (page.processedPath ?: page.originalPath)
+    var result by remember(page.id) { mutableStateOf(if (canonical) page.ocrText.orEmpty() else "") }
+    var recognized by remember { mutableStateOf<ImageRevision?>(null) }
     var error by remember { mutableStateOf(false) }
     var task by remember { mutableStateOf<Job?>(null) }
     val scope=rememberCoroutineScope()
-    val source=page.processedPath ?: page.originalPath
+    suspend fun <T> withRaster(block: (File) -> T): T {
+        val file = checkedSource(File(ctx.filesDir,"scans"),source)
+        val image = displayRaster(file, eraseInk, 2400)
+        try {
+            val stage = File.createTempFile("ocr-raster-", ".jpg", ctx.cacheDir)
+            try {
+                stage.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+                return block(stage)
+            } finally { stage.delete() }
+        } finally { image.recycle() }
+    }
     fun execute(block:suspend ()->Unit) {
         error=false
         task=scope.launch {
@@ -265,23 +307,15 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
             val tmp=File.createTempFile("text-",if(pdf) ".pdf" else ".txt",ctx.cacheDir)
             try {
                 if(pdf) {
-                    val image=decode(checkedSource(File(ctx.filesDir,"scans"),source),2048)
-                    try {
-                        val doc=android.graphics.pdf.PdfDocument()
-                        try {
-                            val sheet=doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(image.width,image.height,1).create())
-                            val paint=android.text.TextPaint().apply { textSize=16f }
-                            val layout=android.text.StaticLayout.Builder.obtain(result,0,result.length,paint,image.width).build()
-                            val c=sheet.canvas
-                            c.save()
-                            c.scale(1f,minOf(1f,image.height.toFloat()/layout.height))
-                            layout.draw(c)
-                            c.restore()
-                            c.drawBitmap(image,null,android.graphics.Rect(0,0,image.width,image.height),null)
-                            doc.finishPage(sheet)
-                            tmp.outputStream().use { doc.writeTo(it) }
-                        } finally { doc.close() }
-                    } finally { image.recycle() }
+                    withRaster { file ->
+                        val revision = recognized
+                        if (revision != null) check(revision.textFor(file) == result)
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+                        val input = ai.tahadeab.aravision.core.pdf.SearchablePdfExporter.PageInput(
+                            file, result, bounds.outWidth, bounds.outHeight)
+                        ai.tahadeab.aravision.core.pdf.SearchablePdfExporter.export(listOf(input), tmp)
+                    }
                 } else tmp.writeText(result)
                 saveDocument(ctx,uri,tmp)
             } finally { tmp.delete() }
@@ -324,7 +358,7 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
         confirmButton={
             TextButton(enabled=task==null && question.isNotBlank(), onClick={
                 execute {
-                    val bytes = checkedSource(File(ctx.filesDir,"scans"), source).readBytes()
+                    val bytes = withRaster { it.readBytes() }
                     askAnswer = if(vlmRuntime.canRunVlm()) {
                         vlmRuntime.askDocument(bytes, question)
                     } else {
@@ -372,17 +406,25 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
         confirmButton={TextButton(enabled=task==null,onClick={
             execute {
                 val job=currentCoroutineContext().job
-                val text = if(vlmRuntime.canRunVlm()) {
-                    vlmRuntime.ocr(checkedSource(File(ctx.filesDir,"scans"), source).readBytes())
-                } else {
-                    val root=File(ctx.noBackupFilesDir,"ocr")
-                    ai.tahadeab.aravision.core.opencv.TextModels.prepare(root,job)
-                    val bitmap=decode(checkedSource(File(ctx.filesDir,"scans"),source),2400)
-                    try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }
-                        finally { bitmap.recycle() }
+                val vision = vlmRuntime.canRunVlm()
+                val root=File(ctx.noBackupFilesDir,"ocr")
+                if (!vision) ai.tahadeab.aravision.core.opencv.TextModels.prepare(root,job)
+                val revision = withRaster { file ->
+                    ImageRevision.recognize(file) { raster ->
+                        if (vision) vlmRuntime.ocr(raster.readBytes())
+                        else {
+                            val bitmap = decode(raster, 2400)
+                            try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }
+                            finally { bitmap.recycle() }
+                        }
+                    }
                 }
                 job.ensureActive()
+                val text = revision.text
                 check(text.isNotBlank())
+                recognized = revision
+                result = text
+                if (!canonical) return@execute
                 dao.storeText(page.id,text)
                 val intel = ai.tahadeab.aravision.core.common.DocumentIntelligence.analyze(text)
                 if (intel.expiryEpochMs != null) {
@@ -396,7 +438,6 @@ internal fun Viewer(dao:LibraryDao, doc:DocumentEntity, back:()->Unit, chatDao:C
                         .filter { it.isLetterOrDigit() || it==' ' }.trim().take(48).replace(' ','_')
                     if(line.isNotBlank()) dao.rename(page.documentId,libraryName("${title}_$line"))
                 }
-                result=text
             }
         }) { Text(stringResource(R.string.studio_ocr)) }},
         dismissButton={TextButton({task?.cancel();show=false}) { Text(stringResource(R.string.close)) }})

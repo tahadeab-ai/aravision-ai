@@ -11,14 +11,30 @@ object OfflineText {
     data class Line(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
     data class Recognition(val text: String, val lines: List<Line>)
 
-    fun read(root: File, image: Bitmap): String = recognize(root, image, false).text
+    fun read(root: File, image: Bitmap): String = withSession(root) { it.read(image, false).text }
 
-    fun readWithLines(root: File, image: Bitmap): Recognition = recognize(root, image, true)
+    fun readWithLines(root: File, image: Bitmap): Recognition = withSession(root) { it.read(image) }
 
-    @Synchronized private fun recognize(root: File, image: Bitmap, locate: Boolean): Recognition {
+    /** A single native engine per bounded batch. No suspension or cross-thread access while borrowed. */
+    @Synchronized fun <T> withSession(root: File, block: (Session) -> T): T {
         val engine = TessBaseAPI()
-        try {
+        val session = Session(engine)
+        return try {
             check(engine.init(root.absolutePath + File.separator, "ara+eng"))
+            block(session)
+        } finally {
+            session.close()
+            engine.recycle()
+        }
+    }
+
+    class Session internal constructor(private val engine: TessBaseAPI) {
+        private val owner = Thread.currentThread()
+        private var open = true
+        internal fun close() { open = false }
+
+        fun read(image: Bitmap, locate: Boolean = true): Recognition {
+            check(open && Thread.currentThread() === owner)
             engine.setImage(image)
             val text = engine.getUTF8Text().orEmpty().trim()
             val plain = Recognition(text, emptyList())
@@ -44,8 +60,6 @@ object OfflineText {
             } finally {
                 iterator.delete()
             }
-        } finally {
-            engine.recycle()
         }
     }
 }

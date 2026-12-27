@@ -16,12 +16,12 @@ import kotlinx.coroutines.*
 import java.io.File
 
 /** Keep coordinates and text bound to the same digest until all export inputs are ready. */
-internal class RecognizedPdfPage(file: File, root: File, edge: Int) {
+internal class RecognizedPdfPage(file: File, session: OfflineText.Session, edge: Int) {
     private lateinit var input: SearchablePdfExporter.PageInput
     private val revision = ImageRevision.recognize(file) { source ->
         val bitmap = decode(source, edge)
         try {
-            val result = OfflineText.readWithLines(root, bitmap)
+            val result = session.read(bitmap)
             input = SearchablePdfExporter.PageInput(
                 source, result.text, bitmap.width, bitmap.height,
                 result.lines.map {
@@ -158,9 +158,11 @@ internal fun PdfExport(
                             } finally { source.recycle() }
                         }
                         if (searchable) {
-                            val recognized = rendered.mapIndexed { index, file ->
-                                ensureActive()
-                                RecognizedPdfPage(file, root, options.quality.edge).also { count = index + 1 }
+                            val recognized = OfflineText.withSession(root) { session ->
+                                rendered.mapIndexed { index, file ->
+                                    ensureActive()
+                                    RecognizedPdfPage(file, session, options.quality.edge).also { count = index + 1 }
+                                }
                             }
                             val inputs = recognized.map { ensureActive(); it.verifiedInput() }
                             check(inputs.any { !it.ocrText.isNullOrBlank() })

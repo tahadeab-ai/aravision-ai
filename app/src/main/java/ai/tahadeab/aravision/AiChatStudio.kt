@@ -116,6 +116,7 @@ internal fun AiChatStudio(
     openDocument: (String) -> Unit,
     close: () -> Unit,
 ) {
+    val citationRoute = LocalCitationRoute.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -469,7 +470,11 @@ internal fun AiChatStudio(
                                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 msg.citations.forEach { citation ->
                                                     AssistChip(
-                                                        onClick = { close(); openDocument(citation.documentId) },
+                                                        onClick = {
+                                    close()
+                                    if (citationRoute == null) openDocument(citation.documentId)
+                                    else citationRoute.open(citation.documentId, citation.pageNumber)
+                                },
                                                         label = { Text(citation.label, maxLines = 1) },
                                                     )
                                                 }

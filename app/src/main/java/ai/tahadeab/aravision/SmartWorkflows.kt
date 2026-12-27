@@ -230,10 +230,13 @@ internal fun SmartWorkflowsDialog(
                             // Derived text belongs only to the cleaned export. Never write it to the source page.
                             val revisions = withContext(Dispatchers.IO) {
                                 val root = File(ctx.noBackupFilesDir, "ocr")
-                                TextModels.prepare(root, currentCoroutineContext()[Job]!!)
-                                cleaned.map { file ->
-                                    currentCoroutineContext().ensureActive()
-                                    RecognizedPdfPage(file, root, 1600)
+                                val active = currentCoroutineContext()[Job]!!
+                                TextModels.prepare(root, active)
+                                OfflineText.withSession(root) { session ->
+                                    cleaned.map { file ->
+                                        active.ensureActive()
+                                        RecognizedPdfPage(file, session, 1600)
+                                    }
                                 }
                             }
                             updateStep(1, StepStatus.DONE)

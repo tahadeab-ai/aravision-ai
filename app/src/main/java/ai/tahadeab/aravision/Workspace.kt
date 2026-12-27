@@ -140,9 +140,18 @@ internal fun Workspace(dao:LibraryDao, organization:OrganizationDao? = null, inc
     LaunchedEffect(privateIds) { DocumentThumbnails.clear() }
     val search = rememberSaveable { mutableStateOf("") }
     val scan:(Int,Boolean)->Unit={m,g->if(tab!=1){previous=tab;mode=m;gallery=g;tab=1}}
-    val back:()->Unit={ if(opened!=null)opened=null else if(vault) vault=false else tab=if(tab==1)previous else 0 }
+    var citedPage by rememberSaveable { mutableIntStateOf(0) }
+    val route = CitationRoute(citedPage, { id, number ->
+        if (id !in privateIds && number > 0) {
+            vault = false
+            tab = 2
+            opened = id
+            citedPage = number
+        }
+    }, { citedPage = 0 })
+    val back:()->Unit={ citedPage=0; if(opened!=null)opened=null else if(vault) vault=false else tab=if(tab==1)previous else 0 }
     BackHandler(tab!=0 || opened!=null){back()}
-    CompositionLocalProvider(LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
+    CompositionLocalProvider(LocalCitationRoute provides route, LocalWorkspaceResources provides ctx.resources, LocalContext provides ctx, LocalConfiguration provides config,
         LocalLayoutDirection provides if(rtl)LayoutDirection.Rtl else LayoutDirection.Ltr){
         AraTheme(dark) {
             val importFiles=rememberImport(dao,incoming) { opened=null; tab=2 }
@@ -742,6 +751,9 @@ private fun BackupControls(dao:LibraryDao,org:OrganizationDao,prefs:SharedPrefer
 
 // Android dialogs install their own LocalContext. Keep the selected app locale
 // across that boundary without changing the Activity or the system locale.
+internal class CitationRoute(val page: Int, val open: (String, Int) -> Unit, val consumed: () -> Unit)
+internal val LocalCitationRoute = compositionLocalOf<CitationRoute?> { null }
+
 private val LocalWorkspaceResources = staticCompositionLocalOf<android.content.res.Resources?> { null }
 
 @Composable

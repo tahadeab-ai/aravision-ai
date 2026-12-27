@@ -31,6 +31,7 @@ internal fun AskLibraryDialog(
     openDocument: (String) -> Unit,
     close: () -> Unit,
 ) {
+    val citationRoute = LocalCitationRoute.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var question by remember { mutableStateOf("") }
@@ -115,7 +116,11 @@ internal fun AskLibraryDialog(
                         Text(stringResource(R.string.rag_sources), style = MaterialTheme.typography.labelLarge)
                         rag.citations.forEach { citation ->
                             OutlinedButton(
-                                onClick = { close(); openDocument(citation.documentId) },
+                                onClick = {
+                                    close()
+                                    if (citationRoute == null) openDocument(citation.documentId)
+                                    else citationRoute.open(citation.documentId, citation.pageNumber)
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(citation.label, maxLines = 1)
