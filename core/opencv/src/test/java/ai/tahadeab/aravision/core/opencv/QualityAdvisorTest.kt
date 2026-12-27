@@ -55,4 +55,17 @@ class QualityAdvisorTest {
         assertTrue(report.isLowLight)
         assertTrue(report.meanLuminance < 30.0)
     }
+
+    @Test fun localizedClippingAndShadowsAreDistinctFromWhitePaper() {
+        val paper = QualityAdvisor.lighting(IntArray(256) { if (it % 5 == 0) 20 else 255 })
+        assertFalse(paper.shadow)
+        assertFalse(paper.localizedGlare)
+        val shadow = QualityAdvisor.lighting(IntArray(256) { if (it < 64) 80 else 210 })
+        assertTrue(shadow.shadow)
+        assertFalse(shadow.localizedGlare)
+        val reflection = QualityAdvisor.lighting(IntArray(256) { if (it < 64) 255 else 170 })
+        assertFalse(reflection.shadow)
+        assertTrue(reflection.localizedGlare)
+        assertEquals(.25,reflection.clipping,.001)
+    }
 }

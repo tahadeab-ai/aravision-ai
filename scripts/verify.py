@@ -8,8 +8,9 @@ for module in ('app','feature/scanner'):
     folder = Path(module)/'src/main'
     keys=[]
     for lang in ('values','values-ar'):
-        entries=XML.parse(folder/'res'/lang/'strings.xml').getroot()
-        table={e.attrib['name']:re.findall(r'%\d+\$[sd]',e.text) for e in entries}
+        entries=[e for xml in sorted((folder/'res'/lang).glob('*.xml'))
+                 for e in XML.parse(xml).getroot() if e.tag == 'string']
+        table={e.attrib['name']:re.findall(r'%\d+\$[sd]',''.join(e.itertext())) for e in entries}
         assert len(entries)==len(table), module
         keys.append(table)
     assert keys[0]==keys[1],module

@@ -7,7 +7,8 @@ Branch `feat/aravision-v2-production` | baseline `11a8af2` (1.0.0 / 16). Hybrid,
 - TODO v1.3: capture quality and ScanBench.
 - TODO v1.4: retrieval, extraction and model management.
 - TODO v2: integration, cloud QA, physical ARM64 checks and release review. No publishing.
-- Baseline Android M2 51961514675 and Security 51961514729 passed. Branch checks pending. Next: run OCR regressions in Actions.
+- Baseline Android M2 51961514675 and Security 51961514729 passed. 4b7099c and 71b1c7c Security passed. 71b1c7c runtime compile caught Kotlin receiver shadowing in Unicode fallback, corrected for next run. Local SQL migrations 1-6 and seven synthetic research checks passed.
+- Implemented for CI review: isolated cleaned-image OCR, PDF fallback and translation layout, Room lifecycle and projections, scoped FTS ordering, scan import and routing. ScanBench protocol only, no real evaluation. Next: retrieve generated Room v6 schema, resolve build/runtime failures and inspect screenshots.
 
 ## Historical evidence (superseded checkpoint)
 

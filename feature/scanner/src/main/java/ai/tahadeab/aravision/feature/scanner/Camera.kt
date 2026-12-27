@@ -158,7 +158,11 @@ internal fun Live(modifier:Modifier,torch:Boolean,
             .setJpegQuality(97).build()
         val analysis=ImageAnalysis.Builder().setTargetRotation(geometry.rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-        val tracker=Tracker()
+        val tracker=PreviewCorners()
+        // Only this analyzer posts to this Handler. A blocked UI retains at most
+        // one pending reading, never a camera buffer or an ImageProxy.
+        val overlays = android.os.Handler(android.os.Looper.getMainLooper())
+        val clearOverlay = Runnable { tracker.reset(); corners=null }
         val executor=Executors.newSingleThreadExecutor { task -> Thread(task,"AraVision-Analyzer") }
         val detector=lazy { documentDetector(v.context.applicationContext.filesDir) }
         var nextFrame=0L
@@ -177,7 +181,11 @@ internal fun Live(modifier:Modifier,torch:Boolean,
             if(active && current!=null){
                 streaming=state==PreviewView.StreamState.STREAMING
                 v.removeCallbacks(retryPreview)
-                if(!streaming) v.postDelayed(retryPreview,if(compatible) 8000L else 3500L)
+                if(!streaming) {
+                    overlays.removeCallbacksAndMessages(null)
+                    clearOverlay.run()
+                    v.postDelayed(retryPreview,if(compatible) 8000L else 3500L)
+                }
                 ready(capture,current.cameraInfo.hasFlashUnit(),streaming)
             }
         }
@@ -203,18 +211,22 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                         val elapsed=SystemClock.elapsedRealtimeNanos()-start
                         if(BuildConfig.DEBUG && android.util.Log.isLoggable("AraVisionCV",android.util.Log.DEBUG))
                             android.util.Log.d("AraVisionCV","analysis_ns=$elapsed")
-                        main.execute {
-                            if(active && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
-                                tracker.update(q?.quad,false,start/1_000_000L)
-                                corners=tracker.smooth
-                                if(SystemClock.elapsedRealtimeNanos()-start<350_000_000L)
+                        overlays.removeCallbacksAndMessages(null)
+                        overlays.post {
+                            if(active && streaming && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+                                if(SystemClock.elapsedRealtimeNanos()-start < 350_000_000L) {
+                                    corners=tracker.update(q, start/1_000_000L)
                                     latest(q,start/1_000_000L)
+                                    if (corners != null) overlays.postDelayed(clearOverlay, 350L)
+                                } else clearOverlay.run()
                             }
                         }
                     } catch(e:Exception){
-                        main.execute { if(active) corners=null }
+                        overlays.removeCallbacksAndMessages(null)
+                        overlays.post { if(active) clearOverlay.run() }
                     } catch(_:LinkageError){
-                        main.execute { if(active) corners=null }
+                        overlays.removeCallbacksAndMessages(null)
+                        overlays.post { if(active) clearOverlay.run() }
                     } finally { frame.close() }
                 }
             } catch(e:Exception){ fail() }
@@ -227,6 +239,7 @@ internal fun Live(modifier:Modifier,torch:Boolean,
             camera?.cameraInfo?.cameraState?.removeObserver(observer)
             corners=null
             analysis.clearAnalyzer()
+            overlays.removeCallbacksAndMessages(null)
             executor.execute { if(detector.isInitialized()) detector.value.release() }
             executor.shutdown()
             bound?.unbind(preview,capture,analysis)

@@ -1,0 +1,10 @@
+__pycache__/
+*.jsonl
+private/
+reports/
+*.csv
+*.parquet
+*.pdf
+*.png
+*.jpg
+*.webp

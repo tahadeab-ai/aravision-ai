@@ -1,0 +1,45 @@
+{
+  "protocol": "paired-v1",
+  "selection_split": "validation",
+  "confirmation_split": "test",
+  "axes": {
+    "detector": [
+      "opencv",
+      "yolo",
+      "hybrid"
+    ],
+    "preprocessing": [
+      "raw",
+      "enhanced"
+    ],
+    "recognizer": [
+      "tesseract",
+      "neural"
+    ],
+    "extractor": [
+      "rules",
+      "vlm",
+      "hybrid"
+    ],
+    "retriever": [
+      "bm25",
+      "semantic",
+      "hybrid"
+    ],
+    "quantization": [
+      "q4",
+      "q8"
+    ],
+    "long_edge_px": [
+      640,
+      960,
+      1280
+    ],
+    "confidence_threshold": [
+      0.3,
+      0.5,
+      0.7,
+      0.9
+    ]
+  }
+}
