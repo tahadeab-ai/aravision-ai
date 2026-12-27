@@ -243,21 +243,9 @@ internal fun StructuredExtractDialog(
                         }
 
                         if (dao != null && docs.isNotEmpty() && initialText.isBlank()) {
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                docs.take(15).forEach { d ->
-                                    FilterChip(
-                                        selected = selectedDocId == d.id,
-                                        enabled = !busy,
-                                        onClick = {
-                                            selectedDocId = d.id
-                                            scope.launch { extractForDoc(d.id, d.title) }
-                                        },
-                                        label = { Text(d.title, maxLines = 1) },
-                                    )
-                                }
+                            DocumentChoice(docs,selectedDocId,!busy) { d ->
+                                selectedDocId = d.id
+                                scope.launch { extractForDoc(d.id, d.title) }
                             }
                         }
 

@@ -396,18 +396,7 @@ internal fun AiChatStudio(
                     }
 
                     if (chatScope == ChatScope.SELECTED_DOC && savedDocs.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            savedDocs.take(15).forEach { doc ->
-                                FilterChip(
-                                    selected = selectedDocId == doc.id,
-                                    onClick = { selectedDocId = doc.id },
-                                    label = { Text(doc.title, maxLines = 1) },
-                                )
-                            }
-                        }
+                        DocumentChoice(savedDocs,selectedDocId,activeJob == null) { selectedDocId = it.id }
                     }
 
                     // 1-Tap Bilingual Smart Prompt Chips

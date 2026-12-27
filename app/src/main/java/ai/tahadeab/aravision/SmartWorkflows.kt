@@ -421,26 +421,14 @@ internal fun SmartWorkflowsDialog(
                             Text(stringResource(R.string.empty), style = MaterialTheme.typography.bodyMedium)
                         } else {
                             Text(stringResource(R.string.wf_select_doc), style = MaterialTheme.typography.labelLarge)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                docs.take(20).forEach { d ->
-                                    FilterChip(
-                                        selected = selectedDocId == d.id,
-                                        enabled = !running,
-                                        onClick = {
-                                            if (selectedDocId != d.id) {
-                                                pendingFile?.delete()
-                                                pendingFile = null
-                                                steps = initialSteps(workflow)
-                                                statusRes = 0
-                                            }
-                                            selectedDocId = d.id
-                                        },
-                                        label = { Text(d.title, maxLines = 1) },
-                                    )
+                            DocumentChoice(docs,selectedDocId,!running) { d ->
+                                if (selectedDocId != d.id) {
+                                    pendingFile?.delete()
+                                    pendingFile = null
+                                    steps = initialSteps(workflow)
+                                    statusRes = 0
                                 }
+                                selectedDocId = d.id
                             }
                         }
 

@@ -370,16 +370,13 @@ internal fun TranslationStudio(
                             if (savedDocs.isEmpty()) {
                                 Text(stringResource(R.string.empty))
                             } else {
-                                Row(
-                                    Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    savedDocs.take(15).forEach { doc ->
-                                        FilterChip(
-                                            selected = selectedDocId == doc.id,
-                                            onClick = { selectedDocId = doc.id },
-                                            label = { Text(doc.title, maxLines = 1) },
-                                        )
+                                DocumentChoice(savedDocs,selectedDocId,job == null) {
+                                    if (selectedDocId != it.id) {
+                                        selectedDocId = it.id
+                                        originalOutput = ""
+                                        translatedOutput = ""
+                                        infoRes = 0
+                                        errorRes = 0
                                     }
                                 }
                             }

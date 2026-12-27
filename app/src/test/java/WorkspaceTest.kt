@@ -367,4 +367,15 @@ class WorkspaceTest {
         ui.activity.getSharedPreferences("workspace",0).edit().putStringSet("private_ids",setOf("vault")).commit()
         Assert.assertEquals(listOf("active"),dao.toolDocuments(ui.activity).map { it.id })
     }
+
+    @Test @Config(qualifiers="en-rUS-w360dp-h800dp")
+    fun toolPickerCanReachDocumentsBeyondFirstTwenty() {
+        val docs = List(100) { DocumentEntity("item$it", "Invoice $it", it.toLong()) }
+        var picked = ""
+        ui.setContent { AraTheme(false) { DocumentChoice(docs,null) { picked = it.id } } }
+        ui.onNodeWithText("Select a saved document").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("Invoice 99")
+        ui.onNode(hasText("Invoice 99") and hasClickAction() and !hasSetTextAction()).performClick()
+        ui.runOnIdle { Assert.assertEquals("item99",picked) }
+    }
 }
