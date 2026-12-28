@@ -163,7 +163,7 @@ object VaultCrypto {
     }
 }
 
-private val vaultTransition = kotlinx.coroutines.sync.Mutex()
+internal val vaultTransition = kotlinx.coroutines.sync.Mutex()
 
 /** Remain hidden on any interruption. A retry handles a mix of sealed and unsealed pages. */
 internal suspend fun moveVaultDocuments(

@@ -56,34 +56,23 @@ private data class ChatMessage(
     val needsVlmDownload: Boolean = false,
 )
 
-private fun encodeCitations(citations: List<LibraryRagEngine.Citation>): String {
-    if (citations.isEmpty()) return "[]"
-    fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
-    return citations.joinToString(prefix = "[", postfix = "]") { c ->
-        """{"documentId":"${esc(c.documentId)}","documentTitle":"${esc(c.documentTitle)}","pageNumber":${c.pageNumber},"snippet":"${esc(c.snippet)}","score":${c.score}}"""
-    }
-}
+internal fun encodeCitations(citations: List<LibraryRagEngine.Citation>): String =
+    org.json.JSONArray().apply {
+        for (c in citations) put(org.json.JSONObject()
+            .put("documentId", c.documentId).put("documentTitle", c.documentTitle)
+            .put("pageNumber", c.pageNumber).put("snippet", c.snippet).put("score", c.score))
+    }.toString()
 
-private fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
-    if (json.isBlank() || json == "[]") return emptyList()
-    val objRegex = Regex("""\{([^}]+)\}""")
-    fun str(body: String, key: String): String =
-        Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(body)?.groupValues?.get(1)
-            ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\").orEmpty()
-    fun int(body: String, key: String, fallback: Int = 1): Int =
-        Regex(""""$key"\s*:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull() ?: fallback
-    return objRegex.findAll(json).mapNotNull { m ->
-        val body = m.groupValues[1]
-        val docId = str(body, "documentId")
-        if (docId.isBlank()) null
-        else LibraryRagEngine.Citation(
-            documentId = docId,
-            documentTitle = str(body, "documentTitle"),
-            pageNumber = int(body, "pageNumber", 1),
-            snippet = str(body, "snippet"),
-            score = int(body, "score", 0),
-        )
-    }.toList()
+internal fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
+    val array = try { org.json.JSONArray(json) } catch (_: org.json.JSONException) { return emptyList() }
+    return (0 until array.length()).mapNotNull { index ->
+        val obj = array.optJSONObject(index) ?: return@mapNotNull null
+        val id = obj.opt("documentId") as? String ?: return@mapNotNull null
+        val page = obj.opt("pageNumber") as? Int ?: return@mapNotNull null
+        if (id.isBlank() || page < 1) return@mapNotNull null
+        LibraryRagEngine.Citation(id, obj.optString("documentTitle", ""), page,
+            obj.optString("snippet", ""), obj.optInt("score", 0))
+    }
 }
 
 private fun ChatMessageEntity.toUi(): ChatMessage = ChatMessage(
@@ -108,6 +97,7 @@ private fun exportChatMarkdown(scopeKey: String, messages: List<ChatMessage>): S
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiChatStudio(
     dao: LibraryDao,
@@ -130,13 +120,17 @@ internal fun AiChatStudio(
 
     val scopeKey = remember(chatScope, selectedDocId) {
         when (chatScope) {
-            ChatScope.SELECTED_DOC -> selectedDocId?.let { "doc:$it" } ?: "library"
-            else -> "library"
+            ChatScope.SELECTED_DOC -> selectedDocId?.let { "doc:$it" } ?: "unselected"
+            ChatScope.ALL_LIBRARY -> "library"
+            ChatScope.ATTACHED_IMAGE -> "image"
         }
     }
 
     var input by remember { mutableStateOf("") }
-    val messages = remember { mutableStateListOf<ChatMessage>() }
+    // Never reuse a previous thread while Room is loading the newly selected scope.
+    val imageKey = attachedImageUri.takeIf { chatScope == ChatScope.ATTACHED_IMAGE }
+    val messages = remember(scopeKey, imageKey) { mutableStateListOf<ChatMessage>() }
+    var historyReady by remember(scopeKey, imageKey) { mutableStateOf(false) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var downloading by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -155,18 +149,33 @@ internal fun AiChatStudio(
         if (chatScope == ChatScope.SELECTED_DOC) {
             val excluded = ctx.excludedFromChat()
             savedDocs = dao.recent().first().filterNot { it.trashed || it.archived || it.id in excluded }
-            if (selectedDocId == null && savedDocs.isNotEmpty()) selectedDocId = savedDocs.first().id
+            if (savedDocs.none { it.id == selectedDocId }) selectedDocId = savedDocs.firstOrNull()?.id
         }
     }
 
-    LaunchedEffect(chatDao, scopeKey) {
+    LaunchedEffect(chatDao, scopeKey, imageKey) {
+        if (scopeKey == "unselected") return@LaunchedEffect
         if (chatDao != null && chatScope != ChatScope.ATTACHED_IMAGE) {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching { chatDao.messagesForScope(scopeKey).first() }.getOrDefault(emptyList())
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    val hidden = ctx.excludedFromChat()
+                    val rows = chatDao.messagesForScope(scopeKey).first()
+                    val sources = rows.map { it.toUi() }
+                    val ids = sources.flatMap { msg -> msg.citations.map { it.documentId } }.toMutableSet()
+                    if (scopeKey.startsWith("doc:")) ids.add(scopeKey.removePrefix("doc:"))
+                    val allowed = ids.chunked(400).flatMap { dao.activeDocuments(it) }
+                        .map { it.id }.toSet() - hidden
+                    // Follow-up answers can depend on earlier turns, so hide the entire chain.
+                    if (allowed.containsAll(ids)) sources else emptyList()
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) {
+                statusRes = R.string.cv_fail
+                return@LaunchedEffect
             }
-            messages.clear()
-            messages.addAll(saved.map { it.toUi() })
+            messages.addAll(saved)
         }
+        historyReady = true
     }
 
     LaunchedEffect(messages.size) {
@@ -181,7 +190,7 @@ internal fun AiChatStudio(
     }
 
     fun persist(msg: ChatMessage, key: String) {
-        if (chatDao == null || chatScope == ChatScope.ATTACHED_IMAGE) return
+        if (chatDao == null || key == "image" || key == "unselected") return
         scope.launch(Dispatchers.IO) {
             runCatching {
                 chatDao.insert(
@@ -201,7 +210,10 @@ internal fun AiChatStudio(
 
     fun send(questionText: String) {
         val q = questionText.trim()
-        if (q.isEmpty() || activeJob != null) return
+        if (q.isEmpty() || activeJob != null || !historyReady) return
+        val requestScope = chatScope
+        val requestDocument = selectedDocId
+        val requestImage = attachedImageUri
         input = ""
         statusRes = 0
         val currentScopeKey = scopeKey
@@ -216,11 +228,10 @@ internal fun AiChatStudio(
             try {
                 val reply: ChatMessage = withContext(Dispatchers.IO) {
                     val vlmReady = vlmRuntime.canRunVlm()
-                    when (chatScope) {
+                    when (requestScope) {
                         ChatScope.ATTACHED_IMAGE -> {
-                            val uri = attachedImageUri ?: error("No image attached")
-                            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                ?: error("Cannot read image")
+                            val uri = requestImage ?: error("No image attached")
+                            val bytes = ctx.importModelImage(uri)
                             if (vlmReady) {
                                 val ans = vlmRuntime.askDocument(bytes, q)
                                 ChatMessage(id = UUID.randomUUID().toString(), isUser = false, text = ans, usedVlm = true)
@@ -247,7 +258,7 @@ internal fun AiChatStudio(
                             }
                         }
                         ChatScope.SELECTED_DOC -> {
-                            val docId = requireNotNull(selectedDocId)
+                            val docId = requireNotNull(requestDocument)
                             val (pages, chunks) = dao.libraryEvidence(ctx, q, docId)
                             val rag = LibraryRagEngine.askConversational(
                                 question = q,
@@ -257,9 +268,8 @@ internal fun AiChatStudio(
                                 vlmReady = vlmReady,
                                 vlmRunner = if (vlmReady) {
                                     { prompt, topCitation ->
-                                        val target = pages.firstOrNull { it.position == topCitation.pageNumber - 1 } ?: pages.firstOrNull()
-                                        val path = target?.processedPath ?: target?.originalPath
-                                        val bytes = path?.let { File(it) }?.takeIf { it.isFile }?.readBytes() ?: ByteArray(0)
+                                        val target = pages.firstOrNull { it.documentId == topCitation.documentId && it.position == topCitation.pageNumber - 1 }
+                                        val bytes = ctx.citedImage(target)
                                         if (bytes.isNotEmpty()) vlmRuntime.runPrompt(bytes, prompt, maxTokens = 384) else ""
                                     }
                                 } else null,
@@ -286,8 +296,7 @@ internal fun AiChatStudio(
                                         val target = candidates.firstOrNull {
                                             it.documentId == topCitation.documentId && it.position == topCitation.pageNumber - 1
                                         }
-                                        val path = target?.processedPath ?: target?.originalPath
-                                        val bytes = path?.let { File(it) }?.takeIf { it.isFile }?.readBytes() ?: ByteArray(0)
+                                        val bytes = ctx.citedImage(target)
                                         if (bytes.isNotEmpty()) vlmRuntime.runPrompt(bytes, prompt, maxTokens = 384) else ""
                                     }
                                 } else null,
@@ -303,6 +312,8 @@ internal fun AiChatStudio(
                         }
                     }
                 }
+                if (requestScope != chatScope || requestDocument != selectedDocId ||
+                    (requestScope == ChatScope.ATTACHED_IMAGE && requestImage != attachedImageUri)) return@launch
                 messages.add(reply)
                 persist(reply, currentScopeKey)
             } catch (e: CancellationException) {
@@ -382,37 +393,39 @@ internal fun AiChatStudio(
                         }
                     }
 
-                    // 3 Scope Chips
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        FilterChip(chatScope == ChatScope.ALL_LIBRARY, { chatScope = ChatScope.ALL_LIBRARY }, { Text(stringResource(R.string.chat_scope_library)) })
-                        FilterChip(chatScope == ChatScope.SELECTED_DOC, { chatScope = ChatScope.SELECTED_DOC }, { Text(stringResource(R.string.chat_scope_doc)) })
+                        FilterChip(chatScope == ChatScope.ALL_LIBRARY, { chatScope = ChatScope.ALL_LIBRARY }, { Text(stringResource(R.string.chat_scope_library)) }, enabled = activeJob == null)
+                        FilterChip(chatScope == ChatScope.SELECTED_DOC, { chatScope = ChatScope.SELECTED_DOC }, { Text(stringResource(R.string.chat_scope_doc)) }, enabled = activeJob == null)
                         FilterChip(chatScope == ChatScope.ATTACHED_IMAGE, {
                             if (attachedImageUri == null) runCatching { imagePicker.launch(arrayOf("image/*")) }
                             else chatScope = ChatScope.ATTACHED_IMAGE
-                        }, { Text(stringResource(R.string.chat_scope_image)) })
+                        }, { Text(stringResource(R.string.chat_scope_image)) }, enabled = activeJob == null)
                     }
 
                     if (chatScope == ChatScope.SELECTED_DOC && savedDocs.isNotEmpty()) {
                         DocumentChoice(savedDocs,selectedDocId,activeJob == null) { selectedDocId = it.id }
                     }
 
-                    // 1-Tap Bilingual Smart Prompt Chips
-                    val quickPrompts = listOf(
-                        R.string.chat_prompt_summarize,
-                        R.string.chat_prompt_dates,
-                        R.string.chat_prompt_explain,
-                        R.string.chat_prompt_translate,
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        quickPrompts.forEach { res ->
-                            val label = stringResource(res)
-                            AssistChip(onClick = { send(label) }, label = { Text(label) }, enabled = activeJob == null)
+                    val quickPrompts = listOf(R.string.chat_prompt_summarize, R.string.chat_prompt_dates,
+                        R.string.chat_prompt_explain, R.string.chat_prompt_translate)
+                    var suggestions by remember { mutableStateOf(false) }
+                    if (messages.isNotEmpty()) {
+                        Box {
+                            TextButton(onClick = { suggestions = true }, enabled = activeJob == null) {
+                                Text(stringResource(R.string.chat_suggestions))
+                            }
+                            DropdownMenu(expanded = suggestions, onDismissRequest = { suggestions = false }) {
+                                quickPrompts.forEach { res ->
+                                    val label = stringResource(res)
+                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                        suggestions = false
+                                        send(label)
+                                    })
+                                }
+                            }
                         }
                     }
 
@@ -422,6 +435,15 @@ internal fun AiChatStudio(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (messages.isEmpty()) item {
+                            Column {
+                                Text(stringResource(R.string.chat_suggestions), style = MaterialTheme.typography.titleSmall)
+                                quickPrompts.forEach { res ->
+                                    val label = stringResource(res)
+                                    AssistChip(onClick = { send(label) }, label = { Text(label) }, enabled = activeJob == null)
+                                }
+                            }
+                        }
                         items(messages, key = { it.id }) { msg ->
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -456,7 +478,7 @@ internal fun AiChatStudio(
                                             }
                                         }
                                         if (msg.citations.isNotEmpty()) {
-                                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 msg.citations.forEach { citation ->
                                                     AssistChip(
                                                         onClick = {
@@ -526,7 +548,7 @@ internal fun AiChatStudio(
                                 enabled = activeJob == null,
                             )
                             IconButton(
-                                enabled = activeJob == null && input.isNotBlank(),
+                                enabled = historyReady && activeJob == null && input.isNotBlank(),
                                 onClick = { send(input) },
                             ) {
                                 Icon(Icons.Default.Send, stringResource(R.string.rag_ask_button))

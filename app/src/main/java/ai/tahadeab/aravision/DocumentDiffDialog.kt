@@ -3,6 +3,8 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.workspaceString as stringResource
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import ai.tahadeab.aravision.core.database.DocumentEntity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -22,6 +24,21 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.io.File
 
+internal fun comparisonReport(left: String, right: String, summary: String, result: DocumentDiff.Result) =
+    buildString {
+        appendLine("--- " + left.replace('\n', ' '))
+        appendLine("+++ " + right.replace('\n', ' '))
+        appendLine(summary)
+        for (line in result.lines) {
+            append(when (line.kind) {
+                DocumentDiff.Kind.ADDED -> "+ "
+                DocumentDiff.Kind.REMOVED -> "- "
+                DocumentDiff.Kind.SAME -> "  "
+            })
+            appendLine(line.text)
+        }
+    }
+
 @Composable
 internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
     val ctx = LocalContext.current
@@ -34,13 +51,36 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableIntStateOf(0) }
     var pickSide by remember { mutableIntStateOf(0) }
-    var savedDocs by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var savedDocs by remember { mutableStateOf<List<DocumentEntity>>(emptyList()) }
+    var leftId by remember { mutableStateOf<String?>(null) }
+    var rightId by remember { mutableStateOf<String?>(null) }
+    var report by remember { mutableStateOf<String?>(null) }
+    val export = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
+        val body = report
+        report = null
+        if (uri == null || body == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val file = File.createTempFile("diff-report-", ".txt", ctx.cacheDir)
+                    try {
+                        file.writeText(body, Charsets.UTF_8)
+                        saveDocument(ctx, uri, file)
+                    } finally { file.delete() }
+                }
+                status = R.string.cv_done
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { status = R.string.cv_fail }
+            finally { busy = false }
+        }
+    }
 
     LaunchedEffect(dao) {
         if (dao != null) {
             runCatching {
                 val docs = dao.toolDocuments(ctx)
-                savedDocs = docs.map { it.id to it.title }
+                savedDocs = docs
             }
         }
     }
@@ -49,8 +89,9 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
         val mime = ctx.contentResolver.getType(uri).orEmpty()
         val tmp = File.createTempFile("diff-", if (mime.contains("pdf")) ".pdf" else ".img", ctx.cacheDir)
         try {
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
-                tmp.outputStream().use { input.copyTo(it) }
+            val active = currentCoroutineContext()
+            requireNotNull(ctx.contentResolver.openInputStream(uri)).use { input ->
+                tmp.outputStream().use { check(transferBytes(input, it, 100L * 1024 * 1024) { active.ensureActive() } > 0) }
             }
             if (mime.contains("pdf")) {
                 PdfTextExtractor.extract(tmp)
@@ -71,8 +112,10 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
             try {
                 val text = extractFromUri(uri)
                 val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty().ifBlank { "Document" }
-                if (pickSide == 0) { leftText = text; leftLabel = name }
-                else { rightText = text; rightLabel = name }
+                check(text.isNotBlank())
+                diff = null
+                if (pickSide == 0) { leftId = null; leftText = text; leftLabel = name }
+                else { rightId = null; rightText = text; rightLabel = name }
             } catch (_: Exception) {
                 status = R.string.cv_fail
             } finally { busy = false }
@@ -102,27 +145,56 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
                 }
                 if (savedDocs.isNotEmpty() && dao != null) {
                     Text(stringResource(R.string.diff_from_library), style = MaterialTheme.typography.labelSmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        savedDocs.take(8).forEach { (id, title) ->
-                            FilterChip(false, {
-                                scope.launch {
+                    for (side in 0..1) {
+                        Text(stringResource(if (side == 0) R.string.diff_pick_a else R.string.diff_pick_b))
+                        DocumentChoice(savedDocs, if (side == 0) leftId else rightId, !busy) { doc ->
+                            busy = true
+                            status = 0
+                            scope.launch {
+                                try {
                                     val text = withContext(Dispatchers.IO) {
-                                        dao.toolPages(ctx, id).mapNotNull { it.ocrText }.joinToString("\n")
+                                        val pages = dao.toolPages(ctx, doc.id)
+                                        require(pages.isNotEmpty() && pages.all { !it.ocrText.isNullOrBlank() })
+                                        pages.joinToString("\n") { it.ocrText.orEmpty() }
                                     }
-                                    if (leftLabel.isBlank()) { leftText = text; leftLabel = title }
-                                    else { rightText = text; rightLabel = title }
-                                }
-                            }, { Text(title, maxLines = 1) })
+                                    diff = null
+                                    if (side == 0) { leftId = doc.id; leftText = text; leftLabel = doc.title }
+                                    else { rightId = doc.id; rightText = text; rightLabel = doc.title }
+                                } catch (cancel: CancellationException) { throw cancel }
+                                catch (_: Exception) { status = R.string.diff_need_text }
+                                finally { busy = false }
+                            }
                         }
                     }
                 }
                 Button(
-                    enabled = !busy && (leftText.isNotBlank() || rightText.isNotBlank()),
-                    onClick = { diff = DocumentDiff.compare(leftText, rightText) },
+                    enabled = !busy && leftText.isNotBlank() && rightText.isNotBlank(),
+                    onClick = {
+                        status = 0
+                        if (listOf(leftText,rightText).any { it.count { c -> c == '\n' } >= 600 }) {
+                            status = R.string.diff_limit
+                        } else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    diff = withContext(Dispatchers.Default) { DocumentDiff.compare(leftText, rightText) }
+                                } finally { busy = false }
+                            }
+                        }
+                    },
                 ) { Text(stringResource(R.string.diff_compare)) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (status != 0) Text(stringResource(status))
                 diff?.let { result ->
+                    OutlinedButton(enabled = !busy, onClick = {
+                        val summary = ctx.getString(R.string.diff_summary, result.summary.added,
+                            result.summary.removed, result.summary.similarityPercent)
+                        report = comparisonReport(leftLabel, rightLabel, summary, result)
+                        runCatching { export.launch("AraVision-comparison.txt") }.onFailure {
+                            report = null
+                            status = R.string.cv_fail
+                        }
+                    }) { Text(stringResource(R.string.diff_export)) }
                     Text(
                         stringResource(
                             R.string.diff_summary,

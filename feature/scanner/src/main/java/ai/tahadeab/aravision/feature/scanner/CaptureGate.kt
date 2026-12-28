@@ -30,14 +30,14 @@ internal enum class Guidance { CORNERS, CLOSER, LEVEL, LIGHT, GLARE, SHADOW, STE
 internal fun Reading.guidance(t: Thresholds): Guidance? {
     val visible = t.margin..(1-t.margin)
     return when {
-        quad.size != 4 || quad.any { it.x !in visible || it.y !in visible } -> Guidance.CORNERS
+        quad.size != 4 || !Geometry.validCrop(quad) || quad.any { it.x !in visible || it.y !in visible } -> Guidance.CORNERS
         Geometry.area(quad) < t.area -> Guidance.CLOSER
         exposure < t.exposure.first -> Guidance.LIGHT
         exposure > t.exposure.last || light.localizedGlare -> Guidance.GLARE
         light.shadow -> Guidance.SHADOW
-        perspective > 1.85 -> Guidance.LEVEL
-        !confidence.isFinite() || confidence < t.confidence || weakestEdge < .25 -> Guidance.CORNERS
-        !sharpness.isFinite() || sharpness < t.sharpness -> Guidance.STEADY
+        !perspective.isFinite() || perspective !in 1.0..1.85 -> Guidance.LEVEL
+        confidence !in t.confidence..1.0 || weakestEdge !in .25..1.0 -> Guidance.CORNERS
+        patch.size != 256 || patch.any { it !in 0..255 } || !sharpness.isFinite() || sharpness < t.sharpness -> Guidance.STEADY
         else -> null
     }
 }
@@ -87,7 +87,8 @@ internal class PreviewCorners {
     fun reset() { previous = null; last = 0L }
 
     fun update(reading: Reading?, now: Long): Array<Pt>? {
-        if (reading == null || Geometry.area(reading.quad) <= 0 || reading.confidence < .25) {
+        if (reading == null || reading.quad.size != 4 || !Geometry.validCrop(reading.quad) ||
+            reading.confidence !in .25..1.0) {
             reset()
             return null
         }
@@ -102,7 +103,7 @@ internal class PreviewCorners {
                 val p = prior[i]
                 val q = current[i]
                 Pt(p.x + gain * (q.x - p.x), p.y + gain * (q.y - p.y))
-            }.takeIf { Geometry.area(it) > 0 } ?: current
+            }.takeIf { Geometry.validCrop(it) } ?: current
         }
         previous = output
         return output

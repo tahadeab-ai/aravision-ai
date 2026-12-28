@@ -26,6 +26,7 @@ import java.io.File
 internal fun ReceiptLedgerDialog(
     dao: LibraryDao,
     selectedIds: Set<String> = emptySet(),
+    onReady: () -> Unit = {},
     close: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -56,15 +57,15 @@ internal fun ReceiptLedgerDialog(
                     if (text.isBlank()) return@mapNotNull null
                     val base = ReceiptLedger.parse(text, doc.title)
                     if (useVlm) {
-                        val imgPath = pages.firstOrNull()?.let { it.processedPath ?: it.originalPath }
-                        val json = imgPath?.let { File(it) }?.takeIf { it.isFile }?.let { f ->
-                            runCatching { vlmRuntime.extractTableJson(f.readBytes()) }.getOrNull()
-                        }
+                        val json = runCatching {
+                            val bytes = ctx.citedImage(pages.firstOrNull())
+                            if (bytes.isEmpty()) null else vlmRuntime.extractTableJson(bytes)
+                        }.getOrNull()
                         ReceiptLedger.refineWithJson(base, json)
                     } else base
                 }
             }
-            if (entries.isEmpty()) status = R.string.ledger_empty
+            if (entries.isEmpty()) status = R.string.ledger_empty else onReady()
         } catch (_: Exception) {
             status = R.string.cv_fail
         } finally { busy = false }

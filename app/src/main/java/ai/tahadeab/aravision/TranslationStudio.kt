@@ -45,6 +45,7 @@ import java.io.File
 
 internal enum class TranslationMode { TEXT, SAVED_DOC, EXTERNAL_PDF, IMAGE }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TranslationStudio(
     initialText: String = "",
@@ -179,24 +180,12 @@ internal fun TranslationStudio(
                             require(pages.isNotEmpty())
                             val origParts = mutableListOf<String>()
                             val transParts = mutableListOf<String>()
-                            val ocrRoot = File(ctx.noBackupFilesDir, "ocr")
                             pages.forEachIndexed { idx, page ->
                                 activeJob.ensureActive()
                                 withContext(Dispatchers.Main) {
                                     progressText = ctx.getString(R.string.tr_page_progress, idx + 1, pages.size)
                                 }
-                                var pageText = page.ocrText.orEmpty().trim()
-                                if (pageText.isBlank()) {
-                                    val imgFile = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
-                                    pageText = if (vlmRuntime.canRunVlm()) {
-                                        vlmRuntime.ocr(imgFile.readBytes())
-                                    } else {
-                                        TextModels.prepare(ocrRoot, activeJob)
-                                        val bmp = decode(imgFile, 2000)
-                                        try { OfflineText.read(ocrRoot, bmp) } finally { bmp.recycle() }
-                                    }
-                                    if (pageText.isNotBlank()) runCatching { db.storeText(page.id, pageText) }
-                                }
+                                val pageText = db.toolText(ctx, page, vlmRuntime).trim()
                                 if (pageText.isNotBlank()) {
                                     origParts.add(pageText)
                                     transParts.add(translateLocal(pageText, sourceLang, targetLang))
@@ -228,8 +217,7 @@ internal fun TranslationStudio(
                         }
                         TranslationMode.IMAGE -> {
                             val uri = requireNotNull(pickedImageUri)
-                            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                ?: error("Cannot read image")
+                            val bytes = ctx.importModelImage(uri)
                             if (vlmRuntime.canRunVlm() && targetLang in setOf("ar", "en")) {
                                 val visual = vlmRuntime.translate(bytes, toArabic = targetLang == "ar")
                                 ctx.getString(R.string.tr_visual_source) to visual
@@ -272,7 +260,7 @@ internal fun TranslationStudio(
     ) {
         GlassWorkspace {
             Column(
-                Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+                Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Header
@@ -293,8 +281,8 @@ internal fun TranslationStudio(
                 }
 
                 // 4 Input Mode Chips
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FilterChip(mode == TranslationMode.TEXT, { mode = TranslationMode.TEXT }, { Text(stringResource(R.string.tr_mode_text)) })
@@ -348,7 +336,7 @@ internal fun TranslationStudio(
 
                 // Input / Result scroll body
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (mode) {
@@ -424,8 +412,8 @@ internal fun TranslationStudio(
                     if (infoRes != 0) Text(stringResource(infoRes), color = MaterialTheme.colorScheme.primary)
 
                     if (translatedOutput.isNotBlank()) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             FilterChip(!bilingualView, { bilingualView = false }, { Text(stringResource(R.string.tr_view_translated)) })
@@ -440,8 +428,8 @@ internal fun TranslationStudio(
                                 )
                             }
                         }
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             TextButton(onClick = {

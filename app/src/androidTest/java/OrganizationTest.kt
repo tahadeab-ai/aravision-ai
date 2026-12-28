@@ -59,10 +59,22 @@ class OrganizationTest {
             assertEquals(original.path, docs.pagePaths(listOf("a")).single().originalPath)
             val pages = docs.pages("a")
             assertEquals(original.path,pages.single().originalPath)
-            docs.storeText("p","invoice فاتورة")
+            val page = pages.single()
+            val digest = ImageRevision.hash(original)
+            val prefs = context.getSharedPreferences("workspace", 0)
+            val hiddenBefore = context.excludedFromChat()
+            try {
+                check(prefs.edit().putStringSet("private_ids", hiddenBefore + "a").commit())
+                assertTrue(runCatching { docs.persistOcr(context,page,digest,"private",false) }.isFailure)
+            } finally { check(prefs.edit().putStringSet("private_ids",hiddenBefore).commit()) }
+            assertTrue(runCatching { docs.persistOcr(context,page,ByteArray(32),"stale",false) }.isFailure)
+            assertEquals(0,docs.storeText("p","a",original.path,"new.jpg",null,"stale","test"))
+            docs.persistOcr(context,page,digest,"invoice فاتورة",true)
+            assertEquals("aradegdoc-vlm",docs.pages("a").single().processedByModel)
+            assertTrue(runCatching { docs.persistOcr(context,page,digest,"late",false) }.isFailure)
             assertEquals(listOf("a"),docs.findText("فاتور").first())
             assertEquals(listOf("a"),docs.findText("INVOICE").first())
-            docs.storeText("p","receipt")
+            docs.persistOcr(context,docs.pages("a").single(),digest,"receipt",false)
             assertEquals(listOf("receipt"), docs.ocrLines("a"))
             assertTrue(docs.findText("invoice").first().isEmpty())
             assertEquals(listOf("a"),docs.findText("receipt").first())
@@ -100,6 +112,41 @@ class OrganizationTest {
             assertFalse(orphan.exists())
             assertEquals("original",saved.readText())
             assertEquals("original",original.readText())
+            val citation = ai.tahadeab.aravision.core.inference.LibraryRagEngine.Citation(
+                "a", "file {v1}", 3, "A } \n \\n \"quoted\" \u0628", 9)
+            assertEquals(listOf(citation), decodeCitations(encodeCitations(listOf(citation))))
+            assertTrue(decodeCitations("[{\"documentId\":\"a\",\"pageNumber\":0}]").isEmpty())
+
+            val spread = File(root,"spread.jpg")
+            val sample = android.graphics.Bitmap.createBitmap(602, 440, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                sample.eraseColor(android.graphics.Color.WHITE)
+                android.graphics.Canvas(sample).drawRect(0f,0f,301f,440f,android.graphics.Paint().apply {
+                    color = android.graphics.Color.BLACK
+                })
+                spread.outputStream().use { check(sample.compress(android.graphics.Bitmap.CompressFormat.JPEG,96,it)) }
+            } finally { sample.recycle() }
+            val before = ImageRevision.hash(spread)
+            for (book in listOf(false,true)) {
+                val output = File(context.cacheDir,"test-"+UUID.randomUUID()+".pdf")
+                try {
+                    renderWorkflowPdf(context, listOf(page.copy(originalPath = spread.path)), output, book, .5f, true, 85)
+                    android.os.ParcelFileDescriptor.open(output,android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                        android.graphics.pdf.PdfRenderer(fd).use { renderer ->
+                            assertEquals(if (book) 2 else 1,renderer.pageCount)
+                            if (book) for (i in 0..1) renderer.openPage(i).use { rendered ->
+                                val result = android.graphics.Bitmap.createBitmap(rendered.width,rendered.height,
+                                    android.graphics.Bitmap.Config.ARGB_8888)
+                                try {
+                                    rendered.render(result,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    assertEquals(i==0,android.graphics.Color.red(result.getPixel(result.width/2,result.height/2))>128)
+                                } finally { result.recycle() }
+                            }
+                        }
+                    }
+                    assertArrayEquals(before, ImageRevision.hash(spread))
+                } finally { output.delete() }
+            }
         } finally { db.close() }
     }
 }

@@ -132,9 +132,9 @@ object ReceiptLedger {
             append(csvCell(e.merchant)).append(',')
             append(csvCell(e.date.orEmpty())).append(',')
             append(csvCell(e.currency.orEmpty())).append(',')
-            append(csvCell(formatNum(e.subtotal))).append(',')
-            append(csvCell(formatNum(e.tax))).append(',')
-            appendLine(csvCell(formatNum(e.total)))
+            append(formatNum(e.subtotal)).append(',')
+            append(formatNum(e.tax)).append(',')
+            appendLine(formatNum(e.total))
         }
     }
 
@@ -148,7 +148,8 @@ object ReceiptLedger {
         if (value == null) "" else String.format(Locale.US, "%.2f", value)
 
     private fun csvCell(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
+        val safe = if (value.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'" + value else value
+        val escaped = safe.replace("\"", "\"\"")
         return if (escaped.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"$escaped\"" else escaped
     }
 }

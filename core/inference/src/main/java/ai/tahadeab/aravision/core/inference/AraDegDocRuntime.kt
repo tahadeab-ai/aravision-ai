@@ -53,10 +53,18 @@ class AraDegDocRuntime(
         } finally { inferenceSlot.release() }
     }
 
+    // mtmd rejects the completion-only display-prompt switch.
+    internal fun mtmdCommand(image: File, prompt: String, tokens: Int, threads: Int) = listOf(
+        binaryFile.absolutePath,
+        "-m", File(modelsDir, MODEL_Q4_FILENAME).absolutePath,
+        "--mmproj", File(modelsDir, MMPROJ_FILENAME).absolutePath,
+        "--image", image.absolutePath,
+        "--jinja", "--chat-template", DIRECT_TEMPLATE,
+        "-p", prompt, "-n", tokens.toString(), "--temp", "0.0", "-t", threads.toString(),
+    )
+
     private fun runExclusive(imageBytes: ByteArray, prompt: String, maxTokens: Int): String {
         check(isEngineAvailable()) { "Native engine ($BINARY_NAME) unavailable" }
-        val modelFile = File(modelsDir, MODEL_Q4_FILENAME)
-        val mmprojFile = File(modelsDir, MMPROJ_FILENAME)
         check(areModelsReady()) { "AraDegDoc VLM model pack not verified" }
 
         // Single-Model-In-Memory: unload active YOLO11n-seg detector before launching VLM process.
@@ -68,17 +76,7 @@ class AraDegDocRuntime(
 
         val process = try {
             imageFile.writeBytes(imageBytes)
-            ProcessBuilder(
-                binaryFile.absolutePath,
-                "-m", modelFile.absolutePath,
-                "--mmproj", mmprojFile.absolutePath,
-                "--image", imageFile.absolutePath,
-                "-p", prompt,
-                "-n", maxTokens.toString(),
-                "--temp", "0.0",
-                "-t", threads.toString(),
-                "--no-display-prompt",
-            )
+            ProcessBuilder(mtmdCommand(imageFile, prompt, maxTokens, threads))
                 .redirectErrorStream(false)
                 .start()
         } catch (e: Exception) {
@@ -86,7 +84,7 @@ class AraDegDocRuntime(
             throw e
         }
 
-        return awaitProcess(process, timeoutSeconds, imageFile)
+        return directAnswer(awaitProcess(process, timeoutSeconds, imageFile))
     }
 
     fun ocr(imageBytes: ByteArray): String = runPrompt(
@@ -132,6 +130,18 @@ class AraDegDocRuntime(
         const val EXPECTED_MODEL_Q4_BYTES: Long = 1285213152L
         const val EXPECTED_MMPROJ_BYTES: Long = 668226592L
         const val MIN_RECOMMENDED_RAM_GB: Double = 2.2
+        private const val DIRECT_TEMPLATE =
+            "{% for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{% endfor %}" +
+            "{% if add_generation_prompt %}<|im_start|>assistant\n<think>\n\n</think>\n\n{% endif %}"
+
+        internal fun directAnswer(output: String): String {
+            val answer = output.trim()
+            check(answer.isNotEmpty() && !answer.startsWith("<think>", ignoreCase = true)) {
+                "No direct model answer"
+            }
+            return answer
+        }
+
         const val MAX_STREAM_BYTES: Int = 256 * 1024
 
         /**

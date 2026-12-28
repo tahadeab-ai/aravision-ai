@@ -9,6 +9,29 @@ import java.nio.file.Files
 
 class AraDegDocRuntimeTest {
     @Test
+    fun mtmdUsesSupportedArgumentsAndKeepsPromptIntact() {
+        val root = File("models with spaces")
+        val runtime = AraDegDocRuntime(root, root, root)
+        val image = File(root, "page 1.jpg")
+        val prompt = "Read total -- only"
+        val args = runtime.mtmdCommand(image, prompt, 32, 2)
+        assertEquals(runtime.binaryFile.absolutePath, args.first())
+        assertEquals(listOf("-m", "--mmproj", "--image", "--jinja", "--chat-template", "-p", "-n", "--temp", "-t"),
+            args.filter { it.startsWith("-") })
+        assertEquals(image.absolutePath, args[6])
+        assertTrue(args[9].contains("</think>"))
+        assertEquals(listOf("-p", prompt, "-n", "32", "--temp", "0.0", "-t", "2"), args.takeLast(8))
+    }
+
+    @Test
+    fun rejectUnfinishedModelOutput() {
+        for (value in listOf("  ", " <think>incomplete")) {
+            assertTrue(runCatching { AraDegDocRuntime.directAnswer(value) }.isFailure)
+        }
+        assertEquals("138.00", AraDegDocRuntime.directAnswer(" 138.00 "))
+    }
+
+    @Test
     fun modelsReadyValidatesExpectedSizesAndMarker() {
         val root = Files.createTempDirectory("aravision-vlm-test-").toFile()
         try {

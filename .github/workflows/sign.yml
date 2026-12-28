@@ -34,7 +34,9 @@ jobs:
             NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
           fi
           echo "Using Android NDK: $NDK_DIR"
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
+          # b13747 supports the combined Qwen3.5 tensors in the verified Q4 pack.
+          git clone --depth 1 --branch b13747 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
+          test "$(git -C /tmp/llama.cpp rev-parse HEAD)" = "6a1e889f728c662bff50916d71152465b059c69f"
           cmake -B /tmp/llama.cpp/build-android -S /tmp/llama.cpp -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
@@ -56,10 +58,13 @@ jobs:
         run: |
           ./gradlew :app:assembleRelease -PbinaryRepo=tahadeab-ai/aravision-ai "-PmetadataPin=$METADATA_PIN"
           python3 scripts/verify.py app/build/outputs/apk/release/app-release-unsigned.apk
+      - run: cp docs/RELEASE.md app/build/outputs/apk/release/RELEASE.md
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/RELEASE.md
           if-no-files-found: error
   sign:
     needs: build
@@ -118,7 +123,7 @@ jobs:
           notes_en = env.get("RELEASE_NOTES_EN", "").strip()
           notes_ar = env.get("RELEASE_NOTES_AR", "").strip()
           if not notes_en or not notes_ar:
-              doc_path = Path("docs/RELEASE.md")
+              doc_path = Path("RELEASE.md")
               if doc_path.is_file():
                   txt = doc_path.read_text(encoding="utf-8")
                   for line in txt.splitlines():

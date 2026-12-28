@@ -20,6 +20,21 @@ class CaptureGateTest {
         assertEquals(1f,gate.progress,0f)
     }
 
+    @Test fun corruptReadingsInvalidateReadinessAndPreview() {
+        for (invalid in listOf(good.copy(weakestEdge=Double.NaN), good.copy(confidence=Double.NaN),
+            good.copy(perspective=Double.NaN), good.copy(patch=IntArray(257)),
+            good.copy(quad=arrayOf(Pt(.1,.1),Pt(.9,.1),Pt(.3,.3),Pt(.1,.9))))) {
+            gate.cancel()
+            ready()
+            assertFalse(gate.frame(invalid, 750))
+            assertNull(gate.start(false))
+        }
+        val corners=PreviewCorners()
+        assertNotNull(corners.update(good, 0))
+        assertNull(corners.update(good.copy(quad=emptyArray()), 100))
+        assertNull(corners.update(good.copy(confidence=Double.NaN), 200))
+    }
+
     private fun ready(start:Long=0){
         for(i in 0..6){
             assertFalse(gate.frame(good,start+i*100L))

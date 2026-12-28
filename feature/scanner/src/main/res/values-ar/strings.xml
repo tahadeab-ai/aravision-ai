@@ -116,4 +116,5 @@
     <string name="capture_shadow">أبعد الظل عن الصفحة</string>
     <string name="capture_steady">ثبّت الكاميرا</string>
     <string name="duplicate_scan">تكرار الصفحة</string>
+    <string name="skipped_imports">عدد الملفات التي تم تخطيها: %1$d</string>
 </resources>

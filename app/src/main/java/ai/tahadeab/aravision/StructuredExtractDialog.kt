@@ -113,23 +113,7 @@ internal fun StructuredExtractDialog(
             val extracted = withContext(Dispatchers.IO) {
                 val pages = db.toolPages(ctx, docId)
                 val sources = pages.map { page ->
-                    val cached = page.ocrText.orEmpty()
-                    val text = if (cached.isNotBlank()) cached else {
-                        val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
-                        val job = currentCoroutineContext()[Job]!!
-                        val vision = vlmRuntime.canRunVlm()
-                        val root = File(ctx.noBackupFilesDir, "ocr")
-                        if (!vision) TextModels.prepare(root, job)
-                        val recognized = ImageRevision.recognize(src) { file ->
-                            if (vision) vlmRuntime.ocr(file.readBytes()) else {
-                                val bmp = decode(file, 2200)
-                                try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
-                            }
-                        }
-                        checkNotNull(recognized.textFor(src)).also {
-                            if (it.isNotBlank()) db.storeText(page.id, it)
-                        }
-                    }
+                    val text = db.toolText(ctx, page, vlmRuntime)
                     page.position + 1 to text
                 }
                 val text = sources.joinToString("\n") { it.second }
@@ -138,7 +122,7 @@ internal fun StructuredExtractDialog(
                 if (vlmRuntime.canRunVlm() && pages.isNotEmpty()) {
                     val firstPage = pages.first()
                     val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
-                    val vlmJson = runCatching { vlmRuntime.extractTableJson(src.readBytes()) }.getOrNull()
+                    val vlmJson = runCatching { vlmRuntime.extractTableJson(src.modelBytes()) }.getOrNull()
                     parsed = StructuredExtractor.refineWithJson(parsed, vlmJson)
                 }
                 parsed

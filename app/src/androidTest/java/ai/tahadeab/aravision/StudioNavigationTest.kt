@@ -85,6 +85,10 @@ class StudioNavigationTest {
         for(id in listOf(R.string.merge_docs,R.string.organize_docs))
             dialog(id,R.string.add_pdf,R.string.pdf_cancel)
         dialog(R.string.studio_translation,R.string.summarize)
+        for (id in listOf(R.string.wf_book_pdf, R.string.wf_images_pdf,
+            R.string.wf_receipt_ledger, R.string.wf_notes_summary, R.string.wf_edit_text))
+            dialog(id, R.string.wf_run)
+        dialog(R.string.wf_compare_report, R.string.diff_compare)
         for(id in listOf(R.string.read_pdf,R.string.studio_sign,R.string.import_files)) picker(id)
         for(id in listOf(R.string.studio_ocr,R.string.open_library)) {
             click(id)

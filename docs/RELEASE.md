@@ -1,5 +1,5 @@
-# AraVision AI 1.1.0
+# AraVision AI 1.2.0
 
-AR: تحسين واجهات المكتبة والأدوات والإعدادات، والبحث في المستندات، ومعالجة النص العربي في PDF، وحماية المسودات. لتحديث النسخة الرسمية على أجهزة ARM64، افتح ملف APK دون حذف التطبيق الحالي. يُنصح بأخذ نسخة احتياطية قبل التحديث.
+AR: تحسين استيراد الصور واستعادة النسخ الاحتياطية واستخراج النصوص، وإضافة أدوات لتقسيم الكتب ومقارنة المستندات وضغط PDF. راجع الحقول المستخرجة قبل اعتمادها. احتفظ بنسخة احتياطية ثم ثبّت ملف APK لأجهزة ARM64 فوق النسخة الرسمية دون حذفها.
 
-EN: Updated Library, Tools and Settings, document search, Arabic searchable PDF handling and draft protection. Install the ARM64 APK over the official release without uninstalling. Back up important documents before upgrading.
+EN: Improved image import, backup recovery and OCR. Added book splitting, document comparison and PDF compression workflows. Review extracted fields before use. Back up important documents and install the ARM64 APK over the official app without uninstalling.

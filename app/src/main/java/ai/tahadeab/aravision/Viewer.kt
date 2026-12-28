@@ -358,7 +358,7 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
         confirmButton={
             TextButton(enabled=task==null && question.isNotBlank(), onClick={
                 execute {
-                    val bytes = withRaster { it.readBytes() }
+                    val bytes = withRaster { it.modelBytes() }
                     askAnswer = if(vlmRuntime.canRunVlm()) {
                         vlmRuntime.askDocument(bytes, question)
                     } else {
@@ -409,9 +409,11 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
                 val vision = vlmRuntime.canRunVlm()
                 val root=File(ctx.noBackupFilesDir,"ocr")
                 if (!vision) ai.tahadeab.aravision.core.opencv.TextModels.prepare(root,job)
+                val sourceHash = if (canonical) ImageRevision.hash(
+                    checkedSource(File(ctx.filesDir,"scans"),source)) else null
                 val revision = withRaster { file ->
                     ImageRevision.recognize(file) { raster ->
-                        if (vision) vlmRuntime.ocr(raster.readBytes())
+                        if (vision) vlmRuntime.ocr(raster.modelBytes())
                         else {
                             val bitmap = decode(raster, 2400)
                             try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }
@@ -422,10 +424,10 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
                 job.ensureActive()
                 val text = revision.text
                 check(text.isNotBlank())
+                if (canonical) dao.persistOcr(ctx,page,requireNotNull(sourceHash),text,vision)
                 recognized = revision
                 result = text
                 if (!canonical) return@execute
-                dao.storeText(page.id,text)
                 val intel = ai.tahadeab.aravision.core.common.DocumentIntelligence.analyze(text)
                 if (intel.expiryEpochMs != null) {
                     runCatching { dao.updateExpiry(page.documentId, intel.expiryEpochMs) }

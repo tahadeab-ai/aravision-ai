@@ -515,6 +515,27 @@ private fun BenchmarkCard() {
     var running by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<OnDeviceBenchmark.Report?>(null) }
     var copied by remember { mutableStateOf(false) }
+    var task by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    fun runTest(uri: android.net.Uri?) {
+        if (running) return
+        failed = false
+        running = true
+        report = null
+        copied = false
+        task = scope.launch {
+            try {
+                report = withContext(Dispatchers.Default) { OnDeviceBenchmark.run(ctx, uri) }
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { failed = true }
+            catch (_: LinkageError) { failed = true }
+            finally { running = false }
+        }
+    }
+    val selectFixture = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runTest(uri)
+    }
     Section(R.string.bench_title, Icons.Default.Build) {
         Detail(stringResource(R.string.bench_desc))
         if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -523,18 +544,16 @@ private fun BenchmarkCard() {
                 Detail(r.toMarkdown())
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Ara.sm)) {
-            Button(enabled = !running, onClick = {
-                running = true
-                copied = false
-                scope.launch {
-                    try {
-                        report = withContext(Dispatchers.Default) { OnDeviceBenchmark.run(ctx) }
-                    } finally {
-                        running = false
-                    }
-                }
-            }) { Text(stringResource(R.string.bench_run)) }
+        if (failed) Detail(stringResource(R.string.cv_fail))
+        Column(verticalArrangement = Arrangement.spacedBy(Ara.sm)) {
+            if (running) {
+                TextButton(onClick = { task?.cancel() }) { Text(stringResource(R.string.pdf_cancel)) }
+            } else {
+                Button(onClick = { runTest(null) }) { Text(stringResource(R.string.bench_run)) }
+                OutlinedButton(onClick = {
+                    runCatching { selectFixture.launch(arrayOf("image/*")) }.onFailure { failed = true }
+                }) { Text(stringResource(R.string.bench_fixture)) }
+            }
             if (report != null) {
                 OutlinedButton(onClick = {
                     val md = report?.toMarkdown().orEmpty()
