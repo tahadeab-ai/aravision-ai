@@ -112,6 +112,41 @@ class OrganizationTest {
             assertFalse(orphan.exists())
             assertEquals("original",saved.readText())
             assertEquals("original",original.readText())
+            val citation = ai.tahadeab.aravision.core.inference.LibraryRagEngine.Citation(
+                "a", "file {v1}", 3, "A } \n \\n \"quoted\" \u0628", 9)
+            assertEquals(listOf(citation), decodeCitations(encodeCitations(listOf(citation))))
+            assertTrue(decodeCitations("[{\"documentId\":\"a\",\"pageNumber\":0}]").isEmpty())
+
+            val spread = File(root,"spread.jpg")
+            val sample = android.graphics.Bitmap.createBitmap(602, 440, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                sample.eraseColor(android.graphics.Color.WHITE)
+                android.graphics.Canvas(sample).drawRect(0f,0f,301f,440f,android.graphics.Paint().apply {
+                    color = android.graphics.Color.BLACK
+                })
+                spread.outputStream().use { check(sample.compress(android.graphics.Bitmap.CompressFormat.JPEG,96,it)) }
+            } finally { sample.recycle() }
+            val before = ImageRevision.hash(spread)
+            for (book in listOf(false,true)) {
+                val output = File(context.cacheDir,"test-"+UUID.randomUUID()+".pdf")
+                try {
+                    renderWorkflowPdf(context, listOf(page.copy(originalPath = spread.path)), output, book, .5f, true, 85)
+                    android.os.ParcelFileDescriptor.open(output,android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                        android.graphics.pdf.PdfRenderer(fd).use { renderer ->
+                            assertEquals(if (book) 2 else 1,renderer.pageCount)
+                            if (book) for (i in 0..1) renderer.openPage(i).use { rendered ->
+                                val result = android.graphics.Bitmap.createBitmap(rendered.width,rendered.height,
+                                    android.graphics.Bitmap.Config.ARGB_8888)
+                                try {
+                                    rendered.render(result,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    assertEquals(i==0,android.graphics.Color.red(result.getPixel(result.width/2,result.height/2))>128)
+                                } finally { result.recycle() }
+                            }
+                        }
+                    }
+                    assertArrayEquals(before, ImageRevision.hash(spread))
+                } finally { output.delete() }
+            }
         } finally { db.close() }
     }
 }

@@ -45,6 +45,7 @@ import java.io.File
 
 internal enum class TranslationMode { TEXT, SAVED_DOC, EXTERNAL_PDF, IMAGE }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TranslationStudio(
     initialText: String = "",
@@ -260,7 +261,7 @@ internal fun TranslationStudio(
     ) {
         GlassWorkspace {
             Column(
-                Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+                Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Header
@@ -281,8 +282,8 @@ internal fun TranslationStudio(
                 }
 
                 // 4 Input Mode Chips
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FilterChip(mode == TranslationMode.TEXT, { mode = TranslationMode.TEXT }, { Text(stringResource(R.string.tr_mode_text)) })
@@ -336,7 +337,7 @@ internal fun TranslationStudio(
 
                 // Input / Result scroll body
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (mode) {
@@ -412,8 +413,8 @@ internal fun TranslationStudio(
                     if (infoRes != 0) Text(stringResource(infoRes), color = MaterialTheme.colorScheme.primary)
 
                     if (translatedOutput.isNotBlank()) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             FilterChip(!bilingualView, { bilingualView = false }, { Text(stringResource(R.string.tr_view_translated)) })
@@ -428,8 +429,8 @@ internal fun TranslationStudio(
                                 )
                             }
                         }
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             TextButton(onClick = {

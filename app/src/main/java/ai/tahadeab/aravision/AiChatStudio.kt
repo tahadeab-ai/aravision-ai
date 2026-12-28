@@ -56,34 +56,23 @@ private data class ChatMessage(
     val needsVlmDownload: Boolean = false,
 )
 
-private fun encodeCitations(citations: List<LibraryRagEngine.Citation>): String {
-    if (citations.isEmpty()) return "[]"
-    fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
-    return citations.joinToString(prefix = "[", postfix = "]") { c ->
-        """{"documentId":"${esc(c.documentId)}","documentTitle":"${esc(c.documentTitle)}","pageNumber":${c.pageNumber},"snippet":"${esc(c.snippet)}","score":${c.score}}"""
-    }
-}
+internal fun encodeCitations(citations: List<LibraryRagEngine.Citation>): String =
+    org.json.JSONArray().apply {
+        for (c in citations) put(org.json.JSONObject()
+            .put("documentId", c.documentId).put("documentTitle", c.documentTitle)
+            .put("pageNumber", c.pageNumber).put("snippet", c.snippet).put("score", c.score))
+    }.toString()
 
-private fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
-    if (json.isBlank() || json == "[]") return emptyList()
-    val objRegex = Regex("""\{([^}]+)\}""")
-    fun str(body: String, key: String): String =
-        Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(body)?.groupValues?.get(1)
-            ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\").orEmpty()
-    fun int(body: String, key: String, fallback: Int = 1): Int =
-        Regex(""""$key"\s*:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull() ?: fallback
-    return objRegex.findAll(json).mapNotNull { m ->
-        val body = m.groupValues[1]
-        val docId = str(body, "documentId")
-        if (docId.isBlank()) null
-        else LibraryRagEngine.Citation(
-            documentId = docId,
-            documentTitle = str(body, "documentTitle"),
-            pageNumber = int(body, "pageNumber", 1),
-            snippet = str(body, "snippet"),
-            score = int(body, "score", 0),
-        )
-    }.toList()
+internal fun decodeCitations(json: String): List<LibraryRagEngine.Citation> {
+    val array = try { org.json.JSONArray(json) } catch (_: org.json.JSONException) { return emptyList() }
+    return (0 until array.length()).mapNotNull { index ->
+        val obj = array.optJSONObject(index) ?: return@mapNotNull null
+        val id = obj.opt("documentId") as? String ?: return@mapNotNull null
+        val page = obj.opt("pageNumber") as? Int ?: return@mapNotNull null
+        if (id.isBlank() || page < 1) return@mapNotNull null
+        LibraryRagEngine.Citation(id, obj.optString("documentTitle", ""), page,
+            obj.optString("snippet", ""), obj.optInt("score", 0))
+    }
 }
 
 private fun ChatMessageEntity.toUi(): ChatMessage = ChatMessage(
@@ -108,6 +97,7 @@ private fun exportChatMarkdown(scopeKey: String, messages: List<ChatMessage>): S
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiChatStudio(
     dao: LibraryDao,
@@ -382,9 +372,8 @@ internal fun AiChatStudio(
                         }
                     }
 
-                    // 3 Scope Chips
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         FilterChip(chatScope == ChatScope.ALL_LIBRARY, { chatScope = ChatScope.ALL_LIBRARY }, { Text(stringResource(R.string.chat_scope_library)) })
@@ -399,20 +388,23 @@ internal fun AiChatStudio(
                         DocumentChoice(savedDocs,selectedDocId,activeJob == null) { selectedDocId = it.id }
                     }
 
-                    // 1-Tap Bilingual Smart Prompt Chips
-                    val quickPrompts = listOf(
-                        R.string.chat_prompt_summarize,
-                        R.string.chat_prompt_dates,
-                        R.string.chat_prompt_explain,
-                        R.string.chat_prompt_translate,
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        quickPrompts.forEach { res ->
-                            val label = stringResource(res)
-                            AssistChip(onClick = { send(label) }, label = { Text(label) }, enabled = activeJob == null)
+                    val quickPrompts = listOf(R.string.chat_prompt_summarize, R.string.chat_prompt_dates,
+                        R.string.chat_prompt_explain, R.string.chat_prompt_translate)
+                    var suggestions by remember { mutableStateOf(false) }
+                    if (messages.isNotEmpty()) {
+                        Box {
+                            TextButton(onClick = { suggestions = true }, enabled = activeJob == null) {
+                                Text(stringResource(R.string.chat_suggestions))
+                            }
+                            DropdownMenu(expanded = suggestions, onDismissRequest = { suggestions = false }) {
+                                quickPrompts.forEach { res ->
+                                    val label = stringResource(res)
+                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                        suggestions = false
+                                        send(label)
+                                    })
+                                }
+                            }
                         }
                     }
 
@@ -422,6 +414,15 @@ internal fun AiChatStudio(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (messages.isEmpty()) item {
+                            Column {
+                                Text(stringResource(R.string.chat_suggestions), style = MaterialTheme.typography.titleSmall)
+                                quickPrompts.forEach { res ->
+                                    val label = stringResource(res)
+                                    AssistChip(onClick = { send(label) }, label = { Text(label) }, enabled = activeJob == null)
+                                }
+                            }
+                        }
                         items(messages, key = { it.id }) { msg ->
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -456,7 +457,7 @@ internal fun AiChatStudio(
                                             }
                                         }
                                         if (msg.citations.isNotEmpty()) {
-                                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 msg.citations.forEach { citation ->
                                                     AssistChip(
                                                         onClick = {

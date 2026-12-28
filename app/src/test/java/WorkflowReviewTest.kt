@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WorkflowReviewTest {
+    @Test fun exportedReportKeepsBothSidesAndMarksChanges() {
+        val diff = ai.tahadeab.aravision.core.common.DocumentDiff.compare("same\nold","same\nnew")
+        val report = comparisonReport("a","b","summary",diff)
+        assertTrue(report.startsWith("--- a\n+++ b\nsummary\n"))
+        assertTrue(report.contains("- old\n") && report.contains("+ new\n") && report.contains("  same\n"))
+    }
+
     @Test fun splitHasNoGapOrDuplicateColumnInEitherDirection() {
         for (width in listOf(2, 3, 501, 1200)) for (gutter in listOf(.25f,.5f,.75f)) {
             val left = bookColumns(width, gutter, false, 0)
