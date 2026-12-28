@@ -59,6 +59,13 @@ class PerformanceTest {
                 }
                 check(pdf.delete() && dir.listFiles()?.size==1)
             }
+            val report = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) {
+                OnDeviceBenchmark.run(ctx,android.net.Uri.fromFile(src)).toMarkdown()
+            }
+            check(report.contains("Quality 480x640") && report.contains("Erase 960x1280"))
+            check(report.contains("10-page PDF") && report.contains("Sampled peaks"))
+            check(!report.contains(src.name) && !report.contains(src.path))
+            report.lines().forEach { Log.i("AraPerf",it) }
         } finally { dir.deleteRecursively() }
     }
 }

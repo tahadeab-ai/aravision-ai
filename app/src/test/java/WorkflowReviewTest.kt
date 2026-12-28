@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WorkflowReviewTest {
+    @Test fun latencyUsesNearestRankOnUnsortedSamples() {
+        val samples = (100L downTo 1L).toList()
+        assertEquals(50L, nearestRank(samples, 50))
+        assertEquals(95L, nearestRank(samples, 95))
+        assertEquals(99L, nearestRank(samples, 99))
+        assertEquals(9L, nearestRank(listOf(4L,9L), 95))
+        assertTrue(runCatching { nearestRank(emptyList(), 50) }.isFailure)
+    }
+
     @Test fun exportedReportKeepsBothSidesAndMarksChanges() {
         val diff = ai.tahadeab.aravision.core.common.DocumentDiff.compare("same\nold","same\nnew")
         val report = comparisonReport("a","b","summary",diff)

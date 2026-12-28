@@ -1,4 +1,24 @@
-# T26 performance and reliability
+# Performance verification
+
+## Current device harness
+
+Use Settings > Device Benchmark & Diagnostics. Choose the built-in synthetic page or a
+permitted local image (up to 32 MiB, decoded with a 1920 px long-edge cap).
+The app uses a private per-run cache and does not include paths or document text in
+the report. The ten-page fixture repeats the same page. It tests throughput, not
+the complexity of mixed documents. The emulator sweep also exercises the image
+path using a generated raster. Mobile CPU speed, thermal limits and model
+availability differ from those of the emulator.
+
+Each operation has one unreported warm-up. The table reports ten quality checks
+and five runs each for cleanup, optional NCNN and PDF generation. Nearest-rank
+p95 and p99 on such short runs are both the maximum. Use longer measurements for
+tail-latency decisions. NCNN initialization is reported separately when installed.
+Memory figures are sampled every 250 ms and may miss short peaks. Record device,
+app revision, model pins, starting thermal state and input provenance separately.
+VLM throughput and time to first token remain unmeasured.
+
+## Historical T26 performance and reliability
 
 Owner: product recovery. Use Android M2 API 31 on the development branch.
 

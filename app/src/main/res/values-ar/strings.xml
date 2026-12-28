@@ -450,4 +450,5 @@
     <string name="wf_render_pages">تحسين الصفحات</string>
     <string name="wf_right_first">الصفحة اليمنى أولًا</string>
     <string name="chat_suggestions">أسئلة مقترحة</string>
+    <string name="bench_fixture">اختبار صورة محلية حتى 32 ميبيبايت</string>
 </resources>

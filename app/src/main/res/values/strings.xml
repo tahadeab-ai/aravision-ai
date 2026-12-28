@@ -450,4 +450,5 @@
     <string name="wf_render_pages">Enhance pages</string>
     <string name="wf_right_first">Right page first</string>
     <string name="chat_suggestions">Suggested questions</string>
+    <string name="bench_fixture">Test a local image (up to 32 MiB)</string>
 </resources>
