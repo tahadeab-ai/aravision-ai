@@ -13,6 +13,12 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 | Evaluation | IN_PROGRESS | Thirteen research checks, [two synthetic semantic probes](../research/SEMANTIC.md) and two [Kaggle OCR validation runs](../research/OCR_VALIDATION.md) on 368 images. Real camera and Android model accuracy remain open. See [research protocol](../research/README.md). |
 | Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
 
+## Vision model compatibility
+
+Private Kaggle CPU probes tahadhiab/aravision-vlm-c4caf71 v5 and v6 used the verified Q4 pack and projector. b8500 rejected the display-prompt switch. Both b8500 and b10000 failed on the fused Qwen3.5 tensors after removing it. Pin b13747 at 6a1e889f728c662bff50916d71152465b059c69f for Android builds. No signing was run.
+
+The original template produced zero exact answers within 32 tokens. The direct template returned both printed totals correctly (138.00 and 56.70) but selected tax 8.00 when the total was absent. Keep extracted fields under human review. The [probe](../research/vlm_probe.py) uses three synthetic English invoices, two CPU threads and one process per image (29.96–31.03 seconds including startup). This is a compatibility smoke test. Arabic documents, missing field reliability and Android ARM64 execution remain open.
+
 ## Semantic evaluation
 
 Private Kaggle CPU runs compared quantized multilingual E5 and MiniLM with SQLite FTS5 and rank fusion. MiniLM led on initial ranking but its experimental threshold returned results for seven of eight absent queries on a separate challenge. Keep lexical search enabled. Real relevance labels, ARM64 latency, memory, indexing and rejection quality remain unverified.
