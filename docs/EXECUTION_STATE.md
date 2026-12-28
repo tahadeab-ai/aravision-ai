@@ -20,7 +20,7 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 - Wrap source selectors and translation actions. Keep attached image chat separate from the library. Filter stored threads with inaccessible citations before display.
 - Reject invalid geometry, non-finite readings and malformed camera samples. Physical thresholds require labeled sequences.
 - Ten synthetic research tests passed locally. The paired BM25, cosine and RRF evaluator needs authorized inputs. No real retrieval scores or device speedups are claimed.
-- First build 52227985833 failed due to a missing scanner import. Runtime passed in 52228507342 after the fix. Use the current PR checks for subsequent revisions.
+- First build 52227985833 failed due to a missing scanner import. Runtime passed in 52228507342 after the fix. Lint flagged configuration access in the default book direction. Use the current Compose layout direction. The disposable emulator now covers 320dp, Note-sized, 150% font and 800dp profiles, including an IME visibility assertion. Use the current PR checks for subsequent revisions.
 
 ## Verification log
 

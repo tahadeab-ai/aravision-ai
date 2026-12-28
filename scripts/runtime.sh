@@ -106,6 +106,44 @@ for i in 1 2 3 4 5; do
 done
 adb shell dumpsys gfxinfo "$pkg" > runtime-evidence/frames.txt
 adb shell dumpsys meminfo "$pkg" > runtime-evidence/memory.txt
+# The runner creates a disposable API 31 AVD. Run after recording normal-size metrics.
+(
+    set -eu
+    test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+    old_font=$(adb shell settings get system font_scale | tr -d '\r')
+    old_ime=$(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')
+    restore_setting() {
+        if [ "$3" = null ]; then adb shell settings delete "$1" "$2"
+        else adb shell settings put "$1" "$2" "$3"; fi
+    }
+    restore_viewport() {
+        adb shell wm size 1080x2400
+        adb shell wm density 440
+        restore_setting system font_scale "$old_font"
+        restore_setting secure show_ime_with_hard_keyboard "$old_ime"
+    }
+    trap restore_viewport EXIT
+    adb shell settings put secure show_ime_with_hard_keyboard 1
+    mkdir -p runtime-evidence/adaptive
+    for profile in narrow note large tablet; do
+        case "$profile" in
+            narrow) size=720x1560; density=360; font=1.0 ;;
+            note) size=1080x2280; density=420; font=1.0 ;;
+            large) size=1080x2400; density=440; font=1.5 ;;
+            tablet) size=1200x1920; density=240; font=1.0 ;;
+        esac
+        adb shell pm clear "$pkg"
+        adb shell wm size "$size"
+        adb shell wm density "$density"
+        adb shell settings put system font_scale "$font"
+        timeout 65 adb shell am instrument -w -e class ai.tahadeab.aravision.AdaptiveLayoutTest -e profile "$profile" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "runtime-evidence/adaptive/$profile.txt"
+        adb pull "/sdcard/Android/data/$pkg/files/adaptive/." runtime-evidence/adaptive/ || true
+        grep -q 'OK (1 test)' "runtime-evidence/adaptive/$profile.txt"
+        test -s "runtime-evidence/adaptive/$profile-ar-dark.png"
+        test -s "runtime-evidence/adaptive/$profile-en-light.png"
+    done
+    test -s runtime-evidence/adaptive/note-keyboard.png
+)
 bash scripts/upgrade.sh
 
 test "$studio_status" -eq 0

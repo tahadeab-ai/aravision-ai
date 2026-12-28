@@ -89,7 +89,8 @@ internal fun SmartWorkflowsDialog(
     var ledgerId by remember { mutableStateOf<String?>(null) }
     var gutter by remember { mutableFloatStateOf(.5f) }
     var quality by remember { mutableFloatStateOf(82f) }
-    var rightFirst by remember { mutableStateOf(ctx.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) }
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    var rightFirst by remember(direction) { mutableStateOf(direction == androidx.compose.ui.unit.LayoutDirection.Rtl) }
     var confirmVault by remember { mutableStateOf(false) }
     var reviewTitle by remember { mutableStateOf("") }
     var statusRes by remember { mutableIntStateOf(0) }
