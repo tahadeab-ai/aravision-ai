@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiptLedgerTest {
+    @Test fun formulaLikeLabelsRemainTextAndRefundsStayNumeric() {
+        val row = ReceiptLedger.Entry(" =1+1", "@shop", null, "SAR", null, null, -12.5)
+        val csv = ReceiptLedger.toCsv(listOf(row))
+        assertTrue(csv.contains("' =1+1,'@shop,,SAR,,,-12.50"))
+    }
+
     @Test
     fun parsesArabicAndEnglishReceiptsAndExportsBomCsv() {
         val ar = ReceiptLedger.parse(

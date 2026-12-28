@@ -66,3 +66,24 @@ full ranking. Unanswerable rows affect answer metrics only. Citation precision
 counts unique cited IDs against the annotated set. Grounding requires a
 correct supported answer and a relevant citation when answerable.
 The language gap is Arabic minus English grounded accuracy.
+
+## Paired retrieval evaluation
+
+Run in a private Kaggle or Colab session with permitted, precomputed embeddings.
+Use a fixed multilingual encoder revision for queries and passages. Fit any
+preprocessing on train only. Freeze the retrieval parameters on validation.
+
+```sh
+python -B research/retrieval.py manifest.jsonl passages.jsonl queries.jsonl --split validation
+```
+
+- Each RAG manifest row must additionally specify `allowed_passages`, an explicit array of permitted passage IDs.
+- Each passage row has `id`, `source_id`, `split`, `active` (true), `private` (false) and a finite nonzero `vector`.
+- Each query row has the matching `id`, `vector` and the app's ordered `bm25` passage IDs for that exact scope.
+- Supply one split at a time. Include negative queries with empty relevance sets. Report answer quality separately.
+
+The offline evaluator ranks normalized vectors by cosine similarity and combines
+the two rankings with reciprocal rank fusion (k=60). Ties use opaque passage ID.
+Only aggregate Recall@5, MRR, nDCG@5, counts and file hashes are emitted.
+It does not deploy an embedding model or change Android search. Real-world
+quality, latency, memory, licensing and on-device compatibility remain unverified.

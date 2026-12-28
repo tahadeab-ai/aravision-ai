@@ -13,6 +13,15 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 | Evaluation | IN_PROGRESS | Seven synthetic metric tests. No real benchmark or trained model results. See [research protocol](../research/README.md). |
 | Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
 
+## Continuation in [PR #38](https://github.com/tahadeab-ai/aravision-ai/pull/38)
+
+- Guard OCR writes against stale rows, concurrent vault moves and modified files. Store the engine that actually ran. Protect formula-like receipt labels in CSV.
+- Add six tool routes to the four existing workflows. Notes use a three-sentence extractive summary. The report compares two inputs, and book splitting uses an adjustable gutter. Workflow state across process death still needs verification.
+- Wrap source selectors and translation actions. Keep attached image chat separate from the library. Filter stored threads with inaccessible citations before display.
+- Reject invalid geometry, non-finite readings and malformed camera samples. Physical thresholds require labeled sequences.
+- Ten synthetic research tests passed locally. The paired BM25, cosine and RRF evaluator needs authorized inputs. No real retrieval scores or device speedups are claimed.
+- First build 52227985833 failed due to a missing scanner import. Runtime passed in 52228507342 after the fix. Use the current PR checks for subsequent revisions.
+
 ## Verification log
 
 - Local checks pass for 534 app and 117 scanner keys, six SQL checks through Room v6, three APK security tests and seven synthetic research tests. The offline pack check covers three source revisions and seven digest declarations. No model weights were downloaded for these checks.

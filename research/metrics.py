@@ -172,11 +172,10 @@ def invalid_json(*_):
     raise ValueError("Non-finite JSON number")
 
 
-def rag(pairs):
+def retrieval_metrics(pairs):
     scores = defaultdict(list)
-    cited = supported = 0
     for gold, pred in pairs:
-        relevant, ranking, citations = set(gold["relevant"]), pred["ranking"], set(pred["citations"])
+        relevant, ranking = set(gold["relevant"]), pred["ranking"]
         check(len(set(ranking)) == len(ranking), "Duplicate retrieval IDs")
         if relevant:
             hits = [i for i, doc in enumerate(ranking, 1) if doc in relevant]
@@ -184,6 +183,15 @@ def rag(pairs):
             scores["mrr"].append(1 / hits[0] if hits else 0)
             dcg = sum(1 / math.log2(i + 1) for i in hits if i <= 5)
             scores["ndcg_at_5"].append(dcg / sum(1 / math.log2(i + 2) for i in range(min(5, len(relevant)))))
+    return {k: average(scores[k]) for k in ("recall_at_5", "mrr", "ndcg_at_5")}
+
+
+def rag(pairs):
+    pairs = list(pairs)
+    scores = defaultdict(list)
+    cited = supported = 0
+    for gold, pred in pairs:
+        relevant, ranking, citations = set(gold["relevant"]), pred["ranking"], set(pred["citations"])
         cited += len(citations)
         supported += len(citations & relevant)
         check(type(pred["unsupported"]) is bool and type(pred["correct"]) is bool, "Missing answer review")
@@ -192,7 +200,8 @@ def rag(pairs):
         scores[gold["language"]].append(ok)
         scores["unsupported_rate"].append(pred["unsupported"])
     result = {k: average(scores[k]) for k in (
-        "recall_at_5", "mrr", "ndcg_at_5", "grounded_accuracy", "unsupported_rate", "ar", "en")}
+        "grounded_accuracy", "unsupported_rate", "ar", "en")}
+    result.update(retrieval_metrics(pairs))
     result["citation_precision"] = fraction(supported, cited)
     result["ar_minus_en"] = result["ar"] - result["en"] if scores["ar"] and scores["en"] else None
     return result

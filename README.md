@@ -66,9 +66,18 @@ Download optional OCR and translation packs before working offline. [Evaluation 
 - **Structured Extractor & 4 Smart Workflows:** Human-in-the-loop structured data extraction (editable before export), Smart Receipt Ledger (`.csv` UTF-8 BOM), Auto-Tag & Expiry Radar, and one-tap offline Smart Workflows.
 - **Offline QR & Barcode Studio (ZXing):** Decode from camera or gallery; generate Text, URL, Wi-Fi, and vCard QR codes.
 - **Adaptive Tablet UI:** Split-view master/detail workspace optimized for tablets and large screens alongside compact phones.
-- **Zero-Rate-Limit Direct OTA:** Signed GitHub Releases (`release.json` + `SHA256SUMS` + certificate pinning) and pinned Hugging Face / registry model downloads.
+- **Signed app updates:** Signed GitHub Releases (`release.json` + `SHA256SUMS` + certificate pinning) and pinned Hugging Face / registry model downloads.
 
 ---
+
+## Development workflows
+
+The signed 1.1.0 APK above contains the original four workflows. The development branch also supports
+book spread splitting with selectable reading order, image enhancement and PDF compression,
+receipt extraction to a ledger, local extractive summaries, editable OCR text and two-document
+comparison reports. Comparing saved documents requires text on each page and supports up to
+600 lines per input. Book splitting applies a single adjustable gutter to all selected spreads.
+Review extracted values before export. [Verification status](docs/EXECUTION_STATE.md)
 
 ## Architecture Overview
 
@@ -94,7 +103,7 @@ Zero model weights are committed to Git or bundled inside the APK. All packs are
 | [`YOLO11n-seg v1.1.0`](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn) | Standalone NCNN page detector (`~5.7 MB`) — **`mAP50(M) = 0.9901`**, **`Mean Quad IoU = 0.9654`** | AGPL-3.0 |
 | [`AraDegDoc VLM 2B`](https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf) | Optional GGUF multimodal Arabic degraded-document VLM (`Q4_K_M` + `mmproj` + `LoRA`, `~1.98 GB`) | Apache-2.0 |
 | `AraVision-HardDoc-Synth-2.4k` | Synthetic degraded Arabic document training/eval corpus powering `YOLO11n-seg v1.1.0` | Internal / Research |
-| `edge-modelops-registry` (`model-v1.0.7`) | Pinned revision, byte-size, and `SHA-256` manifest authority for zero-rate-limit OTA delivery | MIT / Registry |
+| `edge-modelops-registry` (`model-v1.0.7`) | Pinned revision, byte-size, and `SHA-256` manifest authority for OTA delivery subject to provider availability | MIT / Registry |
 
 ---
 
