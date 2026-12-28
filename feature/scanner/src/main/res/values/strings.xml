@@ -116,4 +116,5 @@
     <string name="capture_shadow">Move the shadow off the page</string>
     <string name="capture_steady">Hold steady</string>
     <string name="duplicate_scan">Duplicate page</string>
+    <string name="skipped_imports">Files skipped: %1$d</string>
 </resources>

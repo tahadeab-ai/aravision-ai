@@ -90,6 +90,8 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
     internal val gate=CaptureGate()
     var taking by mutableStateOf(false)
     var busy by mutableStateOf(false)
+    var skippedImports by mutableIntStateOf(0)
+        private set
     var failed by mutableStateOf(false)
     var restored by mutableStateOf(!File(app.noBackupFilesDir,"drafts/current.json").exists())
     val finalShot get()=cursor==sources.lastIndex
@@ -188,6 +190,8 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         if(mode.reviewingAfter(count,replace)) open()
     }
     fun import(uris:List<Uri>)=task {
+        skippedImports=0
+        var skipped=0
         require(uris.size<=50)
         var remaining=128L*1024*1024
         require(mode.guide==null || count+uris.size<=2)
@@ -215,10 +219,12 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
                 add(file)
                 accepted=true
             } catch(e:CancellationException){ throw e }
-            catch(_:Exception){ failed=true }
-            catch(_:OutOfMemoryError){ failed=true }
+            catch(_:Exception){ skipped++ }
+            catch(_:OutOfMemoryError){ skipped++ }
             finally { if(!accepted && sources.none { it.file==file }) file.delete() }
         }
+        // A rejected input is separate from a journal, render or save error.
+        if(sources.isEmpty() && skipped>0) failed=true else skippedImports=skipped
         if(sources.isNotEmpty() && mode.reviewingAfter(count,false)) open()
     }
     fun removeLast(){
@@ -449,6 +455,7 @@ internal class Session(app:Application,private val state:androidx.lifecycle.Save
         done()
     }
     private fun reset(){
+        skippedImports=0
         sources.clear()
         replacing=false
         cursor=0

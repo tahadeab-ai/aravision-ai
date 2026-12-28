@@ -40,6 +40,18 @@ class BackupTest {
                 importBackup(dao,org,prefs,root,data.inputStream(),pass,consent,false,tick)
             val preview=load(null)
             check(preview.conflicts==1 && preview.folders==2 && dao.count().first()==1)
+            // Interrupted transfer and a different valid archive after preview must
+            // both leave the original library, preferences and staging area intact.
+            val replacement=ByteArrayOutputStream()
+            exportBackup(dao,org,prefs,root,File(c.noBackupFilesDir,"drafts"),"Draft",replacement,pass){}
+            for(bytes in listOf(data.copyOf(data.size/2),replacement.toByteArray())){
+                val error=runCatching {
+                    importBackup(dao,org,prefs,root,bytes.inputStream(),pass,preview,true){}
+                }.exceptionOrNull()
+                check(error is Exception)
+                check(dao.count().first()==1 && root.listFiles()!!.size==1 && file.isFile)
+                check(prefs.all==settingsBeforeRestore)
+            }
             check(runCatching { load(preview){ if(it<0) throw InterruptedIOException() } }.exceptionOrNull() is InterruptedIOException)
             check(dao.count().first()==1 && root.listFiles()!!.size==1)
             val orphan=File(root,"batch-"+UUID.randomUUID()).apply { mkdir() }

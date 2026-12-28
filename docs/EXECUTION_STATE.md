@@ -13,6 +13,10 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 | Evaluation | IN_PROGRESS | Ten synthetic checks and two [Kaggle OCR validation runs](../research/OCR_VALIDATION.md) on 368 images. Real camera and Android model accuracy remain open. See [research protocol](../research/README.md). |
 | Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
 
+## Import and recovery follow-up
+
+The 0e9d894 rerun passed 144 JVM tests after a mixed-import failure on the first attempt. The scanner shared an error flag for skipped files and save failures. Separate the warning and assert both portrait and landscape behavior. Exercise a truncated transfer and a changed archive after preview before normal restore. Verify on Android CI. The intermittent failure has no confirmed root cause.
+
 ## Continuation in [PR #38](https://github.com/tahadeab-ai/aravision-ai/pull/38)
 
 - Guard OCR writes against stale rows, concurrent vault moves and modified files. Store the engine that actually ran. Protect formula-like receipt labels in CSV.

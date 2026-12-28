@@ -167,6 +167,8 @@ class WorkspaceTest {
             }
         })
         ui.waitUntil(30000) { ui.onAllNodesWithText("Preview").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Files skipped: 3").assertExists()
+        ui.onNodeWithText("Could not finish.",substring=true).assertDoesNotExist()
         if(landscape){
             ui.onNodeWithText("Discard all").assertIsDisplayed().performClick()
             ui.onNodeWithText("Cancel").performClick()

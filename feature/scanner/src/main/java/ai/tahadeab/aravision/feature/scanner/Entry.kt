@@ -73,6 +73,7 @@ fun ScannerEntry(dao:LibraryDao,defaultAuto:Boolean,initialMode:Int,openGallery:
         })
     Column(Modifier.fillMaxSize().padding(horizontal=if(openGallery || session.review!=null) 12.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally){
         if(session.failed) Text(stringResource(R.string.failure),color=MaterialTheme.colorScheme.error)
+        else if(session.skippedImports>0) Text(stringResource(R.string.skipped_imports,session.skippedImports))
         if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val review=session.review
         if(review!=null) key(review.shot.file,review.shot.page) {
