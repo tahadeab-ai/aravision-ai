@@ -58,10 +58,13 @@ jobs:
         run: |
           ./gradlew :app:assembleRelease -PbinaryRepo=tahadeab-ai/aravision-ai "-PmetadataPin=$METADATA_PIN"
           python3 scripts/verify.py app/build/outputs/apk/release/app-release-unsigned.apk
+      - run: cp docs/RELEASE.md app/build/outputs/apk/release/RELEASE.md
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/RELEASE.md
           if-no-files-found: error
   sign:
     needs: build
@@ -120,7 +123,7 @@ jobs:
           notes_en = env.get("RELEASE_NOTES_EN", "").strip()
           notes_ar = env.get("RELEASE_NOTES_AR", "").strip()
           if not notes_en or not notes_ar:
-              doc_path = Path("docs/RELEASE.md")
+              doc_path = Path("RELEASE.md")
               if doc_path.is_file():
                   txt = doc_path.read_text(encoding="utf-8")
                   for line in txt.splitlines():
