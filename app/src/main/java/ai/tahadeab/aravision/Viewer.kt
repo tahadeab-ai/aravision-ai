@@ -358,7 +358,7 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
         confirmButton={
             TextButton(enabled=task==null && question.isNotBlank(), onClick={
                 execute {
-                    val bytes = withRaster { it.readBytes() }
+                    val bytes = withRaster { it.modelBytes() }
                     askAnswer = if(vlmRuntime.canRunVlm()) {
                         vlmRuntime.askDocument(bytes, question)
                     } else {
@@ -413,7 +413,7 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
                     checkedSource(File(ctx.filesDir,"scans"),source)) else null
                 val revision = withRaster { file ->
                     ImageRevision.recognize(file) { raster ->
-                        if (vision) vlmRuntime.ocr(raster.readBytes())
+                        if (vision) vlmRuntime.ocr(raster.modelBytes())
                         else {
                             val bitmap = decode(raster, 2400)
                             try { ai.tahadeab.aravision.core.inference.OfflineText.read(root,bitmap) }

@@ -122,7 +122,7 @@ internal fun StructuredExtractDialog(
                 if (vlmRuntime.canRunVlm() && pages.isNotEmpty()) {
                     val firstPage = pages.first()
                     val src = checkedSource(File(ctx.filesDir, "scans"), firstPage.processedPath ?: firstPage.originalPath)
-                    val vlmJson = runCatching { vlmRuntime.extractTableJson(src.readBytes()) }.getOrNull()
+                    val vlmJson = runCatching { vlmRuntime.extractTableJson(src.modelBytes()) }.getOrNull()
                     parsed = StructuredExtractor.refineWithJson(parsed, vlmJson)
                 }
                 parsed

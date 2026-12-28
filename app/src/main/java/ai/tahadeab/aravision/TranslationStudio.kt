@@ -217,8 +217,7 @@ internal fun TranslationStudio(
                         }
                         TranslationMode.IMAGE -> {
                             val uri = requireNotNull(pickedImageUri)
-                            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                ?: error("Cannot read image")
+                            val bytes = ctx.importModelImage(uri)
                             if (vlmRuntime.canRunVlm() && targetLang in setOf("ar", "en")) {
                                 val visual = vlmRuntime.translate(bytes, toArabic = targetLang == "ar")
                                 ctx.getString(R.string.tr_visual_source) to visual

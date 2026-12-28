@@ -5,6 +5,16 @@ import org.junit.Test
 import java.io.File
 
 class ImageRevisionTest {
+    @Test fun modelInputsMustBeNonemptyAndWithinBudget() {
+        val file = File.createTempFile("fixture", ".jpg")
+        try {
+            assertThrows(IllegalArgumentException::class.java) { file.modelBytes(3) }
+            file.writeBytes(byteArrayOf(1,2,3))
+            assertArrayEquals(byteArrayOf(1,2,3),file.modelBytes(3))
+            assertThrows(IllegalArgumentException::class.java) { file.modelBytes(2) }
+        } finally { file.delete() }
+    }
+
     @Test fun changedBytesInvalidateTextEvenAtSamePathAndSize() {
         val file = File.createTempFile("page", ".jpg")
         try {

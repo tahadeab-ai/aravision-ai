@@ -2,8 +2,8 @@
 
 Python 3.11+, standard library only. The Android crop smoke check in
 `scripts/Benchmark.java` remains separate. ScanBench scores saved predictions.
-It does not train, download, or run models. No benchmark data or measured scores
-are distributed here. The small inputs in the test suite check arithmetic only.
+It does not train, download, or run models. No raw benchmark data is distributed here. See the separate
+[OCR validation](OCR_VALIDATION.md) for measured cloud diagnostics. The small inputs in the test suite check arithmetic only.
 
 ## Protocol
 

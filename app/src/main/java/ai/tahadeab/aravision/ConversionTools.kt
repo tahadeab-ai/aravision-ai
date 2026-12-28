@@ -125,7 +125,7 @@ private enum class Mode(val title:Int) {
                                 cacheDir = context.cacheDir,
                                 releaseDetector = { NcnnYoloSegDetector.releaseActive() },
                             )
-                            if (vlm.canRunVlm()) vlm.ocr(src.readBytes())
+                            if (vlm.canRunVlm()) vlm.ocr(src.modelBytes())
                             else {
                                 val root = File(context.noBackupFilesDir, "ocr")
                                 TextModels.prepare(root, requireNotNull(coroutineContext[Job]))

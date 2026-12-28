@@ -57,10 +57,10 @@ internal fun ReceiptLedgerDialog(
                     if (text.isBlank()) return@mapNotNull null
                     val base = ReceiptLedger.parse(text, doc.title)
                     if (useVlm) {
-                        val imgPath = pages.firstOrNull()?.let { it.processedPath ?: it.originalPath }
-                        val json = imgPath?.let { File(it) }?.takeIf { it.isFile }?.let { f ->
-                            runCatching { vlmRuntime.extractTableJson(f.readBytes()) }.getOrNull()
-                        }
+                        val json = runCatching {
+                            val bytes = ctx.citedImage(pages.firstOrNull())
+                            if (bytes.isEmpty()) null else vlmRuntime.extractTableJson(bytes)
+                        }.getOrNull()
                         ReceiptLedger.refineWithJson(base, json)
                     } else base
                 }

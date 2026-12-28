@@ -231,8 +231,7 @@ internal fun AiChatStudio(
                     when (requestScope) {
                         ChatScope.ATTACHED_IMAGE -> {
                             val uri = requestImage ?: error("No image attached")
-                            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                ?: error("Cannot read image")
+                            val bytes = ctx.importModelImage(uri)
                             if (vlmReady) {
                                 val ans = vlmRuntime.askDocument(bytes, q)
                                 ChatMessage(id = UUID.randomUUID().toString(), isUser = false, text = ans, usedVlm = true)
@@ -269,9 +268,8 @@ internal fun AiChatStudio(
                                 vlmReady = vlmReady,
                                 vlmRunner = if (vlmReady) {
                                     { prompt, topCitation ->
-                                        val target = pages.firstOrNull { it.position == topCitation.pageNumber - 1 } ?: pages.firstOrNull()
-                                        val path = target?.processedPath ?: target?.originalPath
-                                        val bytes = path?.let { File(it) }?.takeIf { it.isFile }?.readBytes() ?: ByteArray(0)
+                                        val target = pages.firstOrNull { it.documentId == topCitation.documentId && it.position == topCitation.pageNumber - 1 }
+                                        val bytes = ctx.citedImage(target)
                                         if (bytes.isNotEmpty()) vlmRuntime.runPrompt(bytes, prompt, maxTokens = 384) else ""
                                     }
                                 } else null,
@@ -298,8 +296,7 @@ internal fun AiChatStudio(
                                         val target = candidates.firstOrNull {
                                             it.documentId == topCitation.documentId && it.position == topCitation.pageNumber - 1
                                         }
-                                        val path = target?.processedPath ?: target?.originalPath
-                                        val bytes = path?.let { File(it) }?.takeIf { it.isFile }?.readBytes() ?: ByteArray(0)
+                                        val bytes = ctx.citedImage(target)
                                         if (bytes.isNotEmpty()) vlmRuntime.runPrompt(bytes, prompt, maxTokens = 384) else ""
                                     }
                                 } else null,

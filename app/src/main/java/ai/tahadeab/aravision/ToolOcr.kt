@@ -37,8 +37,7 @@ internal suspend fun LibraryDao.toolText(ctx: Context, page: PageEntity, runtime
     if (!vision) TextModels.prepare(root, job)
     val digest = ImageRevision.hash(file)
     val text = if (vision) {
-        require(file.length() in 1L..32L * 1024 * 1024)
-        runtime.ocr(file.readBytes())
+        runtime.ocr(file.modelBytes())
     } else {
         val bitmap = decode(file, 2200)
         try { OfflineText.read(root, bitmap) } finally { bitmap.recycle() }
@@ -46,4 +45,39 @@ internal suspend fun LibraryDao.toolText(ctx: Context, page: PageEntity, runtime
     job.ensureActive()
     if (text.isNotBlank()) persistOcr(ctx, page, digest, text, vision)
     return text
+}
+
+private const val MODEL_IMAGE_LIMIT = 32L * 1024 * 1024
+
+/** Check before allocation and reject truncation or growth rather than feeding a partial image. */
+internal fun File.modelBytes(limit: Long = MODEL_IMAGE_LIMIT): ByteArray {
+    val expected = length()
+    require(expected in 1L..limit && expected <= Int.MAX_VALUE)
+    return java.io.DataInputStream(inputStream().buffered()).use { input ->
+        val data = ByteArray(expected.toInt())
+        input.readFully(data)
+        check(input.read() == -1)
+        data
+    }
+}
+
+internal fun Context.citedImage(page: PageEntity?): ByteArray {
+    if (page == null || page.documentId in excludedFromChat()) return ByteArray(0)
+    val source = checkedSource(File(filesDir, "scans"), page.processedPath ?: page.originalPath)
+    return source.modelBytes()
+}
+
+/** Unknown-length providers are streamed into private cache, with cancellation between blocks. */
+internal suspend fun Context.importModelImage(uri: android.net.Uri): ByteArray {
+    val task = currentCoroutineContext()
+    val temp = File.createTempFile("model-input-", ".tmp", cacheDir)
+    return try {
+        requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+            temp.outputStream().use { output ->
+                transferBytes(input, output, MODEL_IMAGE_LIMIT) { task.ensureActive() }
+            }
+        }
+        task.ensureActive()
+        temp.modelBytes()
+    } finally { temp.delete() }
 }

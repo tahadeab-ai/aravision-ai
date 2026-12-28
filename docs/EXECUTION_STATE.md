@@ -10,7 +10,7 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 | Design | IN_PROGRESS | Home, Library, Tools and Settings, responsive navigation, bilingual controls and runtime captures. Inspect actual screenshots and test large fonts, keyboard, camera and tablet. |
 | Capture | IN_PROGRESS | Local contrast, clipped edges, shadow and motion gates with smoothed overlay. Physical camera calibration and false capture rates remain unmeasured. |
 | Intelligence | IN_PROGRESS | Scoped FTS, input normalization, provenance, review labels, serialized inference and pack controls. No semantic model or calibrated scores. |
-| Evaluation | IN_PROGRESS | Seven synthetic metric tests. No real benchmark or trained model results. See [research protocol](../research/README.md). |
+| Evaluation | IN_PROGRESS | Ten synthetic checks and two [Kaggle OCR validation runs](../research/OCR_VALIDATION.md) on 368 images. Real camera and Android model accuracy remain open. See [research protocol](../research/README.md). |
 | Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
 
 ## Continuation in [PR #38](https://github.com/tahadeab-ai/aravision-ai/pull/38)
@@ -22,6 +22,18 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 - Ten synthetic research tests passed locally. The paired BM25, cosine and RRF evaluator needs authorized inputs. No real retrieval scores or device speedups are claimed.
 - Device harness: two resolutions, warm-ups, repeated timings, sampled PSS / native / Java memory, thermal endpoints and a local image picker. Physical ARM64 and actual model timings are DEVICE_VERIFICATION_PENDING.
 - First build 52227985833 failed due to a missing scanner import. Runtime passed in 52228507342 after the fix. Lint flagged configuration access in the default book direction. Use the current Compose layout direction. The disposable emulator now covers 320dp, Note-sized, 150% font and 800dp profiles, including an IME visibility assertion. Use the current PR checks for subsequent revisions.
+
+## Pre-merge evidence
+
+[8122944](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52231272118)
+passed 143 JVM tests and Android emulator, build, crop and security checks. The
+runtime artifact includes 113 PNGs. Inspected Arabic dark and English light Home
+at 320dp, 150% font, Note-equivalent and tablet, plus visible IME, chat and translation.
+These profiles run on an emulator. Physical device verification is pending.
+The generated 960x1280 fixture measured p50 72.24 ms for handwriting removal
+and 263.05 ms for a 10-page PDF. Peak sampled PSS was 136,669 KiB.
+Follow-up hardening limits individual model inputs to 32 MiB and requires
+an exact cited page. The checks attached to the PR head supersede earlier runs.
 
 ## Verification log
 
