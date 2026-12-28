@@ -438,4 +438,15 @@
     <string name="wf_notes_summary">تلخيص الملاحظات</string>
     <string name="wf_edit_text">تحويل مستند إلى نص قابل للتحرير</string>
     <string name="wf_step_review">مراجعة النص وتحريره</string>
+    <string name="diff_export">حفظ تقرير المقارنة</string>
+    <string name="diff_limit">يمكن مقارنة 600 سطر لكل مستند. قسّم الملفات الأطول أولًا.</string>
+    <string name="diff_need_text">استخرج نص كل صفحة قبل مقارنة المستندات المحفوظة.</string>
+    <string name="wf_book_pdf">تقسيم صفحات كتاب إلى PDF</string>
+    <string name="wf_compare_report">مقارنة مستندين وتصدير التقرير</string>
+    <string name="wf_gutter">تقسيم كل صورة عند %1$d%% من اليسار</string>
+    <string name="wf_images_pdf">تحسين الصور وضغطها إلى PDF</string>
+    <string name="wf_quality">جودة JPEG · %1$d%%</string>
+    <string name="wf_receipt_ledger">تحويل الإيصال إلى سجل مصروفات</string>
+    <string name="wf_render_pages">تحسين الصفحات</string>
+    <string name="wf_right_first">الصفحة اليمنى أولًا</string>
 </resources>

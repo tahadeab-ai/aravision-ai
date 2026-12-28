@@ -5,6 +5,7 @@ import ai.tahadeab.aravision.core.database.PageEntity
 import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
 import ai.tahadeab.aravision.core.inference.OfflineText
 import ai.tahadeab.aravision.core.opencv.TextModels
+import ai.tahadeab.aravision.feature.scanner.decode
 import android.content.Context
 import java.io.File
 import java.security.MessageDigest

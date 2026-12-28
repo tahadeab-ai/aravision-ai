@@ -158,7 +158,13 @@ private class StreamPdf(private val out:RandomAccessFile, count:Int,private val 
 }
 
 // Only rendered pixels are written. No objects from the source PDF are copied.
-fun rasterPdf(target:File,count:Int,jpeg:Int,render:(Int)->Bitmap) {
+fun rasterPdf(target:File,count:Int,jpeg:Int,render:(Int)->Bitmap) =
+    writeRaster(target,count,jpeg,render)
+
+suspend fun rasterPdfAsync(target:File,count:Int,jpeg:Int,render:suspend (Int)->Bitmap) =
+    writeRaster(target,count,jpeg) { render(it) }
+
+private inline fun writeRaster(target:File,count:Int,jpeg:Int,render:(Int)->Bitmap) {
     require(count in 1..500 && jpeg in 30..100 && !target.exists())
     RandomAccessFile(target,"rw").use { out ->
         val writer=StreamPdf(out,count,jpeg)

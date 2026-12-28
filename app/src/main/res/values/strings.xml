@@ -438,4 +438,15 @@
     <string name="wf_notes_summary">Notes to summary</string>
     <string name="wf_edit_text">Document to editable text</string>
     <string name="wf_step_review">Review and edit text</string>
+    <string name="diff_export">Save comparison report</string>
+    <string name="diff_limit">Compare up to 600 lines per document. Split longer files first.</string>
+    <string name="diff_need_text">Extract text from every page before comparing saved documents.</string>
+    <string name="wf_book_pdf">Book spreads to PDF</string>
+    <string name="wf_compare_report">Compare and export a report</string>
+    <string name="wf_gutter">Split each spread at %1$d%% from the left</string>
+    <string name="wf_images_pdf">Enhance and compress to PDF</string>
+    <string name="wf_quality">JPEG quality · %1$d%%</string>
+    <string name="wf_receipt_ledger">Receipt to expense ledger</string>
+    <string name="wf_render_pages">Enhance pages</string>
+    <string name="wf_right_first">Right page first</string>
 </resources>

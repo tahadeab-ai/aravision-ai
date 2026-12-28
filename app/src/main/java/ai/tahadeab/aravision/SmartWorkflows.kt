@@ -47,6 +47,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 internal enum class WorkflowKind(val titleRes: Int) {
+    BOOK_TO_PDF(R.string.wf_book_pdf),
+    IMAGES_TO_PDF(R.string.wf_images_pdf),
+    RECEIPT_TO_LEDGER(R.string.wf_receipt_ledger),
     NOTES_TO_SUMMARY(R.string.wf_notes_summary),
     OCR_TO_TEXT(R.string.wf_edit_text),
     INVOICE_TO_CSV(R.string.wf_invoice_csv),
@@ -83,6 +86,10 @@ internal fun SmartWorkflowsDialog(
     var running by remember { mutableStateOf(false) }
     var workflowJob by remember { mutableStateOf<Job?>(null) }
     var reviewText by remember { mutableStateOf<String?>(null) }
+    var ledgerId by remember { mutableStateOf<String?>(null) }
+    var gutter by remember { mutableFloatStateOf(.5f) }
+    var quality by remember { mutableFloatStateOf(82f) }
+    var rightFirst by remember { mutableStateOf(ctx.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) }
     var confirmVault by remember { mutableStateOf(false) }
     var reviewTitle by remember { mutableStateOf("") }
     var statusRes by remember { mutableIntStateOf(0) }
@@ -97,6 +104,10 @@ internal fun SmartWorkflowsDialog(
     var openExtractTitle by remember { mutableStateOf("") }
 
     fun initialSteps(kind: WorkflowKind): List<WorkflowStep> = when (kind) {
+        WorkflowKind.BOOK_TO_PDF, WorkflowKind.IMAGES_TO_PDF -> listOf(
+            WorkflowStep(R.string.wf_render_pages), WorkflowStep(R.string.wf_step_export))
+        WorkflowKind.RECEIPT_TO_LEDGER -> listOf(
+            WorkflowStep(R.string.wf_step_ocr), WorkflowStep(R.string.wf_step_extract))
         WorkflowKind.NOTES_TO_SUMMARY, WorkflowKind.OCR_TO_TEXT -> listOf(
             WorkflowStep(R.string.wf_step_ocr),
             WorkflowStep(if (kind == WorkflowKind.NOTES_TO_SUMMARY) R.string.summarize else R.string.wf_step_review),
@@ -192,6 +203,31 @@ internal fun SmartWorkflowsDialog(
             var currentStep = 0
             try {
                 when (workflow) {
+                    WorkflowKind.BOOK_TO_PDF, WorkflowKind.IMAGES_TO_PDF -> {
+                        updateStep(0, StepStatus.RUNNING)
+                        val book = workflow == WorkflowKind.BOOK_TO_PDF
+                        val output = File(ctx.cacheDir, "wf-" + java.util.UUID.randomUUID() + ".pdf")
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val pages = dao.toolPages(ctx, doc.id)
+                                renderWorkflowPdf(ctx, pages, output, book, gutter, rightFirst, quality.toInt())
+                                check(doc.id !in ctx.excludedFromChat())
+                            }
+                            updateStep(0, StepStatus.DONE)
+                            currentStep = 1
+                            pendingFile = output
+                            pendingName = doc.title + if (book) "_book.pdf" else "_compact.pdf"
+                            pendingMime = "application/pdf"
+                            updateStep(1, StepStatus.DONE)
+                        } finally { if (pendingFile != output) output.delete() }
+                    }
+                    WorkflowKind.RECEIPT_TO_LEDGER -> {
+                        updateStep(0, StepStatus.RUNNING)
+                        withContext(Dispatchers.IO) { ensureOcrText(doc.id) }
+                        updateStep(0, StepStatus.DONE)
+                        updateStep(1, StepStatus.RUNNING)
+                        ledgerId = doc.id
+                    }
                     WorkflowKind.NOTES_TO_SUMMARY, WorkflowKind.OCR_TO_TEXT -> {
                         updateStep(0, StepStatus.RUNNING)
                         val text = withContext(Dispatchers.IO) { ensureOcrText(doc.id).second }
@@ -324,6 +360,16 @@ internal fun SmartWorkflowsDialog(
                 running = false
             }
         }
+    }
+
+    ledgerId?.let { id ->
+        ReceiptLedgerDialog(dao, selectedIds = setOf(id), onReady = {
+            updateStep(1, StepStatus.DONE)
+        }) {
+            ledgerId = null
+            if (steps[1].status == StepStatus.RUNNING) updateStep(1, StepStatus.PENDING)
+        }
+        return
     }
 
     if (confirmVault) {
@@ -459,6 +505,19 @@ internal fun SmartWorkflowsDialog(
 
                         HorizontalDivider()
 
+                        if (workflow == WorkflowKind.BOOK_TO_PDF) {
+                            Text(stringResource(R.string.wf_gutter, (gutter * 100).toInt()))
+                            Slider(gutter, { gutter = it }, enabled = !running, valueRange = .25f.. .75f)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(rightFirst, { rightFirst = it }, enabled = !running)
+                                Text(stringResource(R.string.wf_right_first))
+                            }
+                        }
+                        if (workflow == WorkflowKind.IMAGES_TO_PDF || workflow == WorkflowKind.BOOK_TO_PDF) {
+                            Text(stringResource(R.string.wf_quality, quality.toInt()))
+                            Slider(quality, { quality = it }, enabled = !running, valueRange = 45f..95f)
+                        }
+
                         steps.forEach { step ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -506,6 +565,8 @@ internal fun SmartWorkflowsDialog(
 
 @Composable
 internal fun SmartWorkflowsSection(dao: LibraryDao?) {
+    var comparing by remember { mutableStateOf(false) }
+    if (comparing) DocumentDiffDialog(dao) { comparing = false }
     var activeWorkflow by remember { mutableStateOf<WorkflowKind?>(null) }
     activeWorkflow?.let { kind ->
         if (dao != null) {
@@ -514,6 +575,10 @@ internal fun SmartWorkflowsSection(dao: LibraryDao?) {
     }
     ToolGroup(
         R.string.wf_section_title,
+        Tool(R.string.wf_book_pdf, bookIcon) { if (dao != null) activeWorkflow = WorkflowKind.BOOK_TO_PDF },
+        Tool(R.string.wf_images_pdf, mergeIcon) { if (dao != null) activeWorkflow = WorkflowKind.IMAGES_TO_PDF },
+        Tool(R.string.wf_receipt_ledger, ledgerIcon) { if (dao != null) activeWorkflow = WorkflowKind.RECEIPT_TO_LEDGER },
+        Tool(R.string.wf_compare_report, receiptIcon) { comparing = true },
         Tool(R.string.wf_edit_text, receiptIcon) { if (dao != null) activeWorkflow = WorkflowKind.OCR_TO_TEXT },
         Tool(R.string.wf_notes_summary, bookIcon) { if (dao != null) activeWorkflow = WorkflowKind.NOTES_TO_SUMMARY },
         Tool(R.string.wf_invoice_csv, receiptIcon) { if (dao != null) activeWorkflow = WorkflowKind.INVOICE_TO_CSV },

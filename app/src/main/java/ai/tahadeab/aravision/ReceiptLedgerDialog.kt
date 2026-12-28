@@ -26,6 +26,7 @@ import java.io.File
 internal fun ReceiptLedgerDialog(
     dao: LibraryDao,
     selectedIds: Set<String> = emptySet(),
+    onReady: () -> Unit = {},
     close: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -64,7 +65,7 @@ internal fun ReceiptLedgerDialog(
                     } else base
                 }
             }
-            if (entries.isEmpty()) status = R.string.ledger_empty
+            if (entries.isEmpty()) status = R.string.ledger_empty else onReady()
         } catch (_: Exception) {
             status = R.string.cv_fail
         } finally { busy = false }
