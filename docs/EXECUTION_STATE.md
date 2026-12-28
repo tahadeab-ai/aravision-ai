@@ -10,12 +10,16 @@ Sequence: guard OCR writes and export recovery, verify bilingual layouts and cap
 | Design | IN_PROGRESS | Home, Library, Tools and Settings, responsive navigation, bilingual controls and runtime captures. Inspect actual screenshots and test large fonts, keyboard, camera and tablet. |
 | Capture | IN_PROGRESS | Local contrast, clipped edges, shadow and motion gates with smoothed overlay. Physical camera calibration and false capture rates remain unmeasured. |
 | Intelligence | IN_PROGRESS | Scoped FTS, input normalization, provenance, review labels, serialized inference and pack controls. No semantic model or calibrated scores. |
-| Evaluation | IN_PROGRESS | Ten synthetic checks and two [Kaggle OCR validation runs](../research/OCR_VALIDATION.md) on 368 images. Real camera and Android model accuracy remain open. See [research protocol](../research/README.md). |
+| Evaluation | IN_PROGRESS | Thirteen research checks, [two synthetic semantic probes](../research/SEMANTIC.md) and two [Kaggle OCR validation runs](../research/OCR_VALIDATION.md) on 368 images. Real camera and Android model accuracy remain open. See [research protocol](../research/README.md). |
 | Release | BLOCKED | Integration, physical ARM64 QA and release review remain open. |
+
+## Semantic evaluation
+
+Private Kaggle CPU runs compared quantized multilingual E5 and MiniLM with SQLite FTS5 and rank fusion. MiniLM led on initial ranking but its experimental threshold returned results for seven of eight absent queries on a separate challenge. Keep lexical search enabled. Real relevance labels, ARM64 latency, memory, indexing and rejection quality remain unverified.
 
 ## Import and recovery follow-up
 
-The 0e9d894 rerun passed 144 JVM tests after a mixed-import failure on the first attempt. The scanner shared an error flag for skipped files and save failures. Separate the warning and assert both portrait and landscape behavior. Exercise a truncated transfer and a changed archive after preview before normal restore. Verify on Android CI. The intermittent failure has no confirmed root cause.
+The 0e9d894 rerun passed 144 JVM tests after a mixed-import failure on the first attempt. The scanner shared an error flag for skipped files and save failures. Separate the warning and assert both portrait and landscape behavior. Exercise a truncated transfer and a changed archive after preview before normal restore. [Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52278179517) passed 144 JVM tests and emulator recovery on c4caf71. The intermittent failure has no confirmed root cause.
 
 ## Continuation in [PR #38](https://github.com/tahadeab-ai/aravision-ai/pull/38)
 
@@ -23,7 +27,7 @@ The 0e9d894 rerun passed 144 JVM tests after a mixed-import failure on the first
 - Add six tool routes to the four existing workflows. Notes use a three-sentence extractive summary. The report compares two inputs, and book splitting uses an adjustable gutter. Workflow state across process death still needs verification.
 - Wrap source selectors and translation actions. Keep attached image chat separate from the library. Filter stored threads with inaccessible citations before display.
 - Reject invalid geometry, non-finite readings and malformed camera samples. Physical thresholds require labeled sequences.
-- Ten synthetic research tests passed locally. The paired BM25, cosine and RRF evaluator needs authorized inputs. No real retrieval scores or device speedups are claimed.
+- Thirteen research tests passed locally. The paired evaluator still needs authorized real inputs. No real retrieval scores or device speedups are claimed.
 - Device harness: two resolutions, warm-ups, repeated timings, sampled PSS / native / Java memory, thermal endpoints and a local image picker. Physical ARM64 and actual model timings are DEVICE_VERIFICATION_PENDING.
 - First build 52227985833 failed due to a missing scanner import. Runtime passed in 52228507342 after the fix. Lint flagged configuration access in the default book direction. Use the current Compose layout direction. The disposable emulator now covers 320dp, Note-sized, 150% font and 800dp profiles, including an IME visibility assertion. Use the current PR checks for subsequent revisions.
 

@@ -67,6 +67,10 @@ counts unique cited IDs against the annotated set. Grounding requires a
 correct supported answer and a relevant citation when answerable.
 The language gap is Arabic minus English grounded accuracy.
 
+## Synthetic bilingual model diagnostic
+
+[Results and reproducibility](SEMANTIC.md) cover two quantized encoders and a separate near-match challenge. These authored examples are independent of private ScanBench inputs.
+
 ## Paired retrieval evaluation
 
 Run in a private Kaggle or Colab session with permitted, precomputed embeddings.
