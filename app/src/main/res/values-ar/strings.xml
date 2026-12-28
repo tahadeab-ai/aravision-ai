@@ -435,4 +435,7 @@
     <string name="wf_status_failed">فشل</string>
     <string name="backup_created_at">تاريخ النسخة الاحتياطية: %1$s</string>
     <string name="tablet_preview_hint">اختر مستندًا لمعاينته هنا.</string>
+    <string name="wf_notes_summary">تلخيص الملاحظات</string>
+    <string name="wf_edit_text">تحويل مستند إلى نص قابل للتحرير</string>
+    <string name="wf_step_review">مراجعة النص وتحريره</string>
 </resources>

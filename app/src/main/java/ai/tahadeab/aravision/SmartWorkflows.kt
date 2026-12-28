@@ -47,10 +47,21 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 internal enum class WorkflowKind(val titleRes: Int) {
+    NOTES_TO_SUMMARY(R.string.wf_notes_summary),
+    OCR_TO_TEXT(R.string.wf_edit_text),
     INVOICE_TO_CSV(R.string.wf_invoice_csv),
     EXAM_TO_SEARCHABLE_PDF(R.string.wf_exam_pdf),
     CONTRACT_TO_DOCX(R.string.wf_contract_docx),
     ID_TO_VAULT(R.string.wf_id_vault),
+}
+
+internal fun workflowReviewText(kind: WorkflowKind, text: String): String {
+    require(text.isNotBlank())
+    return when (kind) {
+        WorkflowKind.NOTES_TO_SUMMARY -> ai.tahadeab.aravision.core.inference.summarizeLocal(text)
+        WorkflowKind.OCR_TO_TEXT -> text
+        else -> error("Not a plain text workflow")
+    }.also { check(it.isNotBlank()) }
 }
 
 internal enum class StepStatus { PENDING, RUNNING, DONE, FAILED }
@@ -71,7 +82,7 @@ internal fun SmartWorkflowsDialog(
     var selectedDocId by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var workflowJob by remember { mutableStateOf<Job?>(null) }
-    var contractReview by remember { mutableStateOf<String?>(null) }
+    var reviewText by remember { mutableStateOf<String?>(null) }
     var confirmVault by remember { mutableStateOf(false) }
     var reviewTitle by remember { mutableStateOf("") }
     var statusRes by remember { mutableIntStateOf(0) }
@@ -86,6 +97,11 @@ internal fun SmartWorkflowsDialog(
     var openExtractTitle by remember { mutableStateOf("") }
 
     fun initialSteps(kind: WorkflowKind): List<WorkflowStep> = when (kind) {
+        WorkflowKind.NOTES_TO_SUMMARY, WorkflowKind.OCR_TO_TEXT -> listOf(
+            WorkflowStep(R.string.wf_step_ocr),
+            WorkflowStep(if (kind == WorkflowKind.NOTES_TO_SUMMARY) R.string.summarize else R.string.wf_step_review),
+            WorkflowStep(R.string.wf_step_export),
+        )
         WorkflowKind.INVOICE_TO_CSV -> listOf(
             WorkflowStep(R.string.wf_step_ocr),
             WorkflowStep(R.string.wf_step_extract),
@@ -120,18 +136,22 @@ internal fun SmartWorkflowsDialog(
 
     val saveLauncher = rememberLauncherForActivityResult(CreateDocument("*/*")) { uri ->
         val file = pendingFile
-        if (uri == null || file == null) return@rememberLauncherForActivityResult
-        scope.launch {
+        if (uri == null || file == null || running) return@rememberLauncherForActivityResult
+        running = true
+        workflowJob = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     saveDocument(ctx, uri, file)
-                    file.delete()
                 }
+                file.delete()
                 pendingFile = null
                 statusRes = R.string.cv_done
+            } catch (cancel: CancellationException) {
+                statusRes = R.string.cv_cancelled
+                throw cancel
             } catch (_: Exception) {
                 statusRes = R.string.cv_fail
-            }
+            } finally { running = false }
         }
     }
 
@@ -149,19 +169,8 @@ internal fun SmartWorkflowsDialog(
         val combined = StringBuilder()
         val job = currentCoroutineContext()[Job]!!
         for (page in pages) {
-            var txt = page.ocrText.orEmpty()
-            if (txt.isBlank()) {
-                val src = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
-                txt = if (vlmRuntime.canRunVlm()) {
-                    vlmRuntime.ocr(src.readBytes())
-                } else {
-                    val root = File(ctx.noBackupFilesDir, "ocr")
-                    TextModels.prepare(root, job)
-                    val bmp = decode(src, 2000)
-                    try { OfflineText.read(root, bmp) } finally { bmp.recycle() }
-                }
-                if (txt.isNotBlank()) dao.storeText(page.id, txt)
-            }
+            job.ensureActive()
+            val txt = dao.toolText(ctx, page, vlmRuntime)
             if (txt.isNotBlank()) {
                 if (combined.isNotEmpty()) combined.append("\n\n")
                 combined.append(txt)
@@ -183,6 +192,17 @@ internal fun SmartWorkflowsDialog(
             var currentStep = 0
             try {
                 when (workflow) {
+                    WorkflowKind.NOTES_TO_SUMMARY, WorkflowKind.OCR_TO_TEXT -> {
+                        updateStep(0, StepStatus.RUNNING)
+                        val text = withContext(Dispatchers.IO) { ensureOcrText(doc.id).second }
+                        updateStep(0, StepStatus.DONE)
+                        currentStep = 1
+                        updateStep(1, StepStatus.RUNNING)
+                        reviewTitle = doc.title
+                        reviewText = withContext(Dispatchers.Default) {
+                            workflowReviewText(workflow, text)
+                        }
+                    }
                     WorkflowKind.INVOICE_TO_CSV -> {
                         updateStep(0, StepStatus.RUNNING)
                         val text = withContext(Dispatchers.IO) { ensureOcrText(doc.id).second }
@@ -281,7 +301,7 @@ internal fun SmartWorkflowsDialog(
                         }
                         check(translated.isNotBlank())
                         reviewTitle = doc.title
-                        contractReview = bilingualBody
+                        reviewText = bilingualBody
                     }
                     WorkflowKind.ID_TO_VAULT -> {
                         updateStep(0, StepStatus.RUNNING)
@@ -328,36 +348,41 @@ internal fun SmartWorkflowsDialog(
             dismissButton = { TextButton({ confirmVault = false }) { Text(stringResource(R.string.pdf_cancel)) } })
         return
     }
-    if (contractReview != null) {
+    if (reviewText != null) {
+        val docx = workflow == WorkflowKind.CONTRACT_TO_DOCX
         fun dismissReview() {
-            contractReview = null
+            reviewText = null
+            if (!docx) updateStep(1, StepStatus.PENDING)
             updateStep(2, StepStatus.PENDING)
         }
         AlertDialog(onDismissRequest = { if (!running) dismissReview() },
-            title = { Text(stringResource(R.string.wf_step_export)) },
-            text = { OutlinedTextField(contractReview.orEmpty(), { contractReview = it },
-                enabled = !running, minLines = 5, maxLines = 14) },
+            title = { Text(stringResource(R.string.wf_step_review)) },
+            text = { Column { OutlinedTextField(reviewText.orEmpty(), { reviewText = it },
+                enabled = !running, minLines = 5, maxLines = 14)
+                if (statusRes == R.string.cv_fail) Text(stringResource(R.string.cv_fail)) } },
             confirmButton = {
-                TextButton(enabled = !running && !contractReview.isNullOrBlank(), onClick = {
-                    val body = contractReview.orEmpty()
+                TextButton(enabled = !running && !reviewText.isNullOrBlank(), onClick = {
+                    val body = reviewText.orEmpty()
+                    updateStep(1, StepStatus.DONE)
+                    updateStep(2, StepStatus.RUNNING)
                     running = true
                     workflowJob = scope.launch {
                         var partial: File? = null
                         try {
                             pendingFile = withContext(Dispatchers.IO) {
-                                File.createTempFile("wf-contract-", ".docx", ctx.cacheDir).also {
+                                File.createTempFile("wf-review-", if (docx) ".docx" else ".txt", ctx.cacheDir).also {
                                     partial = it
-                                    DocxWriter.write(it, reviewTitle, body)
+                                    if (docx) DocxWriter.write(it, reviewTitle, body)
+                                    else it.writeText(body, Charsets.UTF_8)
                                 }
                             }
                             partial = null
-                            pendingName = "${reviewTitle}_bilingual.docx"
-                            pendingMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                            contractReview = null
+                            pendingName = reviewTitle + if (docx) "_bilingual.docx" else if (workflow == WorkflowKind.NOTES_TO_SUMMARY) "_summary.txt" else "_ocr.txt"
+                            pendingMime = if (docx) "application/vnd.openxmlformats-officedocument.wordprocessingml.document" else "text/plain"
+                            reviewText = null
                             updateStep(2, StepStatus.DONE)
                         } catch (cancel: CancellationException) { throw cancel }
                         catch (_: Exception) {
-                            contractReview = null
                             statusRes = R.string.cv_fail
                             updateStep(2, StepStatus.FAILED)
                         } finally {
@@ -467,7 +492,7 @@ internal fun SmartWorkflowsDialog(
                                 },
                             ) { Text(stringResource(R.string.wf_run)) }
                             pendingFile?.let {
-                                OutlinedButton(onClick = { runCatching { saveLauncher.launch(pendingName) } }) {
+                                OutlinedButton(enabled = !running, onClick = { runCatching { saveLauncher.launch(pendingName) }.onFailure { statusRes = R.string.cv_fail } }) {
                                     Text(stringResource(R.string.cv_save))
                                 }
                             }
@@ -489,6 +514,8 @@ internal fun SmartWorkflowsSection(dao: LibraryDao?) {
     }
     ToolGroup(
         R.string.wf_section_title,
+        Tool(R.string.wf_edit_text, receiptIcon) { if (dao != null) activeWorkflow = WorkflowKind.OCR_TO_TEXT },
+        Tool(R.string.wf_notes_summary, bookIcon) { if (dao != null) activeWorkflow = WorkflowKind.NOTES_TO_SUMMARY },
         Tool(R.string.wf_invoice_csv, receiptIcon) { if (dao != null) activeWorkflow = WorkflowKind.INVOICE_TO_CSV },
         Tool(R.string.wf_exam_pdf, bookIcon) { if (dao != null) activeWorkflow = WorkflowKind.EXAM_TO_SEARCHABLE_PDF },
         Tool(R.string.wf_contract_docx, mergeIcon) { if (dao != null) activeWorkflow = WorkflowKind.CONTRACT_TO_DOCX },

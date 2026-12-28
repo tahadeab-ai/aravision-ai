@@ -138,8 +138,13 @@ interface LibraryDao {
     suspend fun activeDocuments(ids:List<String>):List<DocumentEntity>
     @Query("SELECT * FROM pages WHERE ocrText IS NOT NULL AND ocrText != '' ORDER BY documentId, position LIMIT :limit")
     suspend fun ocrPages(limit:Int):List<PageEntity>
-    @Query("UPDATE pages SET ocrText=:text, processedByModel='tesseract-ara-eng' WHERE id=:pageId")
-    suspend fun storeText(pageId:String,text:String)
+    @Query("""UPDATE pages SET ocrText=:text, processedByModel=:engine,
+        embeddingStatus='PENDING', aiStructuredJson=NULL, ocrConfidence=NULL
+        WHERE id=:pageId AND documentId=:docId AND originalPath=:original
+        AND processedPath IS :processed AND ocrText IS :previous
+        AND EXISTS (SELECT 1 FROM documents WHERE id=:docId AND archived=0 AND trashed=0)""")
+    suspend fun storeText(pageId:String,docId:String,original:String,processed:String?,
+                          previous:String?,text:String,engine:String):Int
     @Insert suspend fun insertDocument(document: DocumentEntity)
     @Insert suspend fun insertPage(page: PageEntity)
     @Query("SELECT * FROM pages ORDER BY documentId, position") fun allPages(): Flow<List<PageEntity>>

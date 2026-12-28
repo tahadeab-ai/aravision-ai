@@ -179,24 +179,12 @@ internal fun TranslationStudio(
                             require(pages.isNotEmpty())
                             val origParts = mutableListOf<String>()
                             val transParts = mutableListOf<String>()
-                            val ocrRoot = File(ctx.noBackupFilesDir, "ocr")
                             pages.forEachIndexed { idx, page ->
                                 activeJob.ensureActive()
                                 withContext(Dispatchers.Main) {
                                     progressText = ctx.getString(R.string.tr_page_progress, idx + 1, pages.size)
                                 }
-                                var pageText = page.ocrText.orEmpty().trim()
-                                if (pageText.isBlank()) {
-                                    val imgFile = checkedSource(File(ctx.filesDir, "scans"), page.processedPath ?: page.originalPath)
-                                    pageText = if (vlmRuntime.canRunVlm()) {
-                                        vlmRuntime.ocr(imgFile.readBytes())
-                                    } else {
-                                        TextModels.prepare(ocrRoot, activeJob)
-                                        val bmp = decode(imgFile, 2000)
-                                        try { OfflineText.read(ocrRoot, bmp) } finally { bmp.recycle() }
-                                    }
-                                    if (pageText.isNotBlank()) runCatching { db.storeText(page.id, pageText) }
-                                }
+                                val pageText = db.toolText(ctx, page, vlmRuntime).trim()
                                 if (pageText.isNotBlank()) {
                                     origParts.add(pageText)
                                     transParts.add(translateLocal(pageText, sourceLang, targetLang))

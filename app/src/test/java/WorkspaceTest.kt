@@ -52,7 +52,7 @@ class WorkspaceTest {
         override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=emptyList<PageEntity>()
         override suspend fun ocrPages(limit:Int)=emptyList<PageEntity>()
-        override suspend fun storeText(pageId:String,text:String) = Unit
+        override suspend fun storeText(pageId:String,docId:String,original:String,processed:String?,previous:String?,text:String,engine:String) = 1
         override suspend fun insertDocument(document:DocumentEntity)=Unit
         override suspend fun addFolders(rows:List<Folder>)=Unit
         override suspend fun addPlacements(rows:List<Placement>)=Unit

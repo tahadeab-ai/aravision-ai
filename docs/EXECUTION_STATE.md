@@ -1,8 +1,8 @@
 # AraVision v2 engineering checkpoints
 
-Branch `feat/aravision-v2-production` | baseline `11a8af2` (1.0.0 / 16). Hybrid, production app and separate research. Standards `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
+Current development: `codex/v2-continuation` from `678a2c6`. Published baseline [1.1.0 (17)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.1.0), merged in #34. Gallery merged in #37. [Protected CI](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52156678510) and [signing](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52158667726) succeeded. Standards revision `5fb35be9d7e0252827936ccc0bf59994403fb7d6`. Hybrid application and research.
 
-Development review [#34](https://github.com/tahadeab-ai/aravision-ai/pull/34) is a draft. Version remains 1.0.0 / 16. No production signing or publication.
+Sequence: guard OCR writes and export recovery, verify bilingual layouts and capture quality, expand document workflows and retrieval, then evaluate physical devices and held-out research data. Keep the release version unchanged during development.
 
 | Stage | Status | Evidence and remaining work |
 | --- | --- | --- |

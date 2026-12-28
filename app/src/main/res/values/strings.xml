@@ -435,4 +435,7 @@
     <string name="wf_status_failed">Failed</string>
     <string name="backup_created_at">Backup snapshot date: %1$s</string>
     <string name="tablet_preview_hint">Select a document to preview it here.</string>
+    <string name="wf_notes_summary">Notes to summary</string>
+    <string name="wf_edit_text">Document to editable text</string>
+    <string name="wf_step_review">Review and edit text</string>
 </resources>

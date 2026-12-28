@@ -8,7 +8,7 @@ internal class ImageRevision private constructor(private val digest: ByteArray, 
     fun textFor(file: File): String? = text.takeIf { MessageDigest.isEqual(digest, hash(file)) }
 
     companion object {
-        private fun hash(file: File): ByteArray {
+        internal fun hash(file: File): ByteArray {
             val sha = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
                 val buffer = ByteArray(32 * 1024)

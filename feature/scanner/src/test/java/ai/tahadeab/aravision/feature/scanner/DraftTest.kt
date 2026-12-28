@@ -54,7 +54,7 @@ class DraftTest {
         override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=rows.filter { it.id in ids }
         override suspend fun ocrPages(limit:Int)=rows.filter { !it.ocrText.isNullOrBlank() }.take(limit)
-        override suspend fun storeText(pageId:String,text:String) = Unit
+        override suspend fun storeText(pageId:String,docId:String,original:String,processed:String?,previous:String?,text:String,engine:String) = 1
         override suspend fun insertDocument(document:DocumentEntity)=Unit
         override suspend fun addFolders(rows:List<Folder>)=Unit
         override suspend fun addPlacements(rows:List<Placement>)=Unit
