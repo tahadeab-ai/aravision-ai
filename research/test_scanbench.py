@@ -141,3 +141,15 @@ class MetricsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BilingualLayoutTest(unittest.TestCase):
+    def test_direction_and_adjacent_labels(self):
+        from validation_ocr import extract_fields
+        result = extract_fields("DOC-9273 :Document ID / \u200fرقم المستند 2026-08-25 :Date / التاريخ\n"
+                                "١٣٦٣.٦١ :Total / \u200fالإجمالي\u200e")
+        self.assertEqual(result["document_id"], "DOC-9273")
+        self.assertEqual(result["date_raw"], "2026-08-25")
+        self.assertEqual(result["total_raw"], "١٣٦٣.٦١")
+        for text in ("8.00 :Tax / الضريبة", "8.00 :Subtotal", "8.00 :Total\n10.00 :Total"):
+            self.assertIsNone(extract_fields(text).get("total_raw"))

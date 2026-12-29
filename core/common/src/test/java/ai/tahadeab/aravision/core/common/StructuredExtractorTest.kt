@@ -198,4 +198,14 @@ class StructuredExtractorTest {
         assertEquals(Status.NOT_FOUND, cleared.evidence.getValue("total").status)
         assertEquals(doc, StructuredExtractor.refineWithJson(doc, "{".repeat(30000) + "}".repeat(30000)))
     }
+
+    @Test fun bilingualLabelsCanFollowTheAmount() {
+        val line = "١٣٦٣.٦١ :Total / \u200fالإجمالي\u200e"
+        val proof = StructuredExtractor.extract(line).evidence.getValue("total")
+        assertEquals("1363.61", proof.normalized)
+        assertEquals("١٣٦٣.٦١", proof.original)
+        assertEquals(line, proof.support)
+        assertNull(StructuredExtractor.extract("8.00 :Tax / الضريبة").total)
+        assertNull(StructuredExtractor.extract("8.00 :Subtotal").total)
+    }
 }

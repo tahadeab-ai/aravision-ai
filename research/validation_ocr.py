@@ -52,9 +52,25 @@ AMOUNT = re.compile(
 )
 
 
+DIRECTION = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+TOTAL_LABEL = r"(?:total|الإجمالي|الاجمالي)(?:\s*/\s*(?:total|الإجمالي|الاجمالي))?"
+REVERSED_TOTAL = re.compile(rf"(.+?)\s*[:：]\s*{TOTAL_LABEL}", re.I)
+FORWARD_TOTAL = re.compile(rf"{TOTAL_LABEL}\s*[:：]\s*(.+)", re.I)
+# Two separate labelled fields can share a line in mixed-direction OCR.
+REVERSED_ID = re.compile(r"^([\w./-]+)\s*[:：]\s*document\s+id\b", re.I)
+REVERSED_DATE = re.compile(r"(?<!\S)(\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})\s*[:：]\s*date\b", re.I)
+
+
 def extract_fields(transcript):
     values = defaultdict(set)
     for line in transcript.splitlines():
+        line = DIRECTION.sub("", line).strip()
+        total = REVERSED_TOTAL.fullmatch(line) or FORWARD_TOTAL.fullmatch(line)
+        if total and AMOUNT.fullmatch(total[1].strip()):
+            values["total_raw"].add(total[1].strip())
+        for name, cue in (("document_id", REVERSED_ID), ("date_raw", REVERSED_DATE)):
+            for match in cue.finditer(line):
+                values[name].add(match[1])
         for name, pattern in PATTERNS.items():
             match = pattern.fullmatch(line.strip())
             if not match:
@@ -72,7 +88,7 @@ def extract_fields(transcript):
 def normalized(value):
     if value is None:
         return None
-    value = text(value).casefold()
+    value = DIRECTION.sub("", text(value)).casefold()
     return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
 
 
@@ -209,7 +225,7 @@ def run(tmp, psm):
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
     report.update(
         failures=failed,
-        field_extractor="anchored_labels_v1",
+        field_extractor="bilingual_labels_v2",
         by_level={level: score(rows) for level, rows in samples.items()},
         all_levels=score([sample for rows in samples.values() for sample in rows]),
         latency_ms={
