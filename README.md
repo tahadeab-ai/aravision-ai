@@ -1,9 +1,9 @@
-# AraVision AI · v1.1.0
+# AraVision AI · v1.2.0
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
 [![Security Scan](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml)
-[![Latest Release](https://img.shields.io/github/v/release/tahadeab-ai/aravision-ai?color=22c55e&label=release)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.1.0)
+[![Latest Release](https://img.shields.io/github/v/release/tahadeab-ai/aravision-ai?color=22c55e&label=release)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0)
 [![HF Models](https://img.shields.io/badge/%F0%9F%A4%97%20HF-YOLO11n--seg%20%7C%20AraDegDoc-yellow)](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)
 [![OTA Registry](https://img.shields.io/badge/OTA_Registry-model--v1.0.7-6366F1)](https://github.com/tahadeab-ai/edge-modelops-registry)
 
@@ -11,7 +11,7 @@ Scan Arabic and English documents, find text across your library, and annotate P
 
 امسح مستنداتك بالعربية والإنجليزية، وابحث في نصوصها، وأضف ملاحظاتك إلى ملفات PDF. تتم المعالجة على جهازك.
 
-**[Download APK · تحميل التطبيق](https://github.com/tahadeab-ai/aravision-ai/releases/download/v1.1.0/AraVision-AI-1.1.0-arm64.apk)** · Android 8.0+ · ARM64 · 38.43 MB · [Installation](#installation--quickstart)
+**[Download APK · تحميل التطبيق](https://github.com/tahadeab-ai/aravision-ai/releases/download/v1.2.0/AraVision-AI-1.2.0-arm64.apk)** · Android 8.0+ · ARM64 · 38.45 MB · [Installation](#installation--quickstart)
 
 ## Screenshots · صور التطبيق
 
@@ -41,15 +41,15 @@ Download optional OCR and translation packs before working offline. [Evaluation 
 ## Installation & Quickstart
 
 1. Download the signed `arm64-v8a` APK, `SHA256SUMS`, and `release.json` from the latest GitHub Release:
-   - **[`AraVision AI v1.1.0`](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.1.0)** — `AraVision-AI-1.1.0-arm64.apk` (`38,433,728` bytes)
-   - `SHA-256`: `fe7e84b52a748ddb400f2aafbaa00dd476808f2c8ac423b948773dadf8622ea8`
+   - **[`AraVision AI v1.2.0`](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0)** — `AraVision-AI-1.2.0-arm64.apk` (`38,454,208` bytes)
+   - `SHA-256`: `634b6ed5f66849f633815ad5aa03ebed967d94622f7f4814a61cc1930ee10dde`
 2. Verify the checksum before installing:
    ```bash
    # Linux / macOS
    sha256sum -c SHA256SUMS
 
    # Windows PowerShell
-   Get-FileHash .\AraVision-AI-1.1.0-arm64.apk -Algorithm SHA256
+   Get-FileHash .\AraVision-AI-1.2.0-arm64.apk -Algorithm SHA256
    ```
 3. Install on Android 8.0+ (`arm64-v8a`). Subsequent updates verify the pinned release signing certificate automatically.
 4. Optionally download SHA-256-verified OCR, page detector, or VLM packs inside the app settings via `edge-modelops-registry` (`model-v1.0.7`).
@@ -72,12 +72,16 @@ Download optional OCR and translation packs before working offline. [Evaluation 
 
 ## Development workflows
 
-The signed 1.1.0 APK above contains the original four workflows. The development branch also supports
+The signed 1.2.0 release supports
 book spread splitting with selectable reading order, image enhancement and PDF compression,
 receipt extraction to a ledger, local extractive summaries, editable OCR text and two-document
 comparison reports. Comparing saved documents requires text on each page and supports up to
 600 lines per input. Book splitting applies a single adjustable gutter to all selected spreads.
 Review extracted values before export. [Verification status](docs/EXECUTION_STATE.md)
+
+## Development evidence
+
+[PR #39](https://github.com/tahadeab-ai/aravision-ai/pull/39) adds field provenance, conservative receipt parsing and cancellation safeguards. These changes are outside the signed download above. See the [technical report](docs/BENCHMARKS.md) for synthetic results, failure cases and unverified release criteria.
 
 ## Architecture Overview
 

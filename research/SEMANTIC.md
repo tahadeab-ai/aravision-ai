@@ -34,3 +34,7 @@ MiniLM ranked well but its threshold rejected only one absent query. Four calibr
 Run semantic_probe.py from the research directory on a private internet-enabled Kaggle CPU session with Python, NumPy, requests, tokenizers and onnxruntime 1.22.1. The original script bundled the same check, average, retrieval_metrics and fuse functions from the adjacent modules. The probe verifies SHA-256 before loading both tokenizer and ONNX assets. See MODELS for immutable revisions. It uses one ONNX intra-op thread, 128-token truncation, masked mean pooling, L2 normalization, E5 role prefixes and a 384-dimensional index. No weights ship with the app.
 
 One warm-up followed by 36 sequential queries gave median tokenization, encoding and ranking times of 9.31 ms for E5 (135,429,554 bytes including tokenizer) and 7.86 ms for MiniLM (127,493,916 bytes). These x86 CPU measurements exclude download, startup and indexing. ARM64 compatibility, battery, thermal behavior and Android memory use remain unverified.
+
+## Incremental SQLite diagnostic
+
+Bundle semantic_index.py, semantic_probe.py, metrics.py, retrieval.py and scanbench.py together. Run the probe on a private Kaggle CPU with the dependencies above. [Run c6c7e8f](index_results.json) reports separate SQLite timings and unchanged-sync checks. The allowed page set must be refreshed after visibility changes. Keep the experimental index outside production until mobile inference and negative-query calibration pass.
