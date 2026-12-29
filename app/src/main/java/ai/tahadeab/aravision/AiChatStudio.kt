@@ -208,7 +208,7 @@ internal fun AiChatStudio(
         }
     }
 
-    fun send(questionText: String) {
+    fun send(questionText: String, retry: Boolean = false) {
         val q = questionText.trim()
         if (q.isEmpty() || activeJob != null || !historyReady) return
         val requestScope = chatScope
@@ -217,12 +217,15 @@ internal fun AiChatStudio(
         input = ""
         statusRes = 0
         val currentScopeKey = scopeKey
-        val history = messages.takeLast(6).map {
+        val retryLast = retry && messages.lastOrNull()?.let { it.isUser && it.text == q } == true
+        val history = (if (retryLast) messages.dropLast(1) else messages).takeLast(6).map {
             LibraryRagEngine.ChatTurn(role = if (it.isUser) "user" else "assistant", content = it.text)
         }
         val userMsg = ChatMessage(id = UUID.randomUUID().toString(), isUser = true, text = q)
-        messages.add(userMsg)
-        persist(userMsg, currentScopeKey)
+        if (!retryLast) {
+            messages.add(userMsg)
+            persist(userMsg, currentScopeKey)
+        }
 
         activeJob = scope.launch {
             try {
@@ -477,6 +480,14 @@ internal fun AiChatStudio(
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                                 ) { Text(stringResource(R.string.ocr_copy), style = MaterialTheme.typography.labelSmall) }
+                                                TextButton(onClick = {
+                                                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                                        .setType("text/plain")
+                                                        .putExtra(android.content.Intent.EXTRA_TEXT, msg.text)
+                                                    runCatching {
+                                                        ctx.startActivity(android.content.Intent.createChooser(intent, ctx.getString(R.string.share)))
+                                                    }.onFailure { statusRes = R.string.share_problem }
+                                                }) { Text(stringResource(R.string.share), style = MaterialTheme.typography.labelSmall) }
                                             }
                                         }
                                         if (msg.citations.isNotEmpty()) {
@@ -531,6 +542,13 @@ internal fun AiChatStudio(
                     }
                     if (statusRes != 0) Text(stringResource(statusRes), style = MaterialTheme.typography.bodySmall)
 
+                    val unanswered = messages.lastOrNull()?.takeIf { it.isUser }
+                    if (activeJob == null && historyReady && unanswered != null) {
+                        TextButton(onClick = { send(unanswered.text, retry = true) }) {
+                            Text(stringResource(R.string.home_retry))
+                        }
+                    }
+
                     // Composer
                     AraGlassSurface(Modifier.fillMaxWidth(), raised = false) {
                         Row(
@@ -538,7 +556,7 @@ internal fun AiChatStudio(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            IconButton(onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } }) {
+                            IconButton(enabled = activeJob == null, onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } }) {
                                 Icon(Icons.Default.Add, stringResource(R.string.chat_attach_image))
                             }
                             OutlinedTextField(

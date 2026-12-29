@@ -455,4 +455,5 @@
     <string name="extract_field_paid">المدفوع</string>
     <string name="extract_field_balance">المتبقي</string>
     <string name="total_review">تعذّر تأكيد الإجمالي. راجع المصدر قبل اعتماد المبلغ.</string>
+    <string name="amount_invalid">راجع المبالغ المحددة. أدخل أرقامًا بمنزلتين عشريتين على الأكثر أو اتركها فارغة.</string>
 </resources>

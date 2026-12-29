@@ -198,6 +198,20 @@ object LibraryRagEngine {
         vlmRunner: ((prompt: String, topCitation: Citation) -> String)? = null,
     ): RagResult = askConversational(question, chunks, emptyList(), topK, vlmReady, vlmRunner)
 
+    private val totalTerm = Regex("""(?:^|\s)(?:total|الاجمالي|اجمالي|المجموع)(?=$|[^\p{L}])""")
+    private val printed = Regex("""(?:^|\s)(?:total|الاجمالي|اجمالي|المجموع)\s*[:=]?\s*(?:(?:usd|sar|yer)\s+)?(\d+(?:[.,٫٬]\d+)*)(?![\p{L}\d.,٫٬%٪])""")
+
+    private fun supportsTotal(question: String, page: String, answer: String): Boolean {
+        if (!totalTerm.containsMatchIn(normalize(question))) return true
+        val normalized = normalize(page)
+        // A tax, date or ID elsewhere in the same passage cannot corroborate a total.
+        if (totalTerm.findAll(normalized).take(2).count() != 1) return false
+        val amount = printed.find(normalized)?.groupValues?.get(1) ?: return false
+        val expected = ai.tahadeab.aravision.core.common.StructuredExtractor.normalizeAmount(amount) ?: return false
+        val value = entities(answer).singleOrNull() ?: return false
+        return ai.tahadeab.aravision.core.common.StructuredExtractor.normalizeAmount(value) == expected
+    }
+
     fun askConversational(
         question: String,
         chunks: List<PageChunk>,
@@ -218,7 +232,11 @@ object LibraryRagEngine {
                 catch (cancelled: java.util.concurrent.CancellationException) { throw cancelled }
                 catch (interrupted: InterruptedException) { throw interrupted }
                 catch (_: Exception) { null }
-            if (!generated.isNullOrBlank() && entities(citations.first().snippet)
+            val source = chunks.singleOrNull { it.documentId == citations.first().documentId &&
+                it.pagePosition + 1 == citations.first().pageNumber }
+            if (!generated.isNullOrBlank() && source != null &&
+                supportsTotal(question, source.text, generated.replace(citations.first().label, "")) &&
+                entities(citations.first().snippet)
                     .containsAll(entities(generated.replace(citations.first().label, "")))) {
                 return RagResult(answer = generated, citations = citations, usedVlm = true, needsVlmDownload = false)
             }

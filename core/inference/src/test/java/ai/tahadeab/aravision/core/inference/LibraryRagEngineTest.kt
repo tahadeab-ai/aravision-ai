@@ -112,4 +112,13 @@ class LibraryRagEngineTest {
         val good = LibraryRagEngine.ask("invoice total", sampleChunks, vlmReady = true) { _, c -> "٤٢٠ USD "+c.label }
         assertTrue(good.usedVlm)
     }
+
+    @Test fun taxOnSamePageCannotStandInForPrintedTotal() {
+        for (text in listOf("Total unavailable\nTax 8.00", "Total 88.00\nTax 8.00", "Total 8.00\nTotal 88.00")) {
+            val page = LibraryRagEngine.PageChunk("id", "Receipt", 0, text)
+            val answer = LibraryRagEngine.ask("total", listOf(page), vlmReady = true) { _, _ -> "8.00" }
+            assertFalse(answer.usedVlm)
+            assertTrue(answer.citations.isNotEmpty())
+        }
+    }
 }

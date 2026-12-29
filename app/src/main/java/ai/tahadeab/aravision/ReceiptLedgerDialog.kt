@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,20 +31,28 @@ internal fun ReceiptLedgerDialog(
     var entries by remember { mutableStateOf<List<ReceiptLedger.Entry>>(emptyList()) }
     var status by remember { mutableIntStateOf(0) }
 
+    suspend fun reviewedRows(): List<ReceiptLedger.Entry> {
+        val allDocs: List<DocumentEntity> = dao.toolDocuments(ctx)
+        val targets = if (selectedIds.isNotEmpty()) allDocs.filter { it.id in selectedIds } else allDocs
+        return targets.mapNotNull { doc ->
+            currentCoroutineContext().ensureActive()
+            val pages = dao.toolPages(ctx, doc.id)
+            if (pages.any { it.ocrText.isNullOrBlank() }) return@mapNotNull null
+            val text = pages.mapNotNull { it.ocrText }.joinToString("\n")
+            if (text.isBlank()) return@mapNotNull null
+            ReceiptLedger.parse(text, doc.title)
+        }
+    }
+
     LaunchedEffect(dao, selectedIds) {
         busy = true
+        entries = emptyList()
+        status = 0
         try {
-            entries = withContext(Dispatchers.IO) {
-                val allDocs: List<DocumentEntity> = dao.toolDocuments(ctx)
-                val targets = if (selectedIds.isNotEmpty()) allDocs.filter { it.id in selectedIds } else allDocs
-                targets.mapNotNull { doc ->
-                    val pages = dao.toolPages(ctx, doc.id)
-                    val text = pages.mapNotNull { it.ocrText }.joinToString("\n")
-                    if (text.isBlank()) return@mapNotNull null
-                    ReceiptLedger.parse(text, doc.title)
-                }
-            }
+            entries = withContext(Dispatchers.IO) { reviewedRows() }
             if (entries.isEmpty()) status = R.string.ledger_empty else onReady()
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             status = R.string.cv_fail
         } finally { busy = false }
@@ -55,6 +64,9 @@ internal fun ReceiptLedgerDialog(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    // The document picker can outlive a move to the vault or an OCR edit.
+                    check(reviewedRows() == entries)
+                    currentCoroutineContext().ensureActive()
                     val tmp = File.createTempFile("ledger-", ".csv", ctx.cacheDir)
                     try {
                         ReceiptLedger.writeCsv(tmp, entries)
@@ -62,6 +74,8 @@ internal fun ReceiptLedgerDialog(
                     } finally { tmp.delete() }
                 }
                 status = R.string.cv_done
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 status = R.string.cv_fail
             } finally { busy = false }
@@ -77,11 +91,14 @@ internal fun ReceiptLedgerDialog(
                 Text(stringResource(R.string.ledger_title), style = MaterialTheme.typography.titleLarge)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (status != 0) Text(stringResource(status))
-                entries.take(10).forEach { entry ->
-                    Text(
-                        "${entry.merchant} · ${entry.date.orEmpty()} · ${entry.currency.orEmpty()} ${entry.total ?: stringResource(R.string.total_review)}".trim(),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                    items(entries.size) { index ->
+                        val entry = entries[index]
+                        Text(
+                            "${entry.merchant} · ${entry.date.orEmpty()} · ${entry.currency.orEmpty()} ${entry.total ?: stringResource(R.string.total_review)}".trim(),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 Button(
                     enabled = !busy && entries.isNotEmpty(),

@@ -37,7 +37,7 @@ internal suspend fun LibraryDao.toolText(ctx: Context, page: PageEntity, runtime
     if (!vision) TextModels.prepare(root, job)
     val digest = ImageRevision.hash(file)
     val text = if (vision) {
-        runtime.ocr(file.modelBytes())
+        kotlinx.coroutines.runInterruptible { runtime.ocr(file.modelBytes()) }
     } else {
         val bitmap = decode(file, 2200)
         try { OfflineText.read(root, bitmap) } finally { bitmap.recycle() }

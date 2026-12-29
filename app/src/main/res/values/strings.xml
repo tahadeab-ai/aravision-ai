@@ -455,4 +455,5 @@
     <string name="extract_field_paid">Paid</string>
     <string name="extract_field_balance">Balance</string>
     <string name="total_review">No verified total. Check the source before using this amount.</string>
+    <string name="amount_invalid">Check the highlighted amounts. Enter numbers with up to two decimal places, or leave them blank.</string>
 </resources>
