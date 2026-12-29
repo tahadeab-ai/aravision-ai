@@ -106,8 +106,8 @@ def challenge(encode, calibration):
 
 def probe(name, docs, questions, bm25):
     import numpy as np
-    import requests
     import onnxruntime as ort
+    import requests
     from tokenizers import Tokenizer
 
     repo, rev, weights, tokens = MODELS[name]
@@ -154,7 +154,30 @@ def probe(name, docs, questions, bm25):
         semantic.append(np.argsort(-scores, kind="stable").tolist())
         timings.append(1000 * (time.perf_counter() - start))
         maxima.append(float(scores.max()))
+    # Separate SQLite diagnostic. Do not include indexing in the historical NumPy timing.
+    from semantic_index import Index, Page
+    pages = [Page("fixture", str(i), "v1", doc, True, False) for i, doc in enumerate(docs)]
+    allowed = {page.key for page in pages}
+    store = Index(":memory:", f"{repo}@{rev}:{weights}:{tokens}:mean128")
+    try:
+        start = time.perf_counter()
+        store.sync(pages, lambda text: encode(text, "passage").tolist())
+        index_ms = 1000 * (time.perf_counter() - start)
+        def unchanged(_):
+            raise AssertionError("Unexpected re-encoding")
+
+        store.sync(pages, unchanged)
+        sqlite_ranks, lookup_ms = [], []
+        for q in questions:
+            start = time.perf_counter()
+            hits = store.search(encode(q, "query").tolist(), allowed, len(pages))
+            lookup_ms.append(1000 * (time.perf_counter() - start))
+            sqlite_ranks.append([int(key[1]) for key, _ in hits])
+    finally:
+        store.close()
     return {"cosine": summary(semantic), "rrf": summary([fuse(a, b) for a, b in zip(bm25, semantic)]),
+            "sqlite_index": {"cosine": summary(sqlite_ranks), "index_ms": index_ms,
+                             "median_ms": statistics.median(lookup_ms), "unchanged_reencodes": 0},
             "challenge": challenge(encode, maxima[-len(NEGATIVES):]),
             "bytes": model.stat().st_size + tokenizer.stat().st_size,
             "median_ms": statistics.median(timings), "ort": ort.__version__, "revision": rev}
@@ -172,7 +195,7 @@ def main():
     for name in MODELS:
         try:
             report[name] = probe(name, docs, questions, bm25)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - isolate encoders, fail the combined run below
             report[name] = {"error": type(exc).__name__, "message": str(exc).split("https:")[0][:160]}
         Path("semantic.json").write_text(json.dumps(report, indent=2, allow_nan=False))
         print(name, report[name].get("message", "complete"), flush=True)
