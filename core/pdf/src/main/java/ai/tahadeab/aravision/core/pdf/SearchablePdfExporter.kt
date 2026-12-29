@@ -29,12 +29,15 @@ object SearchablePdfExporter {
         val widthPx: Int = 595,
         val heightPx: Int = 842,
         val lines: List<OcrLine> = emptyList(),
+        // Text-only callers can omit the background. Scanned pages must never lose it.
+        val requireImage: Boolean = false,
     )
 
     fun export(
         pages: List<PageInput>,
         outputFile: File,
         fontFile: File? = findSystemFont(),
+        checkActive: () -> Unit = {},
     ): File {
         require(pages.size in 1..500)
         val directory = requireNotNull(outputFile.absoluteFile.parentFile)
@@ -51,6 +54,7 @@ object SearchablePdfExporter {
                 }
             }
             for (input in pages) {
+                checkActive()
                 require(input.widthPx > 0 && input.heightPx > 0)
                 val width = PDRectangle.A4.width
                 val height = (width * input.heightPx / input.widthPx).coerceIn(100f, 4000f)
@@ -58,11 +62,14 @@ object SearchablePdfExporter {
                 doc.addPage(page)
                 val fallback = InvisibleUnicodeFont(doc, page)
                 PDPageContentStream(doc, page).use { stream ->
-                    if (input.imageFile.isFile) {
+                    val hasImage = input.imageFile.isFile
+                    check(hasImage || !input.requireImage) { "Missing scanned page" }
+                    if (hasImage) {
                         val image = PDImageXObject.createFromFileByContent(input.imageFile, doc)
                         stream.drawImage(image, 0f, 0f, width, height)
                     }
                     for (line in input.positionedLines()) {
+                        checkActive()
                         val logical = line.text.replace('\t', ' ')
                         if (logical.isBlank()) continue
                         require(logical.length <= 16_000 && Charsets.UTF_16BE.newEncoder().canEncode(logical)) {
@@ -96,6 +103,7 @@ object SearchablePdfExporter {
                 }
                 fallback.install()
             }
+            checkActive()
             doc.save(outputFile)
         }
         return outputFile
