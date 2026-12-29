@@ -360,9 +360,9 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
                 execute {
                     val bytes = withRaster { it.modelBytes() }
                     askAnswer = printedTotal(question, ctx.getString(R.string.total_review)) {
-                        result.ifBlank { if (vlmRuntime.canRunVlm()) vlmRuntime.ocr(bytes) else "" }
+                        result.ifBlank { if (vlmRuntime.canRunVlm()) kotlinx.coroutines.runInterruptible { vlmRuntime.ocr(bytes) } else "" }
                     } ?: if(vlmRuntime.canRunVlm()) {
-                        vlmRuntime.askDocument(bytes, question)
+                        kotlinx.coroutines.runInterruptible { vlmRuntime.askDocument(bytes, question) }
                     } else {
                         ai.tahadeab.aravision.core.inference.summarizeLocal("$question\n$result")
                     }

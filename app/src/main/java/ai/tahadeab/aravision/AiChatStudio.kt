@@ -233,8 +233,8 @@ internal fun AiChatStudio(
                             val uri = requestImage ?: error("No image attached")
                             val bytes = ctx.importModelImage(uri)
                             if (vlmReady) {
-                                val ans = printedTotal(q, ctx.getString(R.string.total_review)) { vlmRuntime.ocr(bytes) }
-                                    ?: vlmRuntime.askDocument(bytes, q)
+                                val ans = printedTotal(q, ctx.getString(R.string.total_review)) { kotlinx.coroutines.runInterruptible { vlmRuntime.ocr(bytes) } }
+                                    ?: kotlinx.coroutines.runInterruptible { vlmRuntime.askDocument(bytes, q) }
                                 ChatMessage(id = UUID.randomUUID().toString(), isUser = false, text = ans, usedVlm = true)
                             } else {
                                 val tmp = File.createTempFile("chat-img-", ".jpg", ctx.cacheDir)

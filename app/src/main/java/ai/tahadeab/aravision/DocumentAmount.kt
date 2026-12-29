@@ -10,7 +10,7 @@ private val otherAmount = Regex(
 )
 
 // null delegates non-total questions to the ordinary document assistant.
-internal fun printedTotal(question: String, review: String, transcription: () -> String): String? {
+internal suspend fun printedTotal(question: String, review: String, transcription: suspend () -> String): String? {
     if (!totalQuery.containsMatchIn(question) || otherAmount.containsMatchIn(question)) return null
     val doc = StructuredExtractor.extract(transcription())
     val evidence = doc.evidence["total"] ?: return review
