@@ -4,12 +4,71 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from metrics import distance, extraction, mask_iou, ocr, quad_iou, rag, scan
-from scanbench import evaluate, load, validate
+from scanbench import evaluate, grouped_split, load, validate
+from validation_ocr import score
 
 
 class MetricsTest(unittest.TestCase):
+    def test_duplicate_components_split_before_labels(self):
+        rows = {k: {"source_ids": [k], "session_id": k, "duplicate_group_id": k} for k in "abcde"}
+        rows["a"]["duplicate_group_id"] = "b"
+        rows["c"]["session_id"] = "b"
+        plan = grouped_split(rows, 42)
+        self.assertEqual(plan, grouped_split(dict(reversed(list(rows.items()))), 42))
+        self.assertEqual(set(plan.values()), {"train", "validation", "test"})
+        self.assertEqual(len({plan[k] for k in "abc"}), 1)
+        rows["e"]["gold"] = {"text": "answer"}
+        with self.assertRaises(ValueError):
+            grouped_split(rows, 42)
+
+    def test_real_data_provenance_and_sealed_references(self):
+        a = {"task": "ocr", "source_ids": ["a"], "session_id": "1", "split": "validation", "tags": [],
+                 "gold": {"text": "hello", "language": "en"}, "corpus": "real", "non_sensitive": True,
+                 "license": "CC0-1.0", "asset_sha256": "a"*64, "duplicate_group_id": "a"}
+        b = dict(a, session_id="2", source_ids=["b"], split="test", asset_sha256="b"*64,
+                 duplicate_group_id="b", gold={})
+        validate({"a": a, "b": b})
+        for change in ({"asset_sha256": a["asset_sha256"]}, {"duplicate_group_id": "a"},
+                       {"gold": a["gold"]}, {"license": ""}, {"non_sensitive": False}):
+            with self.assertRaises(ValueError):
+                validate({"a": a, "b": dict(b, **change)})
+        with self.assertRaises(ValueError):
+            evaluate({"b": b}, {"b": {}}, "test")
+        prediction = {"prediction": {"text": "hello"}}
+        results = evaluate({"a": a, "c": dict(a, corpus="synthetic")},
+                           {"a": prediction, "c": prediction}, "validation")
+        self.assertEqual(set(results), {"real/ocr", "synthetic/ocr"})
+
+    def test_label_boundaries_script_and_nulls(self):
+        samples = [({"total_raw": "8.00"}, "Tax: 8.00\nSubtotal: 8.00"),
+                   ({"total_raw": "8.00"}, "Total: 18.00"),
+                   ({"total_raw": "8.00"}, "الإجمالي: ٨.٠٠"),
+                   ({"total_raw": None}, "Total: 8.00\nTotal: 18.00"),
+                   ({"total_raw": None}, "Total: 8.00")]
+        result = score(samples)
+        self.assertEqual(result["raw"]["fields"]["total_raw"]["tp"], 0)
+        field = result["normalized"]["fields"]["total_raw"]
+        self.assertEqual((field["tp"], field["fp"], field["fn"]), (1, 2, 2))
+        self.assertEqual(field["exact_match"], 2/5)
+        self.assertEqual(field["f1"], 1/3)
+
+    def test_duplicate_and_type_coerced_predictions_are_not_matches(self):
+        result = extraction([({"fields": {"x": 1}}, {"raw": raw, "confidence": .5, "abstain": False})
+                             for raw in ('{"x":1,"x":1}', '{"x":true}', '{"x":11}')])
+        self.assertEqual(result["exact_match"], 0)
+        self.assertEqual(result["fields"]["x"]["fn"], 3)
+        self.assertEqual(result["json_validity"], 2/3)
+
+    def test_raw_and_normalized_transcripts_remain_distinct(self):
+        result = ocr([({"text": "أ", "language": "ar", "order": [1,2], "numbers": ["8"]},
+                       {"text": "ا\u0654", "order": [2,1], "numbers": ["18"]})])
+        self.assertGreater(result["raw_cer"], 0)
+        self.assertEqual(result["normalized_cer"], 0)
+        self.assertEqual(result["reading_order_accuracy"], 0)
+        self.assertEqual(result["exact_numeric_accuracy"], 0)
+
     def test_session_and_multisource_leakage(self):
-        a = dict(task="scan", source_ids=["a", "b"], session_id="s1", split="train", tags=[], gold={})
+        a = {"task": "scan", "source_ids": ["a", "b"], "session_id": "s1", "split": "train", "tags": [], "gold": {}}
         b = dict(a, source_ids=["b"], session_id="s2", split="test")
         with self.assertRaises(ValueError):
             validate({"a": a, "b": b})
