@@ -87,3 +87,15 @@ No baseline comparison for these signals. See cold, memory, frames, thumbnails-m
 and analysis text artifacts. No isolated shutter, enhancement, warp, SQL or
 recomposition timings. Repeat on physical devices at T28 with varied real scans,
 rapid zoom, long sessions, low storage, cancellation and native memory pressure.
+
+## Physical preview telemetry
+
+With one authorized ARM64 device and the isolated debug preview already running, use
+`python scripts/device_probe.py --samples 121` for a 30-minute observation at 15-second intervals.
+Use `--serial` to select between devices. The script never installs, clears, stops or launches an app.
+It rejects detected emulators, missing preview processes and process changes. Output contains only
+numeric fields. Missing counters are null. PSS includes the app process only, battery temperature
+is distinct from SoC temperature, and frame counters are cumulative. Check that the preview stays
+in the scanner throughout before treating this as a scanner session. The probe cannot certify
+focus, successful captures or the absence of data loss. Keep screenshot capture restricted to
+synthetic test documents. The disposable emulator script must never be used on a personal device.
