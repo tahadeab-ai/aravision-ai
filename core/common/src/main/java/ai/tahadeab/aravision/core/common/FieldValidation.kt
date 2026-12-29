@@ -22,6 +22,7 @@ internal object FieldValidation {
         "AED" to """AED|د\.إ|درهم""", "EGP" to """EGP|LE|L\.E\.|ج\.م|جنيه""",
         "EUR" to "EUR|€", "GBP" to "GBP|£", "KWD" to """KWD|د\.ك""", "JOD" to """JOD|د\.أ""",
     ).mapValues { (_, unit) -> Regex("""(?<![\p{L}])(?:$unit)(?![\p{L}])""", RegexOption.IGNORE_CASE) }
+    private val invoiceHeading = Regex("""^(?:tax|vat|gst)\s+invoice\b""", RegexOption.IGNORE_CASE)
     private val taxRate = Regex("""^\d{1,3}(?:[.,٫]\d{1,2})?\s*[%٪]\s*[:：]?\s*""")
     private val grouped = Regex("""\d{1,3}([.,٬ ])\d{3}(?:\1\d{3})*""")
     private val digits = Regex("""\d+""")
@@ -50,6 +51,8 @@ internal object FieldValidation {
 
     fun collect(line: String, record: (String, Evidence) -> Unit) {
         val text = ReceiptLedger.normalizeDigits(line)
+        // A heading such as "Tax Invoice No 721" describes the document, never a tax value.
+        if (invoiceHeading.containsMatchIn(text)) return
         val label = labels.firstNotNullOfOrNull { (key, regex) ->
             regex.find(text)?.let { key to it.value }
         }

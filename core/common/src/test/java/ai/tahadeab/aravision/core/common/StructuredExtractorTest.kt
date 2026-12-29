@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StructuredExtractorTest {
+    @Test fun taxInvoiceHeadingDoesNotCompeteWithTaxAmount() {
+        for (heading in listOf("Tax Invoice", "VAT INVOICE No 721", "GST invoice")) {
+            val doc = StructuredExtractor.extract("$heading\nVAT 15%: 15.00")
+            assertEquals(heading, "15.00", doc.evidence.getValue("tax").normalized)
+            assertNull(doc.total)
+        }
+    }
+
     @Test fun extractsEnglishInvoice() {
         val text = """
             Acme Trading LLC
