@@ -1,6 +1,8 @@
 # AraVision v2 engineering checkpoints
 
-Current development: `codex/v2-continuation` from `678a2c6`. Published baseline [1.1.0 (17)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.1.0), merged in #34. Gallery merged in #37. [Protected CI](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52156678510) and [signing](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52158667726) succeeded. Standards revision `5fb35be9d7e0252827936ccc0bf59994403fb7d6`. Hybrid application and research.
+Current development: `codex/aravision-v2-final` from merged `e355a58` (#38), [1.2.0 (18)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0), [protected signing](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52340981457). Hybrid. Standards revision `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
+
+IN_PROGRESS — Field validation, receipt export and image total answers, scanner freshness (f57bd46), scoped retrieval (5d5413a), VLM guard evaluation (159902f). Next verify PR CI, inspect Kaggle metrics, review OCR and model workflows. DEVICE_VERIFICATION_PENDING — adb returned no devices. No stable publication authorized. Historical checkpoints below apply only to their respective commits.
 
 Sequence: guard OCR writes and export recovery, verify bilingual layouts and capture quality, expand document workflows and retrieval, then evaluate physical devices and held-out research data. Keep the release version unchanged during development.
 

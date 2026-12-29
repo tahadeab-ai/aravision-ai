@@ -65,6 +65,9 @@ internal fun StructuredExtractDialog(
     var currency by remember { mutableStateOf("") }
     var subtotal by remember { mutableStateOf("") }
     var tax by remember { mutableStateOf("") }
+    var discount by remember { mutableStateOf("") }
+    var paid by remember { mutableStateOf("") }
+    var balance by remember { mutableStateOf("") }
     var total by remember { mutableStateOf("") }
 
     fun applyExtracted(doc: StructuredExtractor.StructuredDoc) {
@@ -79,6 +82,9 @@ internal fun StructuredExtractDialog(
         currency = doc.currency.orEmpty()
         subtotal = doc.subtotal?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
         tax = doc.tax?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+        discount = doc.discount?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+        paid = doc.paid?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+        balance = doc.balance?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
         total = doc.total?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
     }
 
@@ -91,9 +97,12 @@ internal fun StructuredExtractDialog(
         issueDate = issueDate.trim().takeIf { it.isNotEmpty() },
         expiryDate = expiryDate.trim().takeIf { it.isNotEmpty() },
         currency = currency.trim().takeIf { it.isNotEmpty() },
-        subtotal = subtotal.trim().toDoubleOrNull(),
-        tax = tax.trim().toDoubleOrNull(),
-        total = total.trim().toDoubleOrNull(),
+        subtotal = StructuredExtractor.normalizeAmount(subtotal)?.toDoubleOrNull(),
+        tax = StructuredExtractor.normalizeAmount(tax)?.toDoubleOrNull(),
+        discount = StructuredExtractor.normalizeAmount(discount)?.toDoubleOrNull(),
+        paid = StructuredExtractor.normalizeAmount(paid)?.toDoubleOrNull(),
+        balance = StructuredExtractor.normalizeAmount(balance)?.toDoubleOrNull(),
+        total = StructuredExtractor.normalizeAmount(total)?.toDoubleOrNull(),
     ))
 
     val vlmRuntime = remember(ctx) {
@@ -218,7 +227,7 @@ internal fun StructuredExtractDialog(
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.extract_fields_title), style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    stringResource(if (baseline?.origins?.values?.any { it.method == StructuredExtractor.Method.LOCAL_MODEL } == true) R.string.extract_model_review else R.string.extract_confidence),
+                                    stringResource(if (baseline?.evidence?.values?.any { it.modelConfirmed } == true) R.string.extract_model_review else R.string.extract_confidence),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -264,10 +273,20 @@ internal fun StructuredExtractDialog(
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(tax, { tax = it }, label = { Text(stringResource(R.string.extract_field_tax)) }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(discount, { discount = it }, label = { Text(stringResource(R.string.extract_field_discount)) }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(paid, { paid = it }, label = { Text(stringResource(R.string.extract_field_paid)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(balance, { balance = it }, label = { Text(stringResource(R.string.extract_field_balance)) }, singleLine = true, modifier = Modifier.weight(1f))
                                 OutlinedTextField(total, { total = it }, label = { Text(stringResource(R.string.extract_field_total)) }, singleLine = true, modifier = Modifier.weight(1f))
                             }
                         }
 
+                        val proof = baseline?.evidence?.get("total")
+                        if (proof != null && proof.requiresReview && total.isBlank()) {
+                            Text(stringResource(R.string.total_review), color = MaterialTheme.colorScheme.error)
+                        }
+                        proof?.support?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         if (statusRes != 0) Text(stringResource(statusRes), style = MaterialTheme.typography.bodySmall)
 
                         Row(

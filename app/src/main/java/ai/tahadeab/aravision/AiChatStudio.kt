@@ -233,7 +233,8 @@ internal fun AiChatStudio(
                             val uri = requestImage ?: error("No image attached")
                             val bytes = ctx.importModelImage(uri)
                             if (vlmReady) {
-                                val ans = vlmRuntime.askDocument(bytes, q)
+                                val ans = printedTotal(q, ctx.getString(R.string.total_review)) { vlmRuntime.ocr(bytes) }
+                                    ?: vlmRuntime.askDocument(bytes, q)
                                 ChatMessage(id = UUID.randomUUID().toString(), isUser = false, text = ans, usedVlm = true)
                             } else {
                                 val tmp = File.createTempFile("chat-img-", ".jpg", ctx.cacheDir)
@@ -248,7 +249,8 @@ internal fun AiChatStudio(
                                     ChatMessage(
                                         id = UUID.randomUUID().toString(),
                                         isUser = false,
-                                        text = rag.answer.ifBlank { ctx.getString(R.string.rag_no_matches) },
+                                        text = printedTotal(q, ctx.getString(R.string.total_review)) { text }
+                                            ?: rag.answer.ifBlank { ctx.getString(R.string.rag_no_matches) },
                                         usedVlm = false,
                                         needsVlmDownload = true,
                                     )

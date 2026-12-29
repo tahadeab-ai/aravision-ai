@@ -451,4 +451,8 @@
     <string name="wf_right_first">الصفحة اليمنى أولًا</string>
     <string name="chat_suggestions">أسئلة مقترحة</string>
     <string name="bench_fixture">اختبار صورة محلية حتى 32 ميبيبايت</string>
+    <string name="extract_field_discount">الخصم</string>
+    <string name="extract_field_paid">المدفوع</string>
+    <string name="extract_field_balance">المتبقي</string>
+    <string name="total_review">تعذّر تأكيد الإجمالي. راجع المصدر قبل اعتماد المبلغ.</string>
 </resources>

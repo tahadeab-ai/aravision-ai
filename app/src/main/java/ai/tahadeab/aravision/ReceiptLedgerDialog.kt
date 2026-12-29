@@ -14,12 +14,7 @@ import androidx.compose.ui.window.Dialog
 import ai.tahadeab.aravision.core.common.ReceiptLedger
 import ai.tahadeab.aravision.core.database.DocumentEntity
 import ai.tahadeab.aravision.core.database.LibraryDao
-import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
-import ai.tahadeab.aravision.core.opencv.DetectorModels
-import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
-import ai.tahadeab.aravision.core.opencv.VlmFiles
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
 import java.io.File
 
 @Composable
@@ -35,34 +30,17 @@ internal fun ReceiptLedgerDialog(
     var entries by remember { mutableStateOf<List<ReceiptLedger.Entry>>(emptyList()) }
     var status by remember { mutableIntStateOf(0) }
 
-    val vlmRuntime = remember(ctx) {
-        AraDegDocRuntime(
-            nativeLibDir = File(ctx.applicationInfo.nativeLibraryDir),
-            modelsDir = VlmFiles.modelsDir(ctx.filesDir),
-            cacheDir = ctx.cacheDir,
-            releaseDetector = { NcnnYoloSegDetector.releaseActive() },
-        )
-    }
-
     LaunchedEffect(dao, selectedIds) {
         busy = true
         try {
             entries = withContext(Dispatchers.IO) {
                 val allDocs: List<DocumentEntity> = dao.toolDocuments(ctx)
                 val targets = if (selectedIds.isNotEmpty()) allDocs.filter { it.id in selectedIds } else allDocs
-                val useVlm = vlmRuntime.canRunVlm()
                 targets.mapNotNull { doc ->
                     val pages = dao.toolPages(ctx, doc.id)
                     val text = pages.mapNotNull { it.ocrText }.joinToString("\n")
                     if (text.isBlank()) return@mapNotNull null
-                    val base = ReceiptLedger.parse(text, doc.title)
-                    if (useVlm) {
-                        val json = runCatching {
-                            val bytes = ctx.citedImage(pages.firstOrNull())
-                            if (bytes.isEmpty()) null else vlmRuntime.extractTableJson(bytes)
-                        }.getOrNull()
-                        ReceiptLedger.refineWithJson(base, json)
-                    } else base
+                    ReceiptLedger.parse(text, doc.title)
                 }
             }
             if (entries.isEmpty()) status = R.string.ledger_empty else onReady()
@@ -101,7 +79,7 @@ internal fun ReceiptLedgerDialog(
                 if (status != 0) Text(stringResource(status))
                 entries.take(10).forEach { entry ->
                     Text(
-                        "${entry.merchant} · ${entry.date.orEmpty()} · ${entry.currency.orEmpty()} ${entry.total ?: ""}".trim(),
+                        "${entry.merchant} · ${entry.date.orEmpty()} · ${entry.currency.orEmpty()} ${entry.total ?: stringResource(R.string.total_review)}".trim(),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

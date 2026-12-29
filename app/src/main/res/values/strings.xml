@@ -451,4 +451,8 @@
     <string name="wf_right_first">Right page first</string>
     <string name="chat_suggestions">Suggested questions</string>
     <string name="bench_fixture">Test a local image (up to 32 MiB)</string>
+    <string name="extract_field_discount">Discount</string>
+    <string name="extract_field_paid">Paid</string>
+    <string name="extract_field_balance">Balance</string>
+    <string name="total_review">No verified total. Check the source before using this amount.</string>
 </resources>
