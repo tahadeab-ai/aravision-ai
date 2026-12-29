@@ -37,6 +37,7 @@ internal suspend fun LibraryDao.libraryEvidence(ctx: Context, query: String, sco
         val docs = activeDocuments(byId.values.map { it.documentId }.distinct()).associateBy { it.id }
         for ((index, id) in ids.withIndex()) {
             val page = byId[id] ?: continue
+            if (scope != null && page.documentId != scope) continue
             if (page.documentId in excluded || page.ocrText.isNullOrBlank()) continue
             val doc = docs[page.documentId] ?: continue
             pages.add(page)
@@ -46,5 +47,9 @@ internal suspend fun LibraryDao.libraryEvidence(ctx: Context, query: String, sco
         if (ids.size < 30) break
         offset += ids.size
     }
-    return pages to chunks
+    // Visibility can change while Room loads subsequent batches.
+    if (pages.isEmpty()) return pages to chunks
+    val hiddenNow = ctx.excludedFromChat()
+    val eligible = activeDocuments(pages.map { it.documentId }.distinct()).map { it.id }.toSet() - hiddenNow
+    return pages.filter { it.documentId in eligible } to chunks.filter { it.documentId in eligible }
 }

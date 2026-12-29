@@ -42,7 +42,8 @@ object LibraryRagEngine {
 
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "from", "what", "when", "where", "who", "how", "are", "was", "were",
-        "من", "في", "على", "إلى", "عن", "مع", "ما", "ماذا", "أين", "متى", "كيف", "هل", "هذا", "هذه",
+        "is", "of", "on", "in", "my", "to", "an", "do", "does", "did", "show", "me", "please", "find", "much",
+        "اين", "الي", "هو", "هي", "كم", "لي", "اعرض", "من", "في", "على", "إلى", "عن", "مع", "ما", "ماذا", "أين", "متى", "كيف", "هل", "هذا", "هذه",
     )
 
     private val marks = Regex("[\\u0640\\u064B-\\u065F\\u0670]")
@@ -54,50 +55,62 @@ object LibraryRagEngine {
         Regex("[\\p{L}\\p{N}]+")
             .findAll(normalize(query.take(256)))
             .map { it.value }
-            .filter { it.length >= 2 && it !in stopWords }
+            .filter { (it.length >= 2 || it.singleOrNull()?.isDigit() == true) && it !in stopWords }
             .distinct()
             .take(12)
             .toList()
 
-    fun rankChunks(query: String, chunks: List<PageChunk>, topK: Int = 5): List<Citation> {
-        val terms = queryTerms(query)
-        if (terms.isEmpty() || chunks.isEmpty()) return emptyList()
-        return chunks.mapNotNull { chunk ->
-            val lower = normalize(chunk.text)
-            if (lower.isBlank()) return@mapNotNull null
-            var score = 0
-            for (term in terms) {
-                var idx = lower.indexOf(term)
-                while (idx >= 0) {
-                    score += if (idx == 0 || !lower[idx - 1].isLetterOrDigit()) 3 else 1
-                    idx = lower.indexOf(term, idx + term.length)
-                }
-            }
-            // Preserve SQLite ordering. An unordered IN lookup must never become a new ranking.
-            if (chunk.bm25Rank != null) score = 100_000 - chunk.bm25Rank
-            else if (terms.size > 1 && lower.contains(terms.joinToString(" "))) score += 10
-            if (score == 0) null
-            else Citation(
-                documentId = chunk.documentId,
-                documentTitle = chunk.documentTitle,
-                pageNumber = chunk.pagePosition + 1,
-                snippet = buildSnippet(chunk.text, terms),
-                score = score,
-            )
+    // FTS prefixes are candidates only. Distinguish INV-123 from INV-1234.
+    private val entity = Regex("""[\p{L}\p{N}]+(?:[-/.,:٫٬][\p{L}\p{N}]+)*""")
+    private fun entities(text: String) = entity.findAll(normalize(text))
+        .map { it.value.replace('٫', '.').replace('٬', ',') }
+        .filter { value -> value.any { it.isDigit() } }.toSet()
+
+    private val token = Regex("""[\p{L}\p{N}\p{M}]+""")
+    private const val WINDOW = 220
+
+    // Keep original OCR offsets when normalization removes marks. Require every
+    // content term in one excerpt instead of pooling unrelated page fragments.
+    private fun evidence(text: String, terms: Set<String>, required: Set<String>): Pair<String, Int>? {
+        val last = mutableMapOf<String, Int>()
+        var score = 0
+        var best: String? = null
+        for (match in token.findAll(text)) {
+            val word = normalize(match.value)
+            if (word !in terms) continue
+            score += 3
+            if (best != null) continue
+            last[word] = match.range.first
+            if (last.size != terms.size) continue
+            val first = last.values.minOrNull() ?: continue
+            val end = match.range.last + 1
+            if (end - first > WINDOW) continue
+            var start = maxOf(0, first - 55, end - WINDOW)
+            var stop = minOf(text.length, start + WINDOW)
+            // Never create an identifier by cutting through a longer one.
+            if (start > 0) while (start < first && !text[start - 1].isWhitespace()) start++
+            if (stop < text.length) while (stop > end && !text[stop].isWhitespace()) stop--
+            if (start > 0 && !text[start - 1].isWhitespace()) continue
+            if (stop < text.length && !text[stop].isWhitespace()) continue
+            val excerpt = text.substring(start, stop)
+            if (required.isNotEmpty() && !entities(excerpt).containsAll(required)) continue
+            best = (if (start > 0) "…" else "") + excerpt.trim() + (if (stop < text.length) "…" else "")
         }
-            .sortedWith(compareByDescending<Citation> { it.score }.thenBy { it.documentId }.thenBy { it.pageNumber })
-            .take(topK)
+        return best?.let { it to score }
     }
 
-    private fun buildSnippet(text: String, terms: List<String>, radius: Int = 110): String {
-        val clean = text.replace(Regex("\\s+"), " ").trim()
-        val lower = normalize(clean)
-        val firstHit = terms.map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
-        val start = (firstHit - radius / 2).coerceAtLeast(0)
-        val end = (start + radius * 2).coerceAtMost(clean.length)
-        val prefix = if (start > 0) "…" else ""
-        val suffix = if (end < clean.length) "…" else ""
-        return prefix + clean.substring(start, end).trim() + suffix
+    fun rankChunks(query: String, chunks: List<PageChunk>, topK: Int = 5): List<Citation> {
+        if (query.length > 256 || topK <= 0 || chunks.isEmpty()) return emptyList()
+        val terms = queryTerms(query).toSet()
+        if (terms.isEmpty()) return emptyList()
+        val required = entities(query)
+        return chunks.mapNotNull { chunk ->
+            val (snippet, lexicalScore) = evidence(chunk.text, terms, required) ?: return@mapNotNull null
+            Citation(chunk.documentId, chunk.documentTitle, chunk.pagePosition + 1,
+                snippet, chunk.bm25Rank?.let { 100_000 - it } ?: lexicalScore)
+        }.sortedWith(compareByDescending<Citation> { it.score }.thenBy { it.documentId }.thenBy { it.pageNumber })
+            .distinctBy { it.documentId to it.pageNumber }
+            .take(topK)
     }
 
     fun buildGroundedPrompt(question: String, citations: List<Citation>): String =
@@ -193,17 +206,20 @@ object LibraryRagEngine {
         vlmReady: Boolean = false,
         vlmRunner: ((prompt: String, topCitation: Citation) -> String)? = null,
     ): RagResult {
-        val citations = rankChunks(question, chunks, topK)
+        val ranked = rankChunks(question, chunks, maxOf(topK, 2))
+        val citations = ranked.take(topK.coerceAtLeast(0))
         if (citations.isEmpty()) {
             return RagResult(answer = "", citations = emptyList(), usedVlm = false, needsVlmDownload = !vlmReady)
         }
-        if (vlmReady && vlmRunner != null) {
+        // Multiple plausible pages are shown as excerpts, never a synthesized fact.
+        if (vlmReady && vlmRunner != null && ranked.size == 1) {
             val prompt = buildConversationalPrompt(question, citations, history)
             val generated = try { vlmRunner(prompt, citations.first()).trim() }
                 catch (cancelled: java.util.concurrent.CancellationException) { throw cancelled }
                 catch (interrupted: InterruptedException) { throw interrupted }
                 catch (_: Exception) { null }
-            if (!generated.isNullOrBlank()) {
+            if (!generated.isNullOrBlank() && entities(citations.first().snippet)
+                    .containsAll(entities(generated.replace(citations.first().label, "")))) {
                 return RagResult(answer = generated, citations = citations, usedVlm = true, needsVlmDownload = false)
             }
         }
