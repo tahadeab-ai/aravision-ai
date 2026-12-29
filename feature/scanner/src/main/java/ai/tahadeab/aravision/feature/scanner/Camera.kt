@@ -214,10 +214,11 @@ internal fun Live(modifier:Modifier,torch:Boolean,
                         overlays.removeCallbacksAndMessages(null)
                         overlays.post {
                             if(active && streaming && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
-                                if(SystemClock.elapsedRealtimeNanos()-start < 350_000_000L) {
+                                val remaining = overlayLifetimeMs(start, SystemClock.elapsedRealtimeNanos())
+                                if(remaining > 0L) {
                                     corners=tracker.update(q, start/1_000_000L)
+                                    if (corners != null) overlays.postDelayed(clearOverlay, remaining)
                                     latest(q,start/1_000_000L)
-                                    if (corners != null) overlays.postDelayed(clearOverlay, 350L)
                                 } else clearOverlay.run()
                             }
                         }

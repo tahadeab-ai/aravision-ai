@@ -134,6 +134,33 @@ class CaptureGateTest {
         ready(1400)
     }
 
+    @Test fun overlayBudgetIncludesInferenceAndQueueTime(){
+        val start = 1_000_000_000L
+        assertEquals(350L, overlayLifetimeMs(start, start))
+        assertEquals(10L, overlayLifetimeMs(start, start + 340_000_000L))
+        assertEquals(0L, overlayLifetimeMs(start, start + 350_000_000L))
+        assertEquals(0L, overlayLifetimeMs(start, start - 1L))
+    }
+
+    @Test fun replayInvalidatesReadyAndLongPauseStartsFreshHold(){
+        ready()
+        assertFalse(gate.frame(good,700))
+        assertNull(gate.start(false))
+        ready(6000)
+    }
+
+    @Test fun replayCannotProveRemovalDuringCooldown(){
+        val id = requireNotNull(gate.start(true))
+        assertTrue(gate.saved(id))
+        gate.finish(id,0,true)
+        for(i in 0..14) gate.frame(null,i*100L)
+        gate.frame(null,1300L)
+        gate.frame(null,1500L)
+        assertEquals(Phase.COOLDOWN,gate.phase)
+        for(i in 16..23) gate.frame(null,i*100L)
+        assertEquals(Phase.SEARCHING,gate.phase)
+    }
+
     @Test fun boundaryAndLumaMeasurements(){
         val pixels=ByteArray(200*200){ i ->
             if(i%200 in 20..179 && i/200 in 20..179)180.toByte() else 20
