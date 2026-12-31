@@ -57,3 +57,14 @@ layouts, conflicting identifiers and unreadable date tokens. The reported
 scores predate this change. No new corpus score is claimed. Validation informed
 parser development, so use an independent split for acceptance. This diagnostic
 does not establish Android behavior or character error rates.
+
+## Clean print paired diagnostic
+
+Private Kaggle CPU script aravision-clean-0744a22 versions 2 and 3. Run clean_print.py with CLEAN_PSM=7 and CLEAN_PSM=6. Both runs use identical model, font and corpus hashes in [results](clean_print_results.json). Pillow with RAQM renders 12 new phrases per language at 32 and 48 px in DejaVu Sans. Each image contains one line. Micro CER counts Unicode code points including spaces and WER uses whitespace tokens. Predictions strip surrounding whitespace and direction controls and use NFC.
+
+| Language | PSM 7 CER | PSM 6 CER | WER for both |
+|---|---:|---:|---:|
+| Arabic | 46/656 (7.01%) | 19/656 (2.90%) | 6/106 (5.66%) |
+| English | 0/820 | 0/820 | 0/122 |
+
+Changing segmentation reduced Arabic character edits without reducing word edits. The comparison reuses the same lines, with one font and no camera distortion. It does not certify independent real-world accuracy or justify switching full-page receipt OCR to PSM 6.

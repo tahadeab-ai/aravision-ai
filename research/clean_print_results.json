@@ -1,0 +1,62 @@
+[
+  {
+    "pins": {
+      "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+      "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    },
+    "engine": "tesseract 5.3.4",
+    "corpus_sha256": "3260ee5c715bdc3e7e152590be2cdd575921a7f0d4b73e75dcf12b47af4191e5",
+    "font_sha256": "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22",
+    "ara": {
+      "lines": 24,
+      "cer": 0.0701219512195122,
+      "cer_errors": 46,
+      "cer_units": 656,
+      "wer": 0.05660377358490566,
+      "wer_errors": 6,
+      "wer_units": 106,
+      "elapsed_s": 1.6345838270000286
+    },
+    "eng": {
+      "lines": 24,
+      "cer": 0.0,
+      "cer_errors": 0,
+      "cer_units": 820,
+      "wer": 0.0,
+      "wer_errors": 0,
+      "wer_units": 122,
+      "elapsed_s": 3.996434910000005
+    },
+    "psm": "7"
+  },
+  {
+    "psm": "6",
+    "pins": {
+      "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+      "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    },
+    "engine": "tesseract 5.3.4",
+    "corpus_sha256": "3260ee5c715bdc3e7e152590be2cdd575921a7f0d4b73e75dcf12b47af4191e5",
+    "font_sha256": "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22",
+    "ara": {
+      "lines": 24,
+      "cer": 0.028963414634146343,
+      "cer_errors": 19,
+      "cer_units": 656,
+      "wer": 0.05660377358490566,
+      "wer_errors": 6,
+      "wer_units": 106,
+      "elapsed_s": 1.638917733000028
+    },
+    "eng": {
+      "lines": 24,
+      "cer": 0.0,
+      "cer_errors": 0,
+      "cer_units": 820,
+      "wer": 0.0,
+      "wer_errors": 0,
+      "wer_units": 122,
+      "elapsed_s": 4.055175187000032
+    }
+  }
+]
