@@ -22,6 +22,7 @@ import java.io.File
 internal fun ReceiptLedgerDialog(
     dao: LibraryDao,
     selectedIds: Set<String> = emptySet(),
+    reviewedInput: WorkflowInput? = null,
     onReady: () -> Unit = {},
     close: () -> Unit,
 ) {
@@ -65,6 +66,7 @@ internal fun ReceiptLedgerDialog(
             try {
                 withContext(Dispatchers.IO) {
                     // The document picker can outlive a move to the vault or an OCR edit.
+                    reviewedInput?.verify(dao.workflowInput(ctx, selectedIds.single()))
                     check(reviewedRows() == entries)
                     currentCoroutineContext().ensureActive()
                     val tmp = File.createTempFile("ledger-", ".csv", ctx.cacheDir)

@@ -43,6 +43,7 @@ internal fun StructuredExtractDialog(
     initialDocId: String? = null,
     initialTitle: String = "",
     initialText: String = "",
+    reviewedInput: WorkflowInput? = null,
     onCsvSaved: (() -> Unit)? = null,
     close: () -> Unit,
 ) {
@@ -90,6 +91,7 @@ internal fun StructuredExtractDialog(
 
     fun invalidAmount(value: String) = value.isNotBlank() && StructuredExtractor.normalizeAmount(value) == null
     val invalidAmounts = listOf(subtotal, tax, discount, paid, balance, total).any(::invalidAmount)
+    var exportInput by remember(reviewedInput) { mutableStateOf(reviewedInput) }
     val canExport = !busy && !invalidAmounts && (selectedDocId == null || baseline != null)
 
     fun currentDoc(): StructuredExtractor.StructuredDoc = StructuredExtractor.edited(baseline, StructuredExtractor.StructuredDoc(
@@ -122,11 +124,13 @@ internal fun StructuredExtractDialog(
         val db = dao ?: return
         applyExtracted(StructuredExtractor.extract("", title))
         baseline = null
+        exportInput = null
         busy = true
         statusRes = 0
         try {
             val extracted = withContext(Dispatchers.IO) {
-                val pages = db.toolPages(ctx, docId)
+                val before = db.workflowInput(ctx, docId)
+                val pages = before.pages
                 val sources = pages.map { page ->
                     val text = db.toolText(ctx, page, vlmRuntime)
                     page.position + 1 to text
@@ -144,9 +148,14 @@ internal fun StructuredExtractDialog(
                     } catch (_: Exception) { null }
                     parsed = StructuredExtractor.refineWithJson(parsed, vlmJson)
                 }
-                parsed
+                val after = db.workflowInput(ctx, docId)
+                before.verify(after, pages.mapIndexed { i, page ->
+                    page.ocrText?.takeIf { it.isNotBlank() } ?: sources[i].second.ifBlank { page.ocrText }
+                })
+                parsed to after
             }
-            applyExtracted(extracted)
+            exportInput = extracted.second
+            applyExtracted(extracted.first)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -177,33 +186,43 @@ internal fun StructuredExtractDialog(
     val saveJson = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri == null || !canExport) return@rememberLauncherForActivityResult
         val snapshot = currentDoc()
+        val input = exportInput
+        val id = selectedDocId
+        busy = true
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     val tmp = File.createTempFile("struct-", ".json", ctx.cacheDir)
                     try {
                         tmp.writeText(StructuredExtractor.toJson(snapshot), Charsets.UTF_8)
+                        if (id != null) checkNotNull(input).verify(checkNotNull(dao).workflowInput(ctx, id))
                         saveDocument(ctx, uri, tmp)
                     } finally {
                         tmp.delete()
                     }
                 }
                 statusRes = R.string.cv_done
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 statusRes = R.string.cv_fail
-            }
+            } finally { busy = false }
         }
     }
 
     val saveCsv = rememberLauncherForActivityResult(CreateDocument("text/csv")) { uri ->
         if (uri == null || !canExport) return@rememberLauncherForActivityResult
         val snapshot = currentDoc()
+        val input = exportInput
+        val id = selectedDocId
+        busy = true
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     val tmp = File.createTempFile("struct-", ".csv", ctx.cacheDir)
                     try {
                         tmp.writeText(StructuredExtractor.toCsv(listOf(snapshot)), Charsets.UTF_8)
+                        if (id != null) checkNotNull(input).verify(checkNotNull(dao).workflowInput(ctx, id))
                         saveDocument(ctx, uri, tmp)
                     } finally {
                         tmp.delete()
@@ -211,9 +230,11 @@ internal fun StructuredExtractDialog(
                 }
                 onCsvSaved?.invoke()
                 statusRes = R.string.cv_done
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 statusRes = R.string.cv_fail
-            }
+            } finally { busy = false }
         }
     }
 

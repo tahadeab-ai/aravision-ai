@@ -74,13 +74,22 @@ internal class WorkflowInput(val pages: List<PageEntity>, private val hashes: Li
     }
 }
 
-private suspend fun LibraryDao.workflowInput(ctx: Context, id: String): WorkflowInput {
+internal suspend fun LibraryDao.workflowInput(ctx: Context, id: String): WorkflowInput {
     val pages = toolPages(ctx, id)
     val root = File(ctx.filesDir, "scans")
     return WorkflowInput(pages, pages.map { page ->
         currentCoroutineContext().ensureActive()
         ImageRevision.hash(checkedSource(root, page.processedPath ?: page.originalPath))
     })
+}
+
+internal fun writeReviewedText(target: File, kind: WorkflowKind, title: String, body: String) {
+    require(body.isNotBlank())
+    when (kind) {
+        WorkflowKind.CONTRACT_TO_DOCX -> DocxWriter.write(target, title, body)
+        WorkflowKind.NOTES_TO_SUMMARY, WorkflowKind.OCR_TO_TEXT -> target.writeText(body, Charsets.UTF_8)
+        else -> error("Unexpected text workflow")
+    }
 }
 
 internal fun workflowReviewText(kind: WorkflowKind, text: String): String {
@@ -409,7 +418,7 @@ internal fun SmartWorkflowsDialog(
     }
 
     ledgerId?.let { id ->
-        ReceiptLedgerDialog(dao, selectedIds = setOf(id), onReady = {
+        ReceiptLedgerDialog(dao, selectedIds = setOf(id), reviewedInput = sourceInput, onReady = {
             updateStep(1, StepStatus.DONE)
         }) {
             ledgerId = null
@@ -464,8 +473,7 @@ internal fun SmartWorkflowsDialog(
                             pendingFile = withContext(Dispatchers.IO) {
                                 File.createTempFile("wf-review-", if (docx) ".docx" else ".txt", ctx.cacheDir).also {
                                     partial = it
-                                    if (docx) DocxWriter.write(it, reviewTitle, body)
-                                    else it.writeText(body, Charsets.UTF_8)
+                                    writeReviewedText(it, workflow, reviewTitle, body)
                                 }
                             }
                             partial = null
@@ -494,6 +502,7 @@ internal fun SmartWorkflowsDialog(
             initialDocId = openExtractDocId,
             initialTitle = openExtractTitle,
             initialText = openExtractText,
+            reviewedInput = sourceInput,
             onCsvSaved = {
                 updateStep(1, StepStatus.DONE)
                 updateStep(2, StepStatus.DONE)

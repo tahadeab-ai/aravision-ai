@@ -1,6 +1,8 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.core.database.*
+import ai.tahadeab.aravision.core.common.ReceiptLedger
+import ai.tahadeab.aravision.core.common.StructuredExtractor
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
 import java.util.UUID
@@ -16,6 +18,7 @@ class OrganizationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         check(context.packageName.endsWith(".emulator"))
+        verifyReviewedExports(context.cacheDir)
         val root = File(context.filesDir,"scans").apply { mkdirs() }
         val original = File(root,"old.jpg").apply { writeText("original") }
         val schema = instrumentation.context.assets.open("ai.tahadeab.aravision.core.database.LibraryDb/1.json")
@@ -148,5 +151,45 @@ class OrganizationTest {
                 } finally { output.delete() }
             }
         } finally { db.close() }
+    }
+
+    private fun verifyReviewedExports(cache: File) {
+        val dir = File(cache, "review-" + UUID.randomUUID())
+        check(dir.mkdir())
+        try {
+            val body = "عقد الخدمات\nService agreement\nTotal: 115.00 USD"
+            for (kind in listOf(WorkflowKind.OCR_TO_TEXT, WorkflowKind.NOTES_TO_SUMMARY)) {
+                val file = File(dir, kind.name + ".txt")
+                val reviewed = workflowReviewText(kind, body) + "\nتصحيح"
+                writeReviewedText(file, kind, "Review", reviewed)
+                assertEquals(reviewed, file.readText())
+            }
+            val contract = File(dir, "contract.docx")
+            writeReviewedText(contract, WorkflowKind.CONTRACT_TO_DOCX, "Contract", body)
+            java.util.zip.ZipFile(contract).use { zip ->
+                val xml = zip.getInputStream(checkNotNull(zip.getEntry("word/document.xml")))
+                    .bufferedReader().use { it.readText() }
+                assertTrue(xml.contains("عقد الخدمات") && xml.contains("Service agreement"))
+                assertTrue(xml.contains("w:bidi"))
+            }
+            val invoice = StructuredExtractor.extract(body, "فاتورة")
+            val csv = File(dir, "invoice.csv")
+            csv.writeText(StructuredExtractor.toCsv(listOf(invoice)))
+            assertTrue(csv.readText().contains("115.00"))
+            val json = File(dir, "invoice.json")
+            json.writeText(StructuredExtractor.toJson(invoice))
+            assertEquals(115.0, JSONObject(json.readText()).getDouble("total"), 0.0)
+            val ledger = File(dir, "ledger.csv")
+            ReceiptLedger.writeCsv(ledger, listOf(ReceiptLedger.parse(body, "فاتورة")))
+            assertTrue(ledger.readText().contains("115.00"))
+            val rejected = File(dir, "blank.txt")
+            assertTrue(runCatching {
+                writeReviewedText(rejected, WorkflowKind.OCR_TO_TEXT, "Empty", "  ")
+            }.isFailure)
+            assertFalse(rejected.exists())
+        } finally {
+            dir.listFiles()?.forEach { check(it.delete()) }
+            check(dir.delete())
+        }
     }
 }
