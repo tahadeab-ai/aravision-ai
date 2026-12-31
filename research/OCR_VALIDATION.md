@@ -34,9 +34,26 @@ segmentation change was shipped. Review critical numbers against the source.
 
 ### Reproduce
 
-Run [validation_ocr.py](validation_ocr.py) twice in separate private Kaggle CPU
+Run [validation_ocr.py](validation_ocr.py) in separate private Kaggle CPU
 sessions with internet access, Python, requests, pyarrow and Tesseract 5.3.4.
-Set ARAVISION_PSM to 3 and 6 respectively. Compare validation_summary.json
+Set ARAVISION_PSM to 3, 4, 6 and 11 in separate runs. Compare validation_summary.json
 only after checking the matching dataset and model hashes. The script uses
 temporary storage and writes aggregate counts only. No GitHub or model token
 is required. Keep test data sealed for a later preregistered comparison.
+
+
+### Exact extraction and validation reuse
+
+The earlier hit counts measure a different protocol. The [paired exact field
+scores](ocr_results.json) compare 717fff5 and 462c4c6 on the same 368 synthetic
+validation images (92 groups). The former scored zero normalized macro F1.
+After handling direction marks and reversed labels, normalized macro F1 reached
+0.3805, 0.3773, 0.2358 and 0.4432 for PSM 3, 4, 6 and 11 respectively.
+PSM 11 reached 0.4419 normalized total F1. Review remains necessary.
+
+A subsequent parser change handles a date preceding the identifier on mixed
+RTL lines and paired labels before values. Regression cases exercise these
+layouts, conflicting identifiers and unreadable date tokens. The reported
+scores predate this change. No new corpus score is claimed. Validation informed
+parser development, so use an independent split for acceptance. This diagnostic
+does not establish Android behavior or character error rates.

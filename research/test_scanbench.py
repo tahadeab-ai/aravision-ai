@@ -153,3 +153,18 @@ class BilingualLayoutTest(unittest.TestCase):
         self.assertEqual(result["total_raw"], "١٣٦٣.٦١")
         for text in ("8.00 :Tax / الضريبة", "8.00 :Subtotal", "8.00 :Total\n10.00 :Total"):
             self.assertIsNone(extract_fields(text).get("total_raw"))
+
+    def test_date_before_identifier_in_rtl_output(self):
+        from validation_ocr import extract_fields
+
+        fields = extract_fields("التاريخ / :Date\u200f 2026-08-25 رقم المستند / \u200eDOC-9273 :Document ID")
+        self.assertEqual(fields, {"date_raw": "2026-08-25", "document_id": "DOC-9273"})
+
+    def test_bilingual_forward_and_ambiguous_values(self):
+        from validation_ocr import extract_fields
+
+        fields = extract_fields("Vendor / المورد: نور / Noor\nDate / التاريخ: 2026-08-25\nرقم المستند / Document ID: A-13")
+        self.assertEqual(fields, {"vendor_or_org": "نور / Noor", "date_raw": "2026-08-25", "document_id": "A-13"})
+        conflict = extract_fields("A-13 :رقم المستند\nB-15 :Document ID\n:Date ???")
+        self.assertIsNone(conflict.get("document_id"))
+        self.assertIsNone(conflict.get("date_raw"))

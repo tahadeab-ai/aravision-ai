@@ -175,7 +175,9 @@ def probe(name, docs, questions, bm25):
             sqlite_ranks.append([int(key[1]) for key, _ in hits])
     finally:
         store.close()
-    return {"cosine": summary(semantic), "rrf": summary([fuse(a, b) for a, b in zip(bm25, semantic)]),
+    from retrieval_calibration import run
+    return {"calibration": run(encode),
+            "cosine": summary(semantic), "rrf": summary([fuse(a, b) for a, b in zip(bm25, semantic)]),
             "sqlite_index": {"cosine": summary(sqlite_ranks), "index_ms": index_ms,
                              "median_ms": statistics.median(lookup_ms), "unchanged_reencodes": 0},
             "challenge": challenge(encode, maxima[-len(NEGATIVES):]),

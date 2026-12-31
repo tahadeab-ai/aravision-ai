@@ -1,6 +1,6 @@
 # AraVision AI · v1.2.0
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
 [![Security Scan](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml)
 [![Latest Release](https://img.shields.io/github/v/release/tahadeab-ai/aravision-ai?color=22c55e&label=release)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0)
@@ -83,7 +83,33 @@ Review extracted values before export. [Verification status](docs/EXECUTION_STAT
 
 [PR #39](https://github.com/tahadeab-ai/aravision-ai/pull/39) adds field provenance, conservative receipt parsing and cancellation safeguards. These changes are outside the signed download above. See the [technical report](docs/BENCHMARKS.md) for synthetic results, failure cases and unverified release criteria.
 
+[Android CI and emulator screenshots](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52938937840/attempts/2) for `a031e1e` are available in the `runtime-evidence` artifact while retained. The gallery above comes from an earlier run.
+
+| Development experiment | Observation | What this means for users |
+|---|---|---|
+| 368 synthetic bilingual receipt images | PSM 11 reached 44.32% normalized field macro F1 | Review extracted amounts before export. |
+| 32 positive retrieval queries | MiniLM found the target in the top five on 32/32, but returned hits for 7/8 absent challenge queries | BM25 remains the default. |
+| Three synthetic English invoices | A label check rejected a tax-only answer and preserved both printed totals | A missing amount can require manual entry. |
+
+These Kaggle CPU measurements cover research probes. Phone performance and independent real-document accuracy remain unverified.
+
 ## Architecture Overview
+
+```mermaid
+flowchart TD
+    A[CameraX or imported page] --> B[Page detection and image processing]
+    B --> C[Local document library]
+    C --> D[Optional Tesseract OCR]
+    D --> E[Field extraction and review]
+    E --> F[CSV or JSON export]
+    D --> G[Room and SQLite FTS5]
+    G --> H[Scoped BM25 retrieval]
+    H --> I[Answer with page references or abstention]
+    C --> J[Optional local AraDegDoc inference]
+    J --> E
+    C --> K[PDF editing and export]
+```
+
 
 | Module | Responsibility |
 |---|---|
@@ -132,11 +158,15 @@ Zero model weights are committed to Git or bundled inside the APK. All packs are
 
 ## License & Attribution
 
-- **App Source Code:** Licensed under **`Apache-2.0`** ([LICENSE](LICENSE)).
+- **App Source Code:** Licensed under **`Apache-2.0`** ([LICENSE](https://www.apache.org/licenses/LICENSE-2.0)).
 - **Standalone `YOLO11n-seg` OTA Weights:** Distributed separately via Hugging Face ([`tahadhiab/aravision-yolo11n-doc-seg-ncnn`](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)) under **`AGPL-3.0`** (Ultralytics). Not bundled in Git or the APK.
 - See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete dependency and model license audit.
 
 ---
+
+## Development disclosure
+
+OpenAI Codex assisted with implementation, test design, analysis and documentation. The linked runs and result files identify which checks were executed. Physical-device acceptance is deferred.
 
 ## Documentation
 

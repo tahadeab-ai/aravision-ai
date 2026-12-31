@@ -1,4 +1,4 @@
-"""CPU-only diagnostic on held-out synthetic validation. No fitting, tuning or test access."""
+"""CPU-only diagnostic on development validation data. No test split access."""
 
 import hashlib
 import json
@@ -43,7 +43,10 @@ LABELS = {
     "total_raw": r"(?:grand |invoice |net )?total(?: amount)?|الإجمالي|الاجمالي|المجموع الكلي",
 }
 PATTERNS = {
-    key: re.compile(rf"(?:{label})(?:\s*[:：=]\s*|\s+)(.+)", re.IGNORECASE)
+    key: re.compile(
+        rf"(?:{label})(?:\s*/\s*(?:{label}))?(?:\s*[:：=]\s*|\s+)(.+)",
+        re.IGNORECASE,
+    )
     for key, label in LABELS.items()
 }
 AMOUNT = re.compile(
@@ -57,8 +60,17 @@ TOTAL_LABEL = r"(?:total|الإجمالي|الاجمالي)(?:\s*/\s*(?:total|ا
 REVERSED_TOTAL = re.compile(rf"(.+?)\s*[:：]\s*{TOTAL_LABEL}", re.I)
 FORWARD_TOTAL = re.compile(rf"{TOTAL_LABEL}\s*[:：]\s*(.+)", re.I)
 # Two separate labelled fields can share a line in mixed-direction OCR.
-REVERSED_ID = re.compile(r"^([\w./-]+)\s*[:：]\s*document\s+id\b", re.I)
-REVERSED_DATE = re.compile(r"(?<!\S)(\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})\s*[:：]\s*date\b", re.I)
+ID_TOKEN = r"[\w./-]+"
+DATE_TOKEN = r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}"
+# Require a field boundary, even when RTL reordering moves an ID after a date.
+REVERSED_ID = re.compile(
+    rf"(?:^|/\s+|\s{{2,}})({ID_TOKEN})\s*[:：]\s*(?:{LABELS['document_id']})\b", re.I
+)
+REVERSED_DATE = re.compile(
+    rf"(?<!\S)({DATE_TOKEN})\s*[:：]\s*(?:{LABELS['date_raw']})\b", re.I
+)
+# A bidi mark can move the separator to the other side of the English cue.
+PREFIX_DATE = re.compile(rf"(?<!\S)[:：]date\s+({DATE_TOKEN})(?!\S)", re.I)
 
 
 def extract_fields(transcript):
@@ -68,7 +80,11 @@ def extract_fields(transcript):
         total = REVERSED_TOTAL.fullmatch(line) or FORWARD_TOTAL.fullmatch(line)
         if total and AMOUNT.fullmatch(total[1].strip()):
             values["total_raw"].add(total[1].strip())
-        for name, cue in (("document_id", REVERSED_ID), ("date_raw", REVERSED_DATE)):
+        for name, cue in (
+            ("document_id", REVERSED_ID),
+            ("date_raw", REVERSED_DATE),
+            ("date_raw", PREFIX_DATE),
+        ):
             for match in cue.finditer(line):
                 values[name].add(match[1])
         for name, pattern in PATTERNS.items():
@@ -76,6 +92,9 @@ def extract_fields(transcript):
             if not match:
                 continue
             value = match[1].strip()
+            # A dangling label separator is not a field value.
+            if value.startswith("/"):
+                continue
             if name == "total_raw" and not AMOUNT.fullmatch(value):
                 continue
             values[name].add(value)
