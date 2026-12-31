@@ -4,6 +4,7 @@ import ai.tahadeab.aravision.workspaceString as stringResource
 import ai.tahadeab.aravision.core.common.StructuredExtractor
 import ai.tahadeab.aravision.core.database.DocumentEntity
 import ai.tahadeab.aravision.core.database.LibraryDao
+import ai.tahadeab.aravision.core.database.PageEntity
 import ai.tahadeab.aravision.core.inference.AraDegDocRuntime
 import ai.tahadeab.aravision.core.inference.OfflineText
 import ai.tahadeab.aravision.core.inference.translateLocal
@@ -56,6 +57,30 @@ internal enum class WorkflowKind(val titleRes: Int) {
     EXAM_TO_SEARCHABLE_PDF(R.string.wf_exam_pdf),
     CONTRACT_TO_DOCX(R.string.wf_contract_docx),
     ID_TO_VAULT(R.string.wf_id_vault),
+}
+
+// Match the ordered input and its reviewed text, including in-place image replacements.
+internal class WorkflowInput(val pages: List<PageEntity>, private val hashes: List<ByteArray>) {
+    init { require(pages.isNotEmpty() && pages.size == hashes.size) }
+
+    fun verify(current: WorkflowInput, expectedText: List<String?> = pages.map { it.ocrText }) {
+        check(pages.size == current.pages.size && expectedText.size == pages.size)
+        pages.forEachIndexed { i, page ->
+            val now = current.pages[i]
+            check(page.id == now.id && page.documentId == now.documentId && page.position == now.position)
+            check(page.originalPath == now.originalPath && page.processedPath == now.processedPath)
+            check(hashes[i].contentEquals(current.hashes[i]) && expectedText[i] == now.ocrText)
+        }
+    }
+}
+
+private suspend fun LibraryDao.workflowInput(ctx: Context, id: String): WorkflowInput {
+    val pages = toolPages(ctx, id)
+    val root = File(ctx.filesDir, "scans")
+    return WorkflowInput(pages, pages.map { page ->
+        currentCoroutineContext().ensureActive()
+        ImageRevision.hash(checkedSource(root, page.processedPath ?: page.originalPath))
+    })
 }
 
 internal fun workflowReviewText(kind: WorkflowKind, text: String): String {
@@ -146,6 +171,15 @@ internal fun SmartWorkflowsDialog(
         if (selectedDocId == null) selectedDocId = docs.firstOrNull()?.id
     }
 
+    var sourceInput by remember { mutableStateOf<WorkflowInput?>(null) }
+    fun invalidateOutput() {
+        pendingFile?.delete()
+        pendingFile = null
+        sourceInput = null
+        steps = initialSteps(workflow)
+        statusRes = 0
+    }
+
     val saveLauncher = rememberLauncherForActivityResult(CreateDocument("*/*")) { uri ->
         val file = pendingFile
         if (uri == null || file == null || running) return@rememberLauncherForActivityResult
@@ -153,6 +187,9 @@ internal fun SmartWorkflowsDialog(
         workflowJob = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    val source = checkNotNull(sourceInput)
+                    source.verify(dao.workflowInput(ctx, source.pages.first().documentId))
+                    currentCoroutineContext().ensureActive()
                     saveDocument(ctx, uri, file)
                 }
                 file.delete()
@@ -177,18 +214,24 @@ internal fun SmartWorkflowsDialog(
     }
 
     suspend fun ensureOcrText(docId: String): Pair<List<ai.tahadeab.aravision.core.database.PageEntity>, String> {
-        val pages = dao.toolPages(ctx, docId)
+        val source = checkNotNull(sourceInput)
+        val pages = source.pages
+        val recognized = mutableListOf<String?>()
         val combined = StringBuilder()
         val job = currentCoroutineContext()[Job]!!
         for (page in pages) {
             job.ensureActive()
             val txt = dao.toolText(ctx, page, vlmRuntime)
+            recognized.add(if (txt.isBlank()) page.ocrText else txt)
             if (txt.isNotBlank()) {
                 if (combined.isNotEmpty()) combined.append("\n\n")
                 combined.append(txt)
             }
         }
         check(combined.isNotBlank())
+        val current = dao.workflowInput(ctx, docId)
+        source.verify(current, recognized)
+        sourceInput = current
         return pages to combined.toString()
     }
 
@@ -203,6 +246,8 @@ internal fun SmartWorkflowsDialog(
         workflowJob = scope.launch {
             var currentStep = 0
             try {
+                sourceInput = if (workflow == WorkflowKind.ID_TO_VAULT) null
+                    else withContext(Dispatchers.IO) { dao.workflowInput(ctx, doc.id) }
                 when (workflow) {
                     WorkflowKind.BOOK_TO_PDF, WorkflowKind.IMAGES_TO_PDF -> {
                         updateStep(0, StepStatus.RUNNING)
@@ -210,7 +255,7 @@ internal fun SmartWorkflowsDialog(
                         val output = File(ctx.cacheDir, "wf-" + java.util.UUID.randomUUID() + ".pdf")
                         try {
                             withContext(Dispatchers.IO) {
-                                val pages = dao.toolPages(ctx, doc.id)
+                                val pages = checkNotNull(sourceInput).pages
                                 renderWorkflowPdf(ctx, pages, output, book, gutter, rightFirst, quality.toInt())
                                 check(doc.id !in ctx.excludedFromChat())
                             }
@@ -254,7 +299,7 @@ internal fun SmartWorkflowsDialog(
                         openExtractText = text
                     }
                     WorkflowKind.EXAM_TO_SEARCHABLE_PDF -> {
-                        val pages = withContext(Dispatchers.IO) { dao.toolPages(ctx, doc.id) }
+                        val pages = checkNotNull(sourceInput).pages
                         updateStep(0, StepStatus.RUNNING)
                         val temporary = mutableListOf<File>()
                         var output: File? = null
@@ -508,15 +553,15 @@ internal fun SmartWorkflowsDialog(
 
                         if (workflow == WorkflowKind.BOOK_TO_PDF) {
                             Text(stringResource(R.string.wf_gutter, (gutter * 100).toInt()))
-                            Slider(gutter, { gutter = it }, enabled = !running, valueRange = .25f.. .75f)
+                            Slider(gutter, { if (gutter != it) invalidateOutput(); gutter = it }, enabled = !running, valueRange = .25f.. .75f)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(rightFirst, { rightFirst = it }, enabled = !running)
+                                Checkbox(rightFirst, { if (rightFirst != it) invalidateOutput(); rightFirst = it }, enabled = !running)
                                 Text(stringResource(R.string.wf_right_first))
                             }
                         }
                         if (workflow == WorkflowKind.IMAGES_TO_PDF || workflow == WorkflowKind.BOOK_TO_PDF) {
                             Text(stringResource(R.string.wf_quality, quality.toInt()))
-                            Slider(quality, { quality = it }, enabled = !running, valueRange = 45f..95f)
+                            Slider(quality, { if (quality != it) invalidateOutput(); quality = it }, enabled = !running, valueRange = 45f..95f)
                         }
 
                         steps.forEach { step ->

@@ -54,9 +54,41 @@ class BackupTest {
             }
             check(runCatching { load(preview){ if(it<0) throw InterruptedIOException() } }.exceptionOrNull() is InterruptedIOException)
             check(dao.count().first()==1 && root.listFiles()!!.size==1)
+            // A remote provider can revoke access after the archive header was read.
+            val revoked=object:FilterInputStream(data.inputStream()) {
+                private var remaining=4096
+                override fun read(bytes:ByteArray,offset:Int,length:Int):Int {
+                    if(remaining==0) throw SecurityException("fixture provider revoked")
+                    val n=super.read(bytes,offset,minOf(length,remaining))
+                    if(n>0) remaining-=n
+                    return n
+                }
+            }
+            check(runCatching {
+                importBackup(dao,org,prefs,root,revoked,pass,preview,true){}
+            }.exceptionOrNull() is SecurityException)
+            // Inject a full destination without consuming actual emulator storage.
+            val partial=ByteArrayOutputStream()
+            val limited=object:OutputStream() {
+                override fun write(value:Int) {
+                    if(partial.size()>=4096) throw IOException("fixture destination full")
+                    partial.write(value)
+                }
+            }
+            check(runCatching {
+                exportBackup(dao,org,prefs,root,File(c.noBackupFilesDir,"drafts"),"Draft",limited,pass){}
+            }.exceptionOrNull() is IOException)
+            check(partial.size()==4096)
+            check(runCatching {
+                importBackup(dao,org,prefs,root,partial.toByteArray().inputStream(),pass,null,true){}
+            }.exceptionOrNull() is IOException)
+            check(root.listFiles()!!.single()==file && file.readBytes().contentEquals(ByteArray(300000){42}))
+            check(dao.count().first()==1 && prefs.all==settingsBeforeRestore)
             val orphan=File(root,"batch-"+UUID.randomUUID()).apply { mkdir() }
             File(orphan,"partial").writeText("unfinished")
             load(preview)
+            recoverCopies(root,dao)
+            // Running startup recovery again must preserve the committed batch.
             recoverCopies(root,dao)
             check(!orphan.exists() && dao.count().first()==2)
             val copy=dao.recent().first().single { it.id!=id }
