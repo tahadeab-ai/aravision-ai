@@ -44,6 +44,7 @@ class AraDegDocRuntime(
 
     fun runPrompt(imageBytes: ByteArray, prompt: String, maxTokens: Int = 512): String {
         require(imageBytes.isNotEmpty() && maxTokens in 1..4096)
+        require(prompt.isNotBlank() && prompt.length <= 16_384 && '\u0000' !in prompt)
         // Instances are created by several screens. A per-instance monitor permits concurrent models.
         if (!inferenceSlot.tryAcquire(timeoutSeconds, TimeUnit.SECONDS)) {
             throw IllegalStateException("Inference queue timeout")
@@ -155,12 +156,12 @@ class AraDegDocRuntime(
             maxBytes: Int = MAX_STREAM_BYTES,
         ): String {
             val stdoutBuf = ByteArrayOutputStream()
-            val stderrBuf = ByteArrayOutputStream()
-            val outThread = Thread({ readCapped(process.inputStream, stdoutBuf, maxBytes) }, "vlm-stdout").apply {
+            var outputComplete = false
+            val outThread = Thread({ outputComplete = readCapped(process.inputStream, stdoutBuf, maxBytes) }, "vlm-stdout").apply {
                 isDaemon = true
                 start()
             }
-            val errThread = Thread({ readCapped(process.errorStream, stderrBuf, maxBytes) }, "vlm-stderr").apply {
+            val errThread = Thread({ readCapped(process.errorStream, null, 0) }, "vlm-stderr").apply {
                 isDaemon = true
                 start()
             }
@@ -174,6 +175,7 @@ class AraDegDocRuntime(
                 }
                 outThread.join(1000L)
                 errThread.join(1000L)
+                check(!outThread.isAlive && outputComplete) { "Incomplete VLM response" }
                 val stdout = stdoutBuf.toString(Charsets.UTF_8.name()).trim()
                 // Native stderr can contain document text. Keep it out of exceptions and logs.
                 check(process.exitValue() == 0) { "VLM exit ${process.exitValue()}" }
@@ -190,22 +192,26 @@ class AraDegDocRuntime(
             }
         }
 
-        private fun readCapped(stream: InputStream, target: ByteArrayOutputStream, maxBytes: Int) {
-            runCatching {
-                val buf = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val n = stream.read(buf)
-                    if (n < 0) break
-                    val remaining = maxBytes - total
-                    if (remaining > 0) {
-                        val toWrite = minOf(n, remaining)
-                        target.write(buf, 0, toWrite)
-                        total += toWrite
+        // Drain both pipes to EOF even on overflow. Never accept a truncated financial answer.
+        private fun readCapped(stream: InputStream, target: ByteArrayOutputStream?, maxBytes: Int): Boolean =
+            try {
+                stream.use {
+                    val buf = ByteArray(8192)
+                    var remaining = maxBytes
+                    var complete = true
+                    while (true) {
+                        val n = it.read(buf)
+                        if (n < 0) break
+                        if (n > remaining) complete = false
+                        val copied = minOf(n, remaining.coerceAtLeast(0))
+                        if (copied > 0) target?.write(buf, 0, copied)
+                        remaining -= copied
                     }
+                    complete
                 }
+            } catch (_: java.io.IOException) {
+                false
             }
-        }
 
         fun availableRamGb(context: Context): Double {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 0.0

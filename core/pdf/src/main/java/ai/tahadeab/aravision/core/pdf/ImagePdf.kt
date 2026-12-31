@@ -166,16 +166,32 @@ suspend fun rasterPdfAsync(target:File,count:Int,jpeg:Int,render:suspend (Int)->
 
 private inline fun writeRaster(target:File,count:Int,jpeg:Int,render:(Int)->Bitmap) {
     require(count in 1..500 && jpeg in 30..100 && !target.exists())
-    RandomAccessFile(target,"rw").use { out ->
-        val writer=StreamPdf(out,count,jpeg)
-        repeat(count) { i ->
-            val bitmap=render(i)
-            try {
-                val sheet=PdfOptions(paper=Paper.ORIGINAL).layout(bitmap.width,bitmap.height)
-                writer.append(bitmap,sheet)
-            } finally { bitmap.recycle() }
+    stageRasterPdf(target) { staged ->
+        RandomAccessFile(staged,"rw").use { out ->
+            val writer=StreamPdf(out,count,jpeg)
+            repeat(count) { i ->
+                val bitmap=render(i)
+                try {
+                    val sheet=PdfOptions(paper=Paper.ORIGINAL).layout(bitmap.width,bitmap.height)
+                    writer.append(bitmap,sheet)
+                } finally { bitmap.recycle() }
+            }
+            writer.finish()
+            out.fd.sync()
         }
-        writer.finish()
-        out.fd.sync()
+    }
+}
+
+// Same-directory staging keeps incomplete raster pages out of the final export.
+// Never replace a destination that appeared while pages were being rendered.
+internal inline fun stageRasterPdf(target: File, write: (File) -> Unit) {
+    require(!target.exists())
+    val staged = File.createTempFile("pdf-raster-", ".part", target.absoluteFile.parentFile)
+    try {
+        write(staged)
+        check(staged.length() > 0L)
+        Files.move(staged.toPath(), target.toPath())
+    } finally {
+        staged.delete()
     }
 }

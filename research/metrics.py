@@ -1,4 +1,5 @@
 """Dependency-free reference metrics. Inputs are paired gold and prediction objects."""
+import itertools
 import json
 import math
 import unicodedata
@@ -42,7 +43,9 @@ def ocr(pairs):
         a, b = text(gold["text"]), text(pred["text"])
         lang = gold["language"]
         check(lang in {"ar", "en", "mixed"} and a, "Invalid OCR reference")
-        for name, x, y in (("cer", a, b), (lang + "_cer", a, b), ("wer", a.split(), b.split())):
+        for name, x, y in (("raw_cer", gold["text"], pred["text"]),
+                           ("raw_wer", gold["text"].split(), pred["text"].split()),
+                           ("cer", a, b), (lang + "_cer", a, b), ("wer", a.split(), b.split())):
             counts[name] += distance(x, y)
             counts[name + "_n"] += len(x)
         if lang == "mixed":
@@ -51,10 +54,15 @@ def ocr(pairs):
         for key in ("numbers", "dates", "order"):
             if key in gold:
                 check(isinstance(gold[key], list) and isinstance(pred[key], list), "Expected list")
-                counts[key] += gold[key] == pred[key]
+                counts[key] += exact(gold[key], pred[key])
                 counts[key + "_n"] += 1
-    return {key: fraction(counts[key], counts[key + "_n"]) for key in (
-        "cer", "ar_cer", "en_cer", "mixed_cer", "wer", "mixed", "numbers", "dates", "order")}
+    result = {key: fraction(counts[key], counts[key + "_n"]) for key in (
+        "raw_cer", "raw_wer", "cer", "ar_cer", "en_cer", "mixed_cer", "wer", "mixed",
+        "numbers", "dates", "order")}
+    result.update(normalized_cer=result["cer"], normalized_wer=result["wer"],
+                  exact_numeric_accuracy=result["numbers"], reading_order_accuracy=result["order"],
+                  support={key: counts[key + "_n"] for key in result})
+    return result
 
 
 def cross(a, b, p):
@@ -119,7 +127,7 @@ def scan(pairs):
         scores["scan_success"].append(pred["captured"] and pred["usable"] and not pred["clipped"])
         frames = pred.get("static_quads", [])
         if len(frames) >= 2:
-            scores["static_corner_jitter"].append(mean(corner_error(a, b) for a, b in zip(frames, frames[1:])))
+            scores["static_corner_jitter"].append(mean(corner_error(a, b) for a, b in itertools.pairwise(frames)))
         if "ocr" in gold:
             transformed.append((gold["ocr"], pred["ocr"]))
     result = {key: average(scores[key]) for key in (
@@ -130,20 +138,64 @@ def scan(pairs):
     return result
 
 
+def exact(a, b):
+    """Compare whole JSON values. Python's True == 1 must not count as an extraction."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, list):
+        return len(a) == len(b) and all(exact(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(exact(a[k], b[k]) for k in a)
+    return a == b
+
+
+def unique_object(entries):
+    obj = dict(entries)
+    check(len(obj) == len(entries), "Duplicate JSON field")
+    return obj
+
+
+def field_metrics(pairs):
+    """A wrong value costs both FP and FN. Correct nulls never inflate positive F1."""
+    fields = defaultdict(Counter)
+    for expected, actual in pairs:
+        for name in expected.keys() | actual.keys():
+            c = fields[name]
+            c["n"] += 1
+            match = name in expected and name in actual and exact(expected[name], actual[name])
+            c["em"] += match
+            c["tp"] += match and expected.get(name) is not None
+            c["fp"] += not match and actual.get(name) is not None
+            c["fn"] += not match and expected.get(name) is not None
+    total = sum(fields.values(), Counter())
+
+    def rates(c):
+        tp = c["tp"]
+        return {"precision": fraction(tp, tp + c["fp"]), "recall": fraction(tp, tp + c["fn"]),
+                "f1": fraction(2 * tp, 2 * tp + c["fp"] + c["fn"]),
+                "exact_match": fraction(c["em"], c["n"]), "n": c["n"],
+                "tp": tp, "fp": c["fp"], "fn": c["fn"]}
+
+    by_field = {name: rates(count) for name, count in sorted(fields.items())}
+    return {"precision": rates(total)["precision"], "recall": rates(total)["recall"],
+            "field_exact_match": rates(total)["exact_match"], "fields": by_field,
+            "macro_f1": average([v["f1"] for v in by_field.values() if v["f1"] is not None])}
+
+
 def extraction(pairs):
-    fields, bins = defaultdict(Counter), defaultdict(list)
+    field_pairs, bins = [], defaultdict(list)
     valid = correct = answered = 0
     for gold, pred in pairs:
         expected = gold["fields"]
         check(isinstance(expected, dict), "Expected object reference")
         try:
-            obj = json.loads(pred["raw"], parse_constant=invalid_json)
-        except ValueError:
+            obj = json.loads(pred["raw"], parse_constant=invalid_json, object_pairs_hook=unique_object)
+        except (ValueError, RecursionError):
             obj = None
         valid += isinstance(obj, dict)
         abstain = pred["abstain"]
         check(type(abstain) is bool, "Invalid abstention")
-        ok = not abstain and obj == expected
+        ok = not abstain and exact(obj, expected)
         correct += ok
         if not abstain:
             answered += 1
@@ -151,17 +203,8 @@ def extraction(pairs):
             check(0 <= confidence <= 1, "Invalid confidence")
             bins[min(9, int(confidence * 10))].append(confidence - int(ok))
         actual = obj if isinstance(obj, dict) and not abstain else {}
-        for name in expected.keys() | actual.keys():
-            c = fields[name]
-            if name in expected and name in actual and actual[name] == expected[name]:
-                c["tp"] += 1
-            else:
-                c["fp"] += name in actual
-                c["fn"] += name in expected
-    total = sum(fields.values(), Counter())
-    tp = total["tp"]
-    return {"precision": fraction(tp, tp + total["fp"]), "recall": fraction(tp, tp + total["fn"]),
-            "macro_f1": average([2*c["tp"] / (2*c["tp"] + c["fp"] + c["fn"]) for c in fields.values()]),
+        field_pairs.append((expected, actual))
+    return {**field_metrics(field_pairs),
             "exact_match": correct / len(pairs), "json_validity": valid / len(pairs),
             "ece_10": fraction(sum(abs(sum(v)) for v in bins.values()), answered),
             "coverage": answered / len(pairs), "abstention_rate": 1 - answered / len(pairs),
@@ -191,7 +234,7 @@ def rag(pairs):
     scores = defaultdict(list)
     cited = supported = 0
     for gold, pred in pairs:
-        relevant, ranking, citations = set(gold["relevant"]), pred["ranking"], set(pred["citations"])
+        relevant, _ranking, citations = set(gold["relevant"]), pred["ranking"], set(pred["citations"])
         cited += len(citations)
         supported += len(citations & relevant)
         check(type(pred["unsupported"]) is bool and type(pred["correct"]) is bool, "Missing answer review")

@@ -27,7 +27,8 @@ internal class RecognizedPdfPage(file: File, session: OfflineText.Session, edge:
                 result.lines.map {
                     SearchablePdfExporter.OcrLine(it.text, it.left.toFloat(), it.top.toFloat(),
                         it.right.toFloat(), it.bottom.toFloat())
-                }
+                },
+                requireImage = true,
             )
             result.text
         } finally {
@@ -135,8 +136,14 @@ internal fun PdfExport(
                 ready=withContext(Dispatchers.IO) {
                     val dir=File(ctx.cacheDir,"exports")
                     check(dir.isDirectory || dir.mkdirs())
-                    dir.listFiles()?.filter { it.name.startsWith("document-") &&
-                        it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                    val cutoff = System.currentTimeMillis() - 86_400_000L
+                    dir.listFiles()?.filter { file ->
+                        file.isFile && file.lastModified() < cutoff && (
+                            file.name.startsWith("document-") && file.extension == "pdf" ||
+                            file.name.startsWith("pdf-page-") && file.extension == "jpg" ||
+                            file.name.startsWith("pdf-") && file.extension == "part"
+                        )
+                    }?.forEach { it.delete() }
                     val target=File(dir,"document-${java.util.UUID.randomUUID()}.pdf")
                     val temporary = mutableListOf<File>()
                     try {
@@ -166,7 +173,7 @@ internal fun PdfExport(
                             }
                             val inputs = recognized.map { ensureActive(); it.verifiedInput() }
                             check(inputs.any { !it.ocrText.isNullOrBlank() })
-                            SearchablePdfExporter.export(inputs, target)
+                            SearchablePdfExporter.export(inputs, target, checkActive = { ensureActive() })
                         } else {
                             createPdf(target,rendered,options,::decode,{ensureActive()},{count=it})
                         }

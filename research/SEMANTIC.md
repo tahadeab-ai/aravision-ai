@@ -34,3 +34,15 @@ MiniLM ranked well but its threshold rejected only one absent query. Four calibr
 Run semantic_probe.py from the research directory on a private internet-enabled Kaggle CPU session with Python, NumPy, requests, tokenizers and onnxruntime 1.22.1. The original script bundled the same check, average, retrieval_metrics and fuse functions from the adjacent modules. The probe verifies SHA-256 before loading both tokenizer and ONNX assets. See MODELS for immutable revisions. It uses one ONNX intra-op thread, 128-token truncation, masked mean pooling, L2 normalization, E5 role prefixes and a 384-dimensional index. No weights ship with the app.
 
 One warm-up followed by 36 sequential queries gave median tokenization, encoding and ranking times of 9.31 ms for E5 (135,429,554 bytes including tokenizer) and 7.86 ms for MiniLM (127,493,916 bytes). These x86 CPU measurements exclude download, startup and indexing. ARM64 compatibility, battery, thermal behavior and Android memory use remain unverified.
+
+## Incremental SQLite diagnostic
+
+Bundle semantic_index.py, semantic_probe.py, retrieval_calibration.py, metrics.py, retrieval.py and scanbench.py together. Run the probe on a private Kaggle CPU with the dependencies above. [Run c6c7e8f](index_results.json) reports separate SQLite timings and unchanged-sync checks. The allowed page set must be refreshed after visibility changes. Keep the experimental index outside production until mobile inference and negative-query calibration pass.
+
+## Generated invoice stress test
+
+Run `python -X utf8 research/retrieval_calibration.py` for the CPU-only SQLite FTS5 baseline. Synthetic validation uses 100 invoices, 100 positive questions and 40 negatives. The test partition uses separate identifiers for 500 invoices, 500 positive questions and 200 negatives. Half of the positives cross languages. Negatives use an absent identifier or a mismatched date. All prompts expose exact anchors and the two partitions share templates.
+
+In the local Python run, BM25 returned the correct first candidate for all 500 positives but returned candidates for all 200 negatives. Requiring a unique match for the identifier and date at rank one preserved 500 correct first results and rejected all 200 negatives. This measures a narrow consistency rule. It cannot establish rejection quality for free-form questions, OCR errors, citations or answer generation.
+
+The Kaggle probe also runs dense and reciprocal rank fusion variants with rank constants 5, 20 and 60. For each method it selects a minimum cosine and margin on validation, prioritizing negative rejection, then correct first results, then stricter cutoffs. The margin compares the chosen candidate against the strongest dense alternative. Results for these new variants require a fresh cloud run. Historical results above predate this fixture.

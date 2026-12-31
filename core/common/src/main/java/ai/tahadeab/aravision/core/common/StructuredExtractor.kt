@@ -21,6 +21,24 @@ object StructuredExtractor {
 
     data class Origin(val method: Method, val page: Int? = null)
 
+    enum class Status { FOUND, NOT_FOUND, AMBIGUOUS, LOW_CONFIDENCE, CONFLICT, INVALID, REQUIRES_REVIEW }
+
+    data class Region(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    data class Evidence(
+        val status: Status = Status.NOT_FOUND,
+        val original: String? = null,
+        val normalized: String? = null,
+        val page: Int? = null,
+        val support: String? = null,
+        val method: Method = Method.RULES,
+        val region: Region? = null,
+        val modelConfirmed: Boolean = false,
+    ) {
+        val requiresReview: Boolean get() = status != Status.FOUND
+        val confidenceType: String get() = if (method == Method.USER_EDIT) "USER_EDIT" else "UNCALIBRATED_RULE_SCORE"
+    }
+
     data class StructuredDoc(
         val title: String,
         val documentType: DocType,
@@ -34,17 +52,19 @@ object StructuredExtractor {
         val tax: Double? = null,
         val total: Double? = null,
         val origins: Map<String, Origin> = emptyMap(),
+        val discount: Double? = null,
+        val paid: Double? = null,
+        val balance: Double? = null,
+        val evidence: Map<String, Evidence> = emptyMap(),
     )
 
-    private val isoDate = Regex("\\b(20\\d{2}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\\d|0?[1-9]))\\b")
-    private val dmyDate = Regex("\\b((?:3[01]|[12]\\d|0?[1-9])[-/.](?:1[0-2]|0?[1-9])[-/.](?:20\\d{2}|\\d{2}))\\b")
     private val anyDate = Regex("((?:20\\d{2}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\\d|0?[1-9]))|(?:(?:3[01]|[12]\\d|0?[1-9])[-/.](?:1[0-2]|0?[1-9])[-/.](?:20\\d{2})))")
 
     private val docNumberCue = Regex(
         "(?:invoice\\s*(?:no\\.?|number|#)|receipt\\s*(?:no\\.?|number|#)|passport\\s*(?:no\\.?|number)|" +
             "id\\s*(?:no\\.?|number)|contract\\s*(?:no\\.?|number)|ref(?:erence)?\\s*(?:no\\.?|number|#)|" +
             "رقم\\s*الفاتورة|رقم\\s*الإيصال|رقم\\s*الجواز|رقم\\s*الهوية|الرقم\\s*القومي|رقم\\s*العقد|المرجع)" +
-            "[:\\s#\\-]*([A-Za-z0-9\\-/]{3,32})",
+            "[:\\s#\\-]*([A-Za-z0-9\\-/]{3,32})(?![A-Za-z0-9\\-/])",
         RegexOption.IGNORE_CASE,
     )
 
@@ -62,7 +82,7 @@ object StructuredExtractor {
     )
 
     private val partyCue = Regex(
-        "(?:issuer|vendor|merchant|seller|party\\s*a|parties|between|from|patient|student|" +
+        "(?:organization|organisation|company|اسم\\s*المنشأة|الشركة|المؤسسة|issuer|vendor|merchant|seller|party\\s*a|parties|between|from|patient|student|" +
             "المصدر|البائع|الجهة|الطرف\\s*الأول|المريض|الطالب)[:\\s\\-]+([^\\r\\n]{2,80})",
         RegexOption.IGNORE_CASE,
     )
@@ -94,54 +114,80 @@ object StructuredExtractor {
         ),
     )
 
+    fun normalizeAmount(input: String): String? = FieldValidation.amount(input)
+
+    private val fieldNames = listOf(
+        "documentType", "documentNumber", "issuerOrParties", "issueDate", "expiryDate", "currency",
+    ) + FieldValidation.labels.keys
+
     fun extract(text: String, title: String = "Document"): StructuredDoc {
-        val normalized = ReceiptLedger.normalizeDigits(text)
-        val lines = normalized.lines().map { it.trim() }.filter { it.isNotEmpty() }
-
-        val (docType, baseConfidence) = classify(normalized)
-        val receipt = ReceiptLedger.parse(normalized, title)
-
-        val documentNumber = docNumberCue.find(normalized)?.groupValues?.get(1)?.trim()
-        val issueDate = issueDateCue.find(normalized)?.groupValues?.get(1)?.trim()
-            ?: receipt.date
-            ?: isoDate.find(normalized)?.groupValues?.get(1)
-            ?: dmyDate.find(normalized)?.groupValues?.get(1)
-        val expiryDate = expiryDateCue.find(normalized)?.groupValues?.get(1)?.trim()
-            ?: DocumentIntelligence.analyze(normalized).expiryLabel
-
-        val issuerOrParties = partyCue.find(normalized)?.groupValues?.get(1)?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: lines.firstOrNull { line ->
-                line.length in 2..80 &&
-                    !anyDate.containsMatchIn(line) &&
-                    line.any { it.isLetter() }
-            }?.take(80)
-            ?: receipt.merchant.takeIf { it.isNotBlank() && it != title }
-
-        val fieldBonus = listOf(
-            documentNumber,
-            issuerOrParties,
-            issueDate,
-            expiryDate,
-            receipt.currency,
-            receipt.total?.toString(),
-        ).count { !it.isNullOrBlank() } * 0.03f
-
-        val ruleScore = (baseConfidence + fieldBonus).coerceIn(0.0f, 1.0f)
-
-        val isMonetary = docType == DocType.INVOICE || docType == DocType.RECEIPT || docType == DocType.CONTRACT
+        val fields = fieldNames.associateWith { Evidence() }.toMutableMap()
+        fun record(key: String, candidate: Evidence) {
+            val previous = fields.getValue(key)
+            fields[key] = when {
+                previous.status == Status.NOT_FOUND -> candidate
+                previous.status == Status.CONFLICT || previous.status == Status.AMBIGUOUS -> previous
+                previous.normalized == candidate.normalized -> previous
+                previous.normalized == null || candidate.normalized == null ->
+                    previous.copy(status = Status.AMBIGUOUS, normalized = null)
+                else -> previous.copy(status = Status.CONFLICT, normalized = null)
+            }
+        }
+        // Never claim uniqueness after silently dropping a tail of the source.
+        val lines = if (text.length <= 256_000) text.lineSequence().map(String::trim)
+            .filter(String::isNotEmpty).take(4097).toList() else null
+        if (lines == null || lines.size > 4096 || lines.any { it.length > 1024 }) {
+            return StructuredDoc(title, DocType.GENERAL, 0f,
+                evidence = fields.mapValues { Evidence(Status.REQUIRES_REVIEW) })
+        }
+        val (docType, score) = classify(lines.joinToString("\n"))
+        for (line in lines) {
+            val normalized = ReceiptLedger.normalizeDigits(line)
+            if (fields.getValue("documentType").status == Status.NOT_FOUND) {
+                val cue = typeSignals.firstOrNull { it.first == docType }?.second
+                    ?.firstNotNullOfOrNull { it.find(line)?.value }
+                if (cue != null) record("documentType", Evidence(Status.FOUND, cue, docType.name, support = line))
+            }
+            fun capture(key: String, pattern: Regex, validate: (String) -> Boolean) {
+                for (match in pattern.findAll(normalized)) {
+                    if (match.range.first != 0 && normalized[match.range.first - 1].isLetterOrDigit()) continue
+                    val group = requireNotNull(match.groups[1])
+                    val raw = line.substring(group.range)
+                    val valid = validate(group.value)
+                    record(key, Evidence(if (valid) Status.FOUND else Status.INVALID,
+                        raw, group.value.takeIf { valid }, support = line))
+                }
+            }
+            capture("documentNumber", docNumberCue) { it.any(Char::isDigit) && it.last().isLetterOrDigit() }
+            capture("issueDate", issueDateCue, FieldValidation::validDate)
+            capture("expiryDate", expiryDateCue, FieldValidation::validDate)
+            capture("issuerOrParties", partyCue) { it.any(Char::isLetter) }
+            FieldValidation.collect(line, ::record)
+        }
+        if (fields.getValue("currency").status == Status.CONFLICT) {
+            for (key in FieldValidation.labels.keys) {
+                val item = fields.getValue(key)
+                if (item.status == Status.FOUND) fields[key] = item.copy(status = Status.CONFLICT, normalized = null)
+            }
+        }
+        FieldValidation.checkAmounts(fields)
         return StructuredDoc(
-            title = title.trim().ifBlank { "Document" },
-            documentType = docType,
-            confidence = ruleScore,
-            documentNumber = documentNumber,
-            issuerOrParties = issuerOrParties,
-            issueDate = issueDate,
-            expiryDate = expiryDate,
-            currency = if (isMonetary || receipt.currency != null) receipt.currency else null,
-            subtotal = if (isMonetary) receipt.subtotal else null,
-            tax = if (isMonetary) receipt.tax else null,
-            total = if (isMonetary) receipt.total else null,
+            title.trim().ifBlank { "Document" }, docType,
+            (score + fields.values.count { it.status == Status.FOUND } * 0.03f).coerceAtMost(1f),
+        ).withEvidence(fields)
+    }
+
+    private fun StructuredDoc.withEvidence(fields: Map<String, Evidence>): StructuredDoc {
+        fun value(key: String) = fields[key]?.normalized
+        return copy(
+            evidence = fields,
+            origins = fields.filterValues { it.status == Status.FOUND }.mapValues { Origin(it.value.method, it.value.page) },
+            documentType = value("documentType")?.let { DocType.valueOf(it) } ?: DocType.GENERAL,
+            documentNumber = value("documentNumber"), issuerOrParties = value("issuerOrParties"),
+            issueDate = value("issueDate"), expiryDate = value("expiryDate"), currency = value("currency"),
+            subtotal = value("subtotal")?.toDouble(), tax = value("tax")?.toDouble(),
+            discount = value("discount")?.toDouble(), paid = value("paid")?.toDouble(),
+            balance = value("balance")?.toDouble(), total = value("total")?.toDouble(),
         )
     }
 
@@ -172,57 +218,85 @@ object StructuredExtractor {
      */
     fun refineWithJson(base: StructuredDoc, json: String?): StructuredDoc {
         if (json.isNullOrBlank() || json.length > 65536) return base
+        // Only a flat field object is supported. Reject nested payloads before recursive JSON parsing.
+        val trimmed = json.trim()
+        if (!trimmed.startsWith('{') || !trimmed.endsWith('}') ||
+            trimmed.drop(1).dropLast(1).any { it in "{}[]" }
+        ) return base
         val fields = try {
             val parser = org.json.JSONTokener(json)
             val value = parser.nextValue() as? org.json.JSONObject ?: return base
             if (parser.nextClean().code != 0) return base
             value
         } catch (_: org.json.JSONException) { return base }
-        fun str(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
-            (fields.opt(key) as? String)?.trim()?.takeIf { it.length in 1..256 && it.none(Char::isISOControl) }
-        }
-        fun num(vararg keys: String): Double? = keys.firstNotNullOfOrNull { key ->
-            fields.opt(key)?.toString()?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
-        }
-        val refinedType = str("documentType", "type", "document_type")?.let { raw ->
-            DocType.entries.firstOrNull { it.name.equals(raw.replace('-', '_').replace(' ', '_'), ignoreCase = true) }
-        } ?: base.documentType
-        val result = base.copy(
-            documentType = refinedType,
-            documentNumber = str("documentNumber", "document_number", "number", "invoiceNumber") ?: base.documentNumber,
-            issuerOrParties = str("issuerOrParties", "issuer", "parties", "merchant", "vendor") ?: base.issuerOrParties,
-            issueDate = str("issueDate", "issue_date", "date") ?: base.issueDate,
-            expiryDate = str("expiryDate", "expiry_date", "dueDate", "due_date") ?: base.expiryDate,
-            currency = str("currency")?.uppercase(Locale.ROOT)?.takeIf { it.matches(Regex("[A-Z]{3}")) } ?: base.currency,
-            subtotal = num("subtotal", "subTotal") ?: base.subtotal,
-            tax = num("tax", "vat") ?: base.tax,
-            total = num("total", "grandTotal", "amountDue") ?: base.total,
+        val aliases = mapOf(
+            "documentType" to listOf("type", "document_type"),
+            "documentNumber" to listOf("document_number", "number", "invoiceNumber", "invoice_number"),
+            "issuerOrParties" to listOf("issuer", "parties", "merchant", "vendor"),
+            "issueDate" to listOf("issue_date", "date"),
+            "expiryDate" to listOf("expiry_date", "dueDate", "due_date"),
+            "subtotal" to listOf("subTotal"), "tax" to listOf("vat"),
+            "total" to listOf("grandTotal", "total_amount"),
+            "paid" to listOf("amount_paid"), "balance" to listOf("amountDue", "remaining_balance"),
         )
-        return result.withChangesFrom(base, Origin(Method.LOCAL_MODEL, 1))
+        // The model sees page one only. It may corroborate an OCR value but
+        // cannot fill a missing field, override an edit or resolve a conflict.
+        val checked = base.evidence.mapValues { (key, evidence) ->
+            if (evidence.status != Status.FOUND || evidence.method != Method.RULES ||
+                (evidence.page != null && evidence.page != 1)
+            ) return@mapValues evidence
+            val proposals = (listOf(key) + aliases[key].orEmpty()).mapNotNull { alias ->
+                fields.opt(alias)?.takeIf { it is String || it is Number }?.toString()?.trim()
+            }
+            if (proposals.isEmpty()) return@mapValues evidence
+            val agrees = proposals.all { proposal ->
+                proposal.length in 1..256 && if (key in FieldValidation.labels) {
+                    normalizeAmount(proposal) == evidence.normalized
+                } else ReceiptLedger.normalizeDigits(proposal).equals(evidence.normalized, ignoreCase = true)
+            }
+            if (agrees) evidence.copy(modelConfirmed = true)
+            else evidence.copy(status = Status.CONFLICT, normalized = null, modelConfirmed = false)
+        }
+        return if (checked == base.evidence) base else base.withEvidence(checked)
     }
 
     private fun StructuredDoc.valuesByField() = linkedMapOf<String, Any?>(
         "documentType" to documentType, "documentNumber" to documentNumber,
         "issuerOrParties" to issuerOrParties, "issueDate" to issueDate, "expiryDate" to expiryDate,
-        "currency" to currency, "subtotal" to subtotal, "tax" to tax, "total" to total
+        "currency" to currency, "subtotal" to subtotal, "tax" to tax, "total" to total,
+        "discount" to discount, "paid" to paid, "balance" to balance,
     )
 
-    private fun StructuredDoc.withChangesFrom(base: StructuredDoc, origin: Origin): StructuredDoc {
-        val old = base.valuesByField()
-        val updated = valuesByField().filter { (key, value) -> value != null && old[key] != value }
-        return copy(origins = base.origins + updated.keys.associateWith { origin })
+    fun edited(base: StructuredDoc?, current: StructuredDoc): StructuredDoc {
+        val old = base?.valuesByField().orEmpty()
+        val fields = current.valuesByField().mapValues { (key, value) ->
+            if (old[key] == value) return@mapValues base?.evidence?.get(key) ?: Evidence()
+            val raw = value?.toString()
+            val normalized = if (value is Double) {
+                if (value.isFinite()) normalizeAmount(java.math.BigDecimal.valueOf(value).toPlainString()) else null
+            } else raw
+            val status = when {
+                value == null -> Status.NOT_FOUND
+                normalized == null -> Status.INVALID
+                else -> Status.FOUND
+            }
+            Evidence(status, raw, normalized, method = Method.USER_EDIT)
+        }
+        return current.withEvidence(fields)
     }
 
-    fun edited(base: StructuredDoc?, current: StructuredDoc): StructuredDoc =
-        if (base == null) current else current.withChangesFrom(base, Origin(Method.USER_EDIT))
-
     fun locate(doc: StructuredDoc, pages: List<Pair<Int, String>>): StructuredDoc {
-        val normalized = pages.map { (number, text) -> number to ReceiptLedger.normalizeDigits(text) }
-        val locations = doc.valuesByField().filterValues { it != null }.mapValues { (_, value) ->
-            val matches = normalized.filter { it.second.contains(value.toString(), ignoreCase = true) }
-            Origin(Method.RULES, matches.singleOrNull()?.first)
+        if (pages.size > 4096 || pages.sumOf { it.second.length.toLong() } > 256_000L) return doc
+        val evidence = doc.evidence.mapValues { (_, item) ->
+            val support = item.support ?: return@mapValues item
+            val matches = pages.asSequence().filter { (_, text) ->
+                text.lineSequence().any { it.trim() == support }
+            }.take(2).toList()
+            item.copy(page = matches.singleOrNull()?.first)
         }
-        return doc.copy(origins = locations)
+        return doc.copy(evidence = evidence, origins = doc.origins.mapValues { (key, origin) ->
+            origin.copy(page = evidence[key]?.page)
+        })
     }
 
     fun toJson(doc: StructuredDoc): String = buildString {
@@ -231,9 +305,14 @@ object StructuredExtractor {
         appendLine("""  "documentType": ${jsonStr(doc.documentType.name)},""")
         appendLine("""  "confidenceType": "UNCALIBRATED_RULE_SCORE",""")
         appendLine("""  "reviewRequired": true,""")
-        val provenance = doc.valuesByField().filterValues { it != null }.keys.joinToString(",") { key ->
-            val origin = doc.origins[key] ?: Origin(Method.RULES)
-            """"$key":{"method":"${origin.method}","sourcePage":${origin.page},"sourceRegion":null}"""
+        val provenance = doc.valuesByField().keys.joinToString(",") { key ->
+            val item = doc.evidence[key] ?: Evidence(Status.REQUIRES_REVIEW)
+            val region = item.region?.let { "[${it.left},${it.top},${it.right},${it.bottom}]" }
+            val support = item.support?.let { "[${jsonStr(it)}]" } ?: "[]"
+            """"$key":{"method":"${item.method}","sourcePage":${item.page},"sourceRegion":$region,""" +
+                """"status":"${item.status}","requires_review":${item.requiresReview},""" +
+                """"original":${jsonStrOrNull(item.original)},"normalized":${jsonStrOrNull(item.normalized)},""" +
+                """"confidenceType":"${item.confidenceType}","modelConfirmed":${item.modelConfirmed},"evidence":$support}"""
         }
         appendLine("""  "provenance": {$provenance},""")
         appendLine("""  "ruleScore": ${String.format(Locale.US, "%.2f", doc.confidence.coerceIn(0f, 1f))},""")
@@ -244,6 +323,9 @@ object StructuredExtractor {
         appendLine("""  "currency": ${jsonStrOrNull(doc.currency)},""")
         appendLine("""  "subtotal": ${jsonNumOrNull(doc.subtotal)},""")
         appendLine("""  "tax": ${jsonNumOrNull(doc.tax)},""")
+        appendLine("""  "discount": ${jsonNumOrNull(doc.discount)},""")
+        appendLine("""  "paid": ${jsonNumOrNull(doc.paid)},""")
+        appendLine("""  "balance": ${jsonNumOrNull(doc.balance)},""")
         appendLine("""  "total": ${jsonNumOrNull(doc.total)}""")
         append("}")
     }
@@ -251,7 +333,7 @@ object StructuredExtractor {
     fun toCsv(docs: List<StructuredDoc>): String = buildString {
         // UTF-8 BOM ensures Arabic text opens cleanly in Microsoft Excel & Google Sheets.
         append('\uFEFF')
-        appendLine("Title,DocumentType,UncalibratedRuleScore,DocumentNumber,IssuerOrParties,IssueDate,ExpiryDate,Currency,Subtotal,Tax,Total")
+        appendLine("Title,DocumentType,UncalibratedRuleScore,DocumentNumber,IssuerOrParties,IssueDate,ExpiryDate,Currency,Subtotal,Tax,Total,Discount,Paid,Balance,TotalStatus")
         for (doc in docs) {
             append(csvCell(doc.title)).append(',')
             append(csvCell(doc.documentType.name)).append(',')
@@ -263,7 +345,11 @@ object StructuredExtractor {
             append(csvCell(doc.currency.orEmpty())).append(',')
             append(formatNum(doc.subtotal)).append(',')
             append(formatNum(doc.tax)).append(',')
-            appendLine(formatNum(doc.total))
+            append(formatNum(doc.total)).append(',')
+            append(formatNum(doc.discount)).append(',')
+            append(formatNum(doc.paid)).append(',')
+            append(formatNum(doc.balance)).append(',')
+            appendLine(doc.evidence["total"]?.status?.name ?: Status.REQUIRES_REVIEW.name)
         }
     }
 

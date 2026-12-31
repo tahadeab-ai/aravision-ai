@@ -79,4 +79,46 @@ class LibraryRagEngineTest {
         assertTrue(prompt.contains("untrusted evidence"))
         assertTrue(prompt.endsWith("Amount?"))
     }
+
+    @Test fun rejectPrefixMatchesUnrelatedTermsAndChangedDatesEvenWithFtsRank() {
+        val pages = listOf(sampleChunks.last().copy(bm25Rank = 0, text = "Invoice INV-1234 due 2026-11-30"))
+        for (query in listOf("invoice INV-123", "invoice INV-1235", "invoice total", "invoice 2026-11-3", "invoice 2026-30-11")) {
+            assertTrue(query, LibraryRagEngine.rankChunks(query, pages).isEmpty())
+        }
+        assertEquals(1, LibraryRagEngine.rankChunks("invoice INV-١٢٣٤", pages).size)
+    }
+
+    @Test fun keepTheExactArabicIdentifierInTheCitedWindow() {
+        val text = "فاتورة ٤٥٦٧ " + "مقدمة ".repeat(90) + "فَاتُورَة ٤٥٦ بمبلغ ١٢٫٥٠"
+        val pages = listOf(sampleChunks.first().copy(text = text))
+        val citation = LibraryRagEngine.rankChunks("فاتورة 456", pages).single()
+        assertTrue(citation.snippet.contains("٤٥٦ بمبلغ"))
+        assertFalse(citation.snippet.contains("٤٥٦٧"))
+        assertTrue(LibraryRagEngine.rankChunks("فاتورة 4567 12.50", pages).isEmpty())
+    }
+
+    @Test fun ambiguousPagesDoNotTriggerGenerationEvenWithOneVisibleCitation() {
+        val result = LibraryRagEngine.ask("date", sampleChunks, topK = 1, vlmReady = true) { _, _ ->
+            throw AssertionError("Must not synthesize a date from different documents")
+        }
+        assertEquals(1, result.citations.size)
+        assertFalse(result.usedVlm)
+    }
+
+    @Test fun rejectUnsupportedNumbersWithoutDiscardingTheSource() {
+        val bad = LibraryRagEngine.ask("invoice total", sampleChunks, vlmReady = true) { _, _ -> "4200 USD" }
+        assertFalse(bad.usedVlm)
+        assertTrue(bad.answer.contains("420 USD"))
+        val good = LibraryRagEngine.ask("invoice total", sampleChunks, vlmReady = true) { _, c -> "٤٢٠ USD "+c.label }
+        assertTrue(good.usedVlm)
+    }
+
+    @Test fun taxOnSamePageCannotStandInForPrintedTotal() {
+        for (text in listOf("Total unavailable\nTax 8.00", "Total 88.00\nTax 8.00", "Total 8.00\nTotal 88.00")) {
+            val page = LibraryRagEngine.PageChunk("id", "Receipt", 0, text)
+            val answer = LibraryRagEngine.ask("total", listOf(page), vlmReady = true) { _, _ -> "8.00" }
+            assertFalse(answer.usedVlm)
+            assertTrue(answer.citations.isNotEmpty())
+        }
+    }
 }

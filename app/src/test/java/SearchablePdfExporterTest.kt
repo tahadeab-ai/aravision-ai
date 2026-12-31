@@ -13,6 +13,25 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class SearchablePdfExporterTest {
+    @Test fun missingRequiredImageAndCancellationDoNotSaveBlankPages() {
+        PdfTextExtractor.init(RuntimeEnvironment.getApplication())
+        val out = File.createTempFile("guarded-", ".pdf")
+        try {
+            val missing = File(requireNotNull(out.parentFile), out.name + ".missing")
+            val page = SearchablePdfExporter.PageInput(missing, "Visible text", requireImage = true)
+            val failure = runCatching { SearchablePdfExporter.export(listOf(page), out, null) }
+            assertTrue(failure.exceptionOrNull() is IllegalStateException)
+            assertEquals(0L, out.length())
+            val cancelled = runCatching {
+                SearchablePdfExporter.export(listOf(page.copy(requireImage = false)), out, null) {
+                    throw java.util.concurrent.CancellationException()
+                }
+            }
+            assertTrue(cancelled.exceptionOrNull() is java.util.concurrent.CancellationException)
+            assertEquals(0L, out.length())
+        } finally { out.delete() }
+    }
+
     @Test
     fun exportedPdfContainsExtractableOcrText() {
         PdfTextExtractor.init(RuntimeEnvironment.getApplication())

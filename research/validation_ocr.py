@@ -1,72 +1,268 @@
-"""CPU-only diagnostic on held-out synthetic validation. No fitting, tuning or test access."""
-import os, json, tempfile, hashlib, shutil, subprocess, unicodedata
-from pathlib import Path
-from collections import defaultdict
-import requests
-import pyarrow.parquet as pq
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
+"""CPU-only diagnostic on development validation data. No test split access."""
 
-os.environ["OMP_THREAD_LIMIT"] = "1"
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+from collections import defaultdict
+from pathlib import Path
+from statistics import mean
+
+from metrics import check, field_metrics, text
+
 rev = "c035db5dcff8e1615f0f32c5a4916e3481c02789"
-pins = {"ara":"e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
-        "eng":"7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"}
-session = requests.Session()
-session.mount("https://", HTTPAdapter(max_retries=Retry(total=3,backoff_factor=2,status_forcelist=[429,502,503,504])))
-def fetch(url, path):
+pins = {
+    "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+    "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+}
+
+
+def fetch(session, url, path):
     digest = hashlib.sha256()
-    with session.get(url,stream=True,timeout=90) as r:
+    with session.get(url, stream=True, timeout=90) as r:
         r.raise_for_status()
         with path.open("wb") as f:
-            for block in r.iter_content(1024*256):
+            for block in r.iter_content(1024 * 256):
                 digest.update(block)
                 f.write(block)
     return digest.hexdigest()
 
-def norm(s):
-    value = unicodedata.normalize("NFKC",s).casefold()
-    return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value if c.isalnum())
 
-psm = os.environ.get("ARAVISION_PSM", "3")
-assert psm in ("3", "6")
-report = {"psm":int(psm), "dataset_rev":rev, "split":"val", "pins":pins}
-with tempfile.TemporaryDirectory() as tmp:
-    root=Path(tmp)
-    data=root/"val.parquet"
-    report["sha256"]=fetch("https://huggingface.co/datasets/tahadhiab/aradegdoc-bench/resolve/"+rev+"/data/val-00000-of-00001.parquet",data)
-    assert report["sha256"] == "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b"
-    assert data.stat().st_size == 86310312
-    table=pq.ParquetFile(data)
-    assert table.metadata.num_rows == 368
-    meta=table.read(columns=["sample_id","base_doc_id","degradation_level","license"]).to_pylist()
-    assert len(set(r["sample_id"] for r in meta)) == len(meta)
-    assert all(r["base_doc_id"] and r["license"] for r in meta)
-    report.update(rows=len(meta),groups=len(set(r["base_doc_id"] for r in meta)))
+# The extractor sees only OCR output and matches entire labelled lines.
+LABELS = {
+    "vendor_or_org": r"vendor|issuer|merchant|company|organization|المورد|الشركة|المؤسسة|البائع|الجهة",
+    "document_id": r"(?:invoice|document|receipt)\s*(?:id|number|no\.?|#)|رقم\s*(?:الفاتورة|المستند|الإيصال)",
+    "date_raw": r"(?:issue |invoice )?date|التاريخ|تاريخ\s*(?:الإصدار|الفاتورة)",
+    "total_raw": r"(?:grand |invoice |net )?total(?: amount)?|الإجمالي|الاجمالي|المجموع الكلي",
+}
+PATTERNS = {
+    key: re.compile(
+        rf"(?:{label})(?:\s*/\s*(?:{label}))?(?:\s*[:：=]\s*|\s+)(.+)",
+        re.IGNORECASE,
+    )
+    for key, label in LABELS.items()
+}
+AMOUNT = re.compile(
+    r"(?:(?:SAR|USD|YER)\s+)?\d+(?:[.,٬٫]\d+)*(?:\s+(?:SAR|USD|YER|ريال يمني|ريال سعودي|دولار))?",
+    re.IGNORECASE,
+)
+
+
+DIRECTION = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+TOTAL_LABEL = r"(?:total|الإجمالي|الاجمالي)(?:\s*/\s*(?:total|الإجمالي|الاجمالي))?"
+REVERSED_TOTAL = re.compile(rf"(.+?)\s*[:：]\s*{TOTAL_LABEL}", re.I)
+FORWARD_TOTAL = re.compile(rf"{TOTAL_LABEL}\s*[:：]\s*(.+)", re.I)
+# Two separate labelled fields can share a line in mixed-direction OCR.
+ID_TOKEN = r"[\w./-]+"
+DATE_TOKEN = r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}"
+# Require a field boundary, even when RTL reordering moves an ID after a date.
+REVERSED_ID = re.compile(
+    rf"(?:^|/\s+|\s{{2,}})({ID_TOKEN})\s*[:：]\s*(?:{LABELS['document_id']})\b", re.I
+)
+REVERSED_DATE = re.compile(
+    rf"(?<!\S)({DATE_TOKEN})\s*[:：]\s*(?:{LABELS['date_raw']})\b", re.I
+)
+# A bidi mark can move the separator to the other side of the English cue.
+PREFIX_DATE = re.compile(rf"(?<!\S)[:：]date\s+({DATE_TOKEN})(?!\S)", re.I)
+
+
+def extract_fields(transcript):
+    values = defaultdict(set)
+    for line in transcript.splitlines():
+        line = DIRECTION.sub("", line).strip()
+        total = REVERSED_TOTAL.fullmatch(line) or FORWARD_TOTAL.fullmatch(line)
+        if total and AMOUNT.fullmatch(total[1].strip()):
+            values["total_raw"].add(total[1].strip())
+        for name, cue in (
+            ("document_id", REVERSED_ID),
+            ("date_raw", REVERSED_DATE),
+            ("date_raw", PREFIX_DATE),
+        ):
+            for match in cue.finditer(line):
+                values[name].add(match[1])
+        for name, pattern in PATTERNS.items():
+            match = pattern.fullmatch(line.strip())
+            if not match:
+                continue
+            value = match[1].strip()
+            # A dangling label separator is not a field value.
+            if value.startswith("/"):
+                continue
+            if name == "total_raw" and not AMOUNT.fullmatch(value):
+                continue
+            values[name].add(value)
+    return {
+        key: next(iter(items)) if len(items) == 1 else None
+        for key, items in values.items()
+    }
+
+
+def normalized(value):
+    if value is None:
+        return None
+    value = DIRECTION.sub("", text(value)).casefold()
+    return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
+
+
+def score(samples):
+    raw, clean = [], []
+    for labels, transcript in samples:
+        gold = {
+            k: labels[k]
+            for k in LABELS
+            if k in labels
+            and (
+                labels[k] is None or (isinstance(labels[k], str) and labels[k].strip())
+            )
+        }
+        observed = extract_fields(transcript)
+        pred = {key: observed.get(key) for key in gold}
+        raw.append((gold, pred))
+        clean.append(
+            tuple({k: normalized(v) for k, v in row.items()} for row in (gold, pred))
+        )
+    return {"raw": field_metrics(raw), "normalized": field_metrics(clean)}
+
+
+def run(tmp, psm):
+    import pyarrow.parquet as pq
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
+
+    session = requests.Session()
+    session.mount(
+        "https://",
+        HTTPAdapter(
+            max_retries=Retry(
+                total=3, backoff_factor=2, status_forcelist=[429, 502, 503, 504]
+            )
+        ),
+    )
+    report = {
+        "psm": int(psm),
+        "dataset_rev": rev,
+        "split": "validation",
+        "corpus": "synthetic",
+        "pins": pins,
+    }
+    root = Path(tmp)
+    data = root / "val.parquet"
+    report["sha256"] = fetch(
+        session,
+        "https://huggingface.co/datasets/tahadhiab/aradegdoc-bench/resolve/"
+        + rev
+        + "/data/val-00000-of-00001.parquet",
+        data,
+    )
+    check(
+        report["sha256"]
+        == "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+        "Wrong dataset hash",
+    )
+    check(data.stat().st_size == 86310312, "Wrong dataset size")
+    table = pq.ParquetFile(data)
+    check(table.metadata.num_rows == 368, "Wrong row count")
+    meta = table.read(
+        columns=["sample_id", "base_doc_id", "degradation_level", "license"]
+    ).to_pylist()
+    check(len({r["sample_id"] for r in meta}) == len(meta), "Duplicate ID")
+    check(
+        all(r["base_doc_id"] and r["license"] for r in meta), "Missing group or license"
+    )
+    levels = defaultdict(set)
+    for row in meta:
+        levels[row["base_doc_id"]].add(row["degradation_level"])
+    check(
+        len(levels) == 92 and all(len(items) == 4 for items in levels.values()),
+        "Incomplete base families",
+    )
+    report.update(rows=len(meta), groups=len({r["base_doc_id"] for r in meta}))
     Path("validation_inventory.json").write_text(json.dumps(report))
     if not shutil.which("tesseract"):
         raise RuntimeError("Tesseract unavailable on this runner")
-    report["engine"]=subprocess.check_output(["tesseract","--version"],text=True).splitlines()[0]
-    for lang,sha in pins.items():
-        name=lang+".traineddata"
-        assert fetch("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/"+name,root/name)==sha
-    counts=defaultdict(lambda: defaultdict(lambda:[0,0]))
-    failed=0
-    for batch in table.iter_batches(batch_size=4,columns=["image","ground_truth_json","degradation_level"]):
+    report["engine"] = subprocess.check_output(
+        ["tesseract", "--version"], text=True
+    ).splitlines()[0]
+    for lang, sha in pins.items():
+        name = lang + ".traineddata"
+        check(
+            fetch(
+                session,
+                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/"
+                + name,
+                root / name,
+            )
+            == sha,
+            "Wrong language model hash",
+        )
+    samples = defaultdict(list)
+    elapsed = []
+    failed = 0
+    for batch in table.iter_batches(
+        batch_size=4, columns=["image", "ground_truth_json", "degradation_level"]
+    ):
         for r in batch.to_pylist():
-            gold=json.loads(r["ground_truth_json"])
+            gold = json.loads(r["ground_truth_json"])
+            start = time.monotonic()
             try:
-                result=subprocess.run(["tesseract","stdin","stdout","--tessdata-dir",tmp,"-l","ara+eng","--psm",psm],
-                    input=r["image"]["bytes"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45,check=True)
-                observed=norm(result.stdout.decode("utf8"))
-            except (subprocess.SubprocessError,UnicodeError):
-                failed+=1
-                observed=""
-            for field in ["vendor_or_org","document_id","date_raw","total_raw"]:
-                value=gold.get(field)
-                if not isinstance(value,str) or len(norm(value))<3:
-                    continue
-                counter=counts[r["degradation_level"]][field]
-                counter[0]+=int(norm(value) in observed)
-                counter[1]+=1
-    report.update(normalized_substring_hits_and_support=counts, failures=failed)
-    Path("validation_summary.json").write_text(json.dumps(report,sort_keys=True))
+                result = subprocess.run(
+                    [
+                        "tesseract",
+                        "stdin",
+                        "stdout",
+                        "--tessdata-dir",
+                        tmp,
+                        "-l",
+                        "ara+eng",
+                        "--psm",
+                        psm,
+                    ],
+                    input=r["image"]["bytes"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=45,
+                    check=True,
+                )
+                observed = result.stdout.decode("utf8")
+            except (subprocess.SubprocessError, UnicodeError):
+                failed += 1
+                observed = ""
+            elapsed.append((time.monotonic() - start) * 1000)
+            samples[r["degradation_level"]].append((gold, observed))
+    peak = None
+    if sys.platform == "linux":
+        import resource
+
+        peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
+    report.update(
+        failures=failed,
+        field_extractor="bilingual_labels_v2",
+        by_level={level: score(rows) for level, rows in samples.items()},
+        all_levels=score([sample for rows in samples.values() for sample in rows]),
+        latency_ms={
+            "n": len(elapsed),
+            "mean": mean(elapsed),
+            "p95": sorted(elapsed)[math.ceil(0.95 * len(elapsed)) - 1],
+        },
+        child_peak_mib=peak,
+        unavailable="CER, WER and reading order need full transcripts and reading-order references",
+    )
+    Path("validation_summary.json").write_text(
+        json.dumps(report, sort_keys=True, allow_nan=False)
+    )
+
+
+if __name__ == "__main__":
+    os.environ["OMP_THREAD_LIMIT"] = "1"
+    mode = os.environ.get("ARAVISION_PSM", "3")
+    check(mode in {"3", "4", "6", "11"}, "Unsupported segmentation mode")
+    with tempfile.TemporaryDirectory() as folder:
+        run(folder, mode)

@@ -1,7 +1,7 @@
 package ai.tahadeab.aravision.core.common
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,7 +34,11 @@ class ReceiptLedgerTest {
         assertTrue("CSV must start with UTF-8 BOM", csv.startsWith('\uFEFF'))
         assertTrue(csv.contains("سوبرماركت النور"))
         assertTrue(csv.contains("115.00"))
-        assertNotNull(ReceiptLedger.refineWithJson(ar, """{"total": 120.50}""").total)
-        assertEquals(120.50, ReceiptLedger.refineWithJson(ar, """{"total": 120.50}""").total ?: 0.0, 0.01)
+    }
+
+    @Test fun refusesTaxAndUnlabelledAmounts() {
+        assertNull(ReceiptLedger.parse("Subtotal 80.00\nTax 8.00").total)
+        assertNull(ReceiptLedger.parse("Invoice 721\n8.00").total)
+        assertNull(ReceiptLedger.parse("Total 8.00\nTotal 88.00").total)
     }
 }

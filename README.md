@@ -1,9 +1,9 @@
-# AraVision AI · v1.1.0
+# AraVision AI · v1.2.0
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
 [![Security Scan](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/security.yml)
-[![Latest Release](https://img.shields.io/github/v/release/tahadeab-ai/aravision-ai?color=22c55e&label=release)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.1.0)
+[![Latest Release](https://img.shields.io/github/v/release/tahadeab-ai/aravision-ai?color=22c55e&label=release)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0)
 [![HF Models](https://img.shields.io/badge/%F0%9F%A4%97%20HF-YOLO11n--seg%20%7C%20AraDegDoc-yellow)](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)
 [![OTA Registry](https://img.shields.io/badge/OTA_Registry-model--v1.0.7-6366F1)](https://github.com/tahadeab-ai/edge-modelops-registry)
 
@@ -11,7 +11,7 @@ Scan Arabic and English documents, find text across your library, and annotate P
 
 امسح مستنداتك بالعربية والإنجليزية، وابحث في نصوصها، وأضف ملاحظاتك إلى ملفات PDF. تتم المعالجة على جهازك.
 
-**[Download APK · تحميل التطبيق](https://github.com/tahadeab-ai/aravision-ai/releases/download/v1.1.0/AraVision-AI-1.1.0-arm64.apk)** · Android 8.0+ · ARM64 · 38.43 MB · [Installation](#installation--quickstart)
+**[Download APK · تحميل التطبيق](https://github.com/tahadeab-ai/aravision-ai/releases/download/v1.2.0/AraVision-AI-1.2.0-arm64.apk)** · Android 8.0+ · ARM64 · 38.45 MB · [Installation](#installation--quickstart)
 
 ## Screenshots · صور التطبيق
 
@@ -23,7 +23,7 @@ Scan Arabic and English documents, find text across your library, and annotate P
 | :---: | :---: | :---: |
 | <a href="docs/screens/pdf-editor.png"><img src="docs/screens/pdf-editor.png" alt="PDF page with a handwritten annotation and editing controls" width="260" /></a> | <a href="docs/screens/translation-ar-dark.png"><img src="docs/screens/translation-ar-dark.png" alt="Arabic translation workspace with English and Arabic selected in dark mode" width="260" /></a> | <a href="docs/screens/settings-en-dark.png"><img src="docs/screens/settings-en-dark.png" alt="English settings with dark appearance selected" width="260" /></a> |
 
-[Android emulator captures](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52117128328) · Select an image for full resolution · اضغط على الصورة لعرضها بالحجم الكامل
+[Android emulator captures · 69648c0 · 6 of 113](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52955156186) · Select an image for full resolution · اضغط على الصورة لعرضها بالحجم الكامل
 
 Download optional OCR and translation packs before working offline. [Evaluation protocol](research/README.md) · [Privacy](PRIVACY.md)
 
@@ -41,15 +41,15 @@ Download optional OCR and translation packs before working offline. [Evaluation 
 ## Installation & Quickstart
 
 1. Download the signed `arm64-v8a` APK, `SHA256SUMS`, and `release.json` from the latest GitHub Release:
-   - **[`AraVision AI v1.1.0`](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.1.0)** — `AraVision-AI-1.1.0-arm64.apk` (`38,433,728` bytes)
-   - `SHA-256`: `fe7e84b52a748ddb400f2aafbaa00dd476808f2c8ac423b948773dadf8622ea8`
+   - **[`AraVision AI v1.2.0`](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0)** — `AraVision-AI-1.2.0-arm64.apk` (`38,454,208` bytes)
+   - `SHA-256`: `634b6ed5f66849f633815ad5aa03ebed967d94622f7f4814a61cc1930ee10dde`
 2. Verify the checksum before installing:
    ```bash
    # Linux / macOS
    sha256sum -c SHA256SUMS
 
    # Windows PowerShell
-   Get-FileHash .\AraVision-AI-1.1.0-arm64.apk -Algorithm SHA256
+   Get-FileHash .\AraVision-AI-1.2.0-arm64.apk -Algorithm SHA256
    ```
 3. Install on Android 8.0+ (`arm64-v8a`). Subsequent updates verify the pinned release signing certificate automatically.
 4. Optionally download SHA-256-verified OCR, page detector, or VLM packs inside the app settings via `edge-modelops-registry` (`model-v1.0.7`).
@@ -72,14 +72,83 @@ Download optional OCR and translation packs before working offline. [Evaluation 
 
 ## Development workflows
 
-The signed 1.1.0 APK above contains the original four workflows. The development branch also supports
+The signed 1.2.0 release supports
 book spread splitting with selectable reading order, image enhancement and PDF compression,
 receipt extraction to a ledger, local extractive summaries, editable OCR text and two-document
 comparison reports. Comparing saved documents requires text on each page and supports up to
 600 lines per input. Book splitting applies a single adjustable gutter to all selected spreads.
 Review extracted values before export. [Verification status](docs/EXECUTION_STATE.md)
 
+## Development evidence
+
+[PR #39](https://github.com/tahadeab-ai/aravision-ai/pull/39) adds field provenance, conservative receipt parsing and cancellation safeguards. These changes are outside the signed download above. See the [technical report](docs/BENCHMARKS.md) for synthetic results, failure cases and unverified release criteria.
+
+### Android verification · 69648c0
+
+[Build, crop and emulator run](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52955156186) · [Gitleaks](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52955156126) · [Changes](https://github.com/tahadeab-ai/aravision-ai/pull/39/commits)
+
+| Check | Observed result | Scope |
+|---|---|---|
+| Android unit tests | 168 passed, 0 failed, 0 skipped | Seven Gradle reports |
+| Emulator | 3 instrumentation tests passed, 113 PNG captures | Studio and navigation suites, including Arabic RTL and dark mode |
+| PDF round trip | 100 pages exported, reopened and rendered in order | Alternating 160 × 80 images, progress and centre pixels checked. High-resolution scans still need testing. |
+| Packaging | 38,408,541 bytes (38.41 MB) | Unsigned CI APK, below the 50 MB target |
+| Startup | 2,804 ms | One cold start on the emulator. No phone latency claim. |
+| Other checks | Crop and Gitleaks passed | An earlier Compose timeout at a031e1e passed on retry. The run linked above passed on its first attempt. |
+| Python | 31 research tests passed | Separate earlier checks passed 3 APK security tests and 2 device probe tests. |
+
+### Bilingual receipt extraction
+
+Each Kaggle CPU run used the same 368 synthetic validation images in 92 groups per Tesseract mode. The original label parser scored zero. Handling reversed bilingual labels and direction marks recovered matches. The latest revision also handles dates before identifiers. Higher normalized field macro F1 is better.
+
+| Page segmentation | First correction | Latest | Latest p95 per image |
+|---|---:|---:|---:|
+| PSM 3 | 38.05% | 40.12% | 1,537 ms |
+| PSM 4 | 37.73% | 39.89% | 1,542 ms |
+| PSM 6 | 23.58% | 30.54% | 2,120 ms |
+| PSM 11 | 44.32% | **44.64%** | 1,687 ms |
+
+All four latest modes completed without process failures. The 90% field target remains open. Validation examples informed these changes. These scores measure the Python extraction pipeline, not character error rate or Android accuracy. Review amounts before export. [Protocol](research/OCR_VALIDATION.md) · [Earlier paired results](research/ocr_results.json)
+
+### Retrieval and answer safeguards
+
+On 32 positive bilingual queries MiniLM reached 100% Recall@5 (MRR 0.958) and E5 reached 87.5% (MRR 0.827). Median SQLite probe times were 9.81 and 11.53 ms respectively. Unchanged pages required no re-encoding. MiniLM still accepted 7 of 8 absent challenge queries. [Index results](research/index_results.json)
+
+A separate synthetic invoice test calibrated on 100 answerable and 40 absent queries, then evaluated 500 answerable and 200 absent queries. The gate checks exact identifiers and dates. RRF combines lexical and dense rankings. The number denotes its rank constant.
+
+| Method | Raw Recall@5 | Gated Recall@5 |
+|---|---:|---:|
+| BM25 | 100% | **100%** |
+| MiniLM dense | 14.6% | 4.0% |
+| E5 dense | 64.0% | 55.6% |
+| MiniLM RRF 5 / 20 / 60 | 100 / 94.6 / 78.4% | 78.6 / 53.6 / 23.6% |
+| E5 RRF 5 / 20 / 60 | 100 / 99.8 / 97.0% | 96.6 / 93.0 / 90.6% |
+
+Every method rejected 0/200 absent queries before gating and 200/200 afterward. BM25 remains the default. Exact identifiers make this task unusually favourable to lexical search. These results do not establish general question rejection or citation quality. [Evaluation code](research/retrieval_calibration.py)
+
+On three synthetic English invoices, the [VLM guard](research/vlm_guard_results.json) improved correct decisions from 2/3 to 3/3. It preserved totals 138.00 and 56.70 and abstained when 8.00 was tax only. This small diagnostic cannot estimate production accuracy.
+
+Private Kaggle CPU runs were `aravision-ocr-69648c0` and `aravision-index-69648c0`. [Reproduction and limitations](docs/BENCHMARKS.md) · [Research tests](research/README.md)
+
+**Still unverified** — independent Arabic and English CER, real-document field accuracy, general citation precision and unsupported answers, high-resolution PDF memory use, scanner endurance and physical-device performance. Phone QA is deferred until handoff.
+
 ## Architecture Overview
+
+```mermaid
+flowchart TD
+    A[CameraX or imported page] --> B[Page detection and image processing]
+    B --> C[Local document library]
+    C --> D[Optional Tesseract OCR]
+    D --> E[Field extraction and review]
+    E --> F[CSV or JSON export]
+    D --> G[Room and SQLite FTS5]
+    G --> H[Scoped BM25 retrieval]
+    H --> I[Answer with page references or abstention]
+    C --> J[Optional local AraDegDoc inference]
+    J --> E
+    C --> K[PDF editing and export]
+```
+
 
 | Module | Responsibility |
 |---|---|
@@ -128,11 +197,15 @@ Zero model weights are committed to Git or bundled inside the APK. All packs are
 
 ## License & Attribution
 
-- **App Source Code:** Licensed under **`Apache-2.0`** ([LICENSE](LICENSE)).
+- **App Source Code:** Licensed under **`Apache-2.0`** ([LICENSE](https://www.apache.org/licenses/LICENSE-2.0)).
 - **Standalone `YOLO11n-seg` OTA Weights:** Distributed separately via Hugging Face ([`tahadhiab/aravision-yolo11n-doc-seg-ncnn`](https://huggingface.co/tahadhiab/aravision-yolo11n-doc-seg-ncnn)) under **`AGPL-3.0`** (Ultralytics). Not bundled in Git or the APK.
 - See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete dependency and model license audit.
 
 ---
+
+## Development disclosure
+
+OpenAI Codex assisted with implementation, test design, analysis and documentation. The linked runs and result files identify which checks were executed. Physical-device acceptance is deferred.
 
 ## Documentation
 

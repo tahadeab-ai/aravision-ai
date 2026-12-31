@@ -73,6 +73,14 @@ class AraDegDocRuntimeTest {
         assertEquals("ok-output", output)
         assertFalse("Temp image file must be deleted in finally", tempFile.exists())
 
+        val partial = File.createTempFile("vlm-img-overflow-", ".jpg")
+        val failure = runCatching {
+            AraDegDocRuntime.awaitProcess(ProcessBuilder(echoCmd).start(), 10L, partial, maxBytes = 2)
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals("Incomplete VLM response", failure?.message)
+        assertFalse(partial.exists())
+
         val sleepCmd = if (isWindows) listOf("cmd", "/c", "ping -n 10 127.0.0.1 >nul") else listOf("sh", "-c", "sleep 10")
         var timedOut = false
         val temp2 = File.createTempFile("vlm-img-timeout-", ".jpg")

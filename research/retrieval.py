@@ -26,6 +26,34 @@ def fuse(lexical, semantic, k=60):
     return sorted(scores, key=lambda key: (-scores[key], key))
 
 
+def diagnostics(pairs):
+    """Measure retrieval candidate acceptance, not generated-answer correctness."""
+    result = retrieval_metrics(pairs)
+    negatives, recalls = [], []
+    languages = {"ar": [], "en": []}
+    for gold, pred in pairs:
+        relevant = set(gold["relevant"])
+        ranking = pred["ranking"]
+        if not relevant:
+            negatives.append(bool(ranking))
+            continue
+        recalls.append(len(set(ranking[:1]) & relevant) / len(relevant))
+        language = gold.get("language")
+        if language in languages:
+            languages[language].append(len(set(ranking[:5]) & relevant) / len(relevant))
+
+    def average(values):
+        return sum(values) / len(values) if values else None
+
+    result.update(recall_at_1=average(recalls), answerable=len(recalls), unanswerable=len(negatives),
+                  negative_rejection_rate=average([not value for value in negatives]),
+                  false_candidate_rate=average(negatives),
+                  recall_at_5_ar=average(languages["ar"]), recall_at_5_en=average(languages["en"]))
+    result["recall_at_5_ar_minus_en"] = (
+        result["recall_at_5_ar"] - result["recall_at_5_en"] if all(languages.values()) else None)
+    return result
+
+
 def compare(rows, passages, queries, split):
     validate(rows)
     check(split in ("validation", "test"), "Use a held-out split")
@@ -49,13 +77,13 @@ def compare(rows, passages, queries, split):
         lexical = query["bm25"]
         check(isinstance(lexical, list) and set(lexical) <= set(allowed), "BM25 outside query scope")
         vector = unit(query["vector"])
-        def similarity(pid):
+        def similarity(pid, vector=vector):
             check(len(index[pid]) == len(vector), "Dimension mismatch")
             return math.fsum(x * y for x, y in zip(vector, index[pid]))
         semantic = sorted(allowed, key=lambda pid: (-similarity(pid), pid))
         for name, ranking in (("bm25", lexical), ("cosine", semantic), ("rrf", fuse(lexical, semantic))):
             pairs[name].append((gold, {"ranking": ranking}))
-    return {name: retrieval_metrics(group) for name, group in pairs.items()}
+    return {name: diagnostics(group) for name, group in pairs.items()}
 
 
 if __name__ == "__main__":

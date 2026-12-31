@@ -359,8 +359,10 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
             TextButton(enabled=task==null && question.isNotBlank(), onClick={
                 execute {
                     val bytes = withRaster { it.modelBytes() }
-                    askAnswer = if(vlmRuntime.canRunVlm()) {
-                        vlmRuntime.askDocument(bytes, question)
+                    askAnswer = printedTotal(question, ctx.getString(R.string.total_review)) {
+                        result.ifBlank { if (vlmRuntime.canRunVlm()) kotlinx.coroutines.runInterruptible { vlmRuntime.ocr(bytes) } else "" }
+                    } ?: if(vlmRuntime.canRunVlm()) {
+                        kotlinx.coroutines.runInterruptible { vlmRuntime.askDocument(bytes, question) }
                     } else {
                         ai.tahadeab.aravision.core.inference.summarizeLocal("$question\n$result")
                     }

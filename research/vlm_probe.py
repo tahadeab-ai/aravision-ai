@@ -33,6 +33,52 @@ def asset(url, expected):
     return path
 
 
+FIXTURES = (("120.00", "18.00", "138.00"), ("54.00", "2.70", "56.70"), ("80.00", "8.00", None))
+AMOUNT = r"[0-9]{1,12}\.[0-9]{2}"
+TOTAL = re.compile(rf"(?:grand\s+)?total\s*[:=]?\s*({AMOUNT})", re.I)
+
+
+def verify_total(candidate, transcript):
+    """Strict English smoke-test guard. Never infer a value from the reference."""
+    if len(transcript) > 2048 or len(transcript.splitlines()) > 24:
+        return None, "REQUIRES_REVIEW"
+    values = set()
+    for line in transcript.splitlines():
+        line = line.strip()
+        if match := TOTAL.fullmatch(line):
+            values.add(match[1])
+        elif re.search(r"\btotal\b", line, re.I):
+            return None, "REQUIRES_REVIEW"
+    if len(values) > 1:
+        return None, "CONFLICT"
+    if not values:
+        return None, "NOT_FOUND" if candidate == "NONE" and transcript.strip() else "REQUIRES_REVIEW"
+    if not re.fullmatch(AMOUNT, candidate) or candidate not in values:
+        return None, "REQUIRES_REVIEW"
+    return candidate, "FOUND"
+
+
+def evaluate(expected, response, transcript):
+    value, status = verify_total(response, transcript)
+    return dict(expected=expected or "NONE", response=response[:300], exact=response == (expected or "NONE"),
+                guarded=value, status=status, guarded_exact=value == expected,
+                requires_review=status != "FOUND")
+
+
+def summarize(rows):
+    missing = [r for r in rows if r["expected"] == "NONE"]
+    present = [r for r in rows if r["expected"] != "NONE"]
+    return dict(samples=len(rows), missing=len(missing), present=len(present),
+                raw_exact=sum(r["exact"] for r in rows),
+                guarded_exact=sum(r["guarded_exact"] for r in rows),
+                raw_false_answers=sum(r["response"] != "NONE" for r in missing),
+                guarded_false_answers=sum(r["guarded"] is not None for r in missing),
+                guarded_missed_present=sum(r["guarded"] is None for r in present),
+                review_count=sum(r["requires_review"] for r in rows),
+                verification="Separate unconditioned transcription prompt, same model. Errors may correlate.",
+                scope="Synthetic English CPU smoke test. Guarded exact scores null as abstention on missing fields.")
+
+
 def main():
     from PIL import Image, ImageDraw, ImageFont
 
@@ -51,9 +97,7 @@ def main():
                  "b556f18de1239d806dd91fea86df385d17951a682e6455e5b1e75554c7eb1bf2")
     rows = []
     font = ImageFont.load_default(size=30)
-    for i, (subtotal, tax, total) in enumerate([("120.00", "18.00", "138.00"),
-                                                ("54.00", "2.70", "56.70"),
-                                                ("80.00", "8.00", None)]):
+    for i, (subtotal, tax, total) in enumerate(FIXTURES):
         image = Image.new("RGB", (640, 384), "white")
         text = f"INVOICE  No. {721+i}\n\nSubtotal     {subtotal}\nTax             {tax}"
         if total:
@@ -61,19 +105,29 @@ def main():
         ImageDraw.Draw(image).multiline_text((45, 35), text, font=font, fill="black", spacing=12)
         path = ROOT / "fixture.png"
         image.save(path)
-        start = time.perf_counter()
-        run = subprocess.run([exe, "-m", model, "--mmproj", proj, "--image", path,
-                              "--jinja", "--chat-template", TEMPLATE,
-                              "-p", "Read only the printed TOTAL. Output only the decimal number or NONE if missing. Do not calculate.",
-                              "-n", "32", "--temp", "0.0", "-t", "2"],
-                             env=env, text=True, capture_output=True, timeout=240)
-        if run.returncode:
-            raise RuntimeError(run.stderr[-800:])
-        output = re.sub(r"\x1b\[[0-9;]*m", "", run.stdout).strip()
-        rows.append(dict(expected=total or "NONE", response=output[:300],
-                         exact=output == (total or "NONE"), seconds=time.perf_counter()-start))
+
+        def infer(prompt, budget):
+            start = time.perf_counter()
+            run = subprocess.run([exe, "-m", model, "--mmproj", proj, "--image", path,
+                                  "--jinja", "--chat-template", TEMPLATE,
+                                  "-p", prompt, "-n", str(budget), "--temp", "0.0", "-t", "2"],
+                                 env=env, text=True, capture_output=True, timeout=240)
+            if run.returncode:
+                raise RuntimeError(run.stderr[-800:])
+            output = re.sub(r"\x1b\[[0-9;]*m", "", run.stdout).strip()
+            return output, time.perf_counter() - start
+
+        response, elapsed = infer(
+            "Read only the printed TOTAL. Output only the decimal number or NONE if missing. Do not calculate.", 32)
+        transcript, verification_seconds = infer(
+            "Transcribe the visible text exactly, one printed line per line. Do not add or calculate anything.", 128)
+        row = evaluate(total, response, transcript)
+        row.update(seconds=elapsed, verification_seconds=verification_seconds,
+                   transcription=transcript[:2048], image_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        rows.append(row)
         print(rows[-1], flush=True)
         Path("vlm.json").write_text(json.dumps(rows, indent=2))
+        Path("vlm_metrics.json").write_text(json.dumps(summarize(rows), indent=2))
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ internal fun checkPdf(cache:File) {
         val target=File(dir,"result.pdf")
         fun verify(options:PdfOptions,w:Int,h:Int,vararg colors:Int) {
             val progress=mutableListOf<Int>()
-            createPdf(target,pages.take(colors.size),options,::decode,progress={progress.add(it)})
+            createPdf(target,List(colors.size) { pages[it % pages.size] },options,::decode,progress={progress.add(it)})
             check(progress==(1..colors.size).toList())
             val reader=ReadingSession(target)
             reader.use {
@@ -60,6 +60,8 @@ internal fun checkPdf(cache:File) {
             }
             check(target.delete())
         }
+        // Exercise export, reopen, progress and every rendered page with bounded fixtures.
+        verify(PdfOptions(Paper.ORIGINAL),160,80,*IntArray(100) { if (it % 2 == 0) Color.BLUE else Color.RED })
         verify(PdfOptions(Paper.ORIGINAL),160,80,Color.BLUE)
         verify(PdfOptions(orientation=Orientation.PORTRAIT,margin=18),595,842,Color.BLUE,Color.RED)
         verify(PdfOptions(Paper.LETTER,Orientation.LANDSCAPE,true,24),792,612,Color.BLUE,Color.RED)

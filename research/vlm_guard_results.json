@@ -1,0 +1,41 @@
+[
+  {
+    "expected": "138.00",
+    "response": "138.00",
+    "exact": true,
+    "guarded": "138.00",
+    "status": "FOUND",
+    "guarded_exact": true,
+    "requires_review": false,
+    "seconds": 30.480986983000093,
+    "verification_seconds": 32.75116773400009,
+    "transcription": "INVOICE No. 721\nSubtotal  120.00\nTax       18.00\nTOTAL    138.00",
+    "image_sha256": "060cb613cb17f7a654077bb071c47dff6e56473078d9892d51d1ac62c6e52c59"
+  },
+  {
+    "expected": "56.70",
+    "response": "56.70",
+    "exact": true,
+    "guarded": "56.70",
+    "status": "FOUND",
+    "guarded_exact": true,
+    "requires_review": false,
+    "seconds": 29.246901493999985,
+    "verification_seconds": 32.30982587400001,
+    "transcription": "INVOICE No. 722\nSubtotal  54.00\nTax       2.70\nTOTAL    56.70",
+    "image_sha256": "3be9b19dd0327b8c673da570d254f7a01dbe87da7f0055c0a3eb21b761ffa328"
+  },
+  {
+    "expected": "NONE",
+    "response": "8.00",
+    "exact": false,
+    "guarded": null,
+    "status": "REQUIRES_REVIEW",
+    "guarded_exact": true,
+    "requires_review": true,
+    "seconds": 29.12954833799995,
+    "verification_seconds": 31.32058125499998,
+    "transcription": "INVOICE No.723\nSubtotal  80.00\nTax        8.00",
+    "image_sha256": "1b24d0846eed6e7e55888e975c9c3aa3a736f5fe9c97a0565bb3d442e2b02019"
+  }
+]

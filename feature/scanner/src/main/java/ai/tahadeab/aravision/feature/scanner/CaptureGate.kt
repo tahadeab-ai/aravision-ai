@@ -6,6 +6,12 @@ import ai.tahadeab.aravision.core.opencv.QualityAdvisor
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+// The expiry budget includes inference and delivery to the main thread.
+internal fun overlayLifetimeMs(startNanos: Long, nowNanos: Long): Long {
+    val age = nowNanos - startNanos
+    return if (age in 0L until 350_000_000L) (350_000_000L - age) / 1_000_000L else 0L
+}
+
 internal enum class Phase { SEARCHING, DETECTED, STABILIZING, READY, CAPTURING, PROCESSING, COOLDOWN, RECOVERY }
 
 internal data class Thresholds(
@@ -158,9 +164,15 @@ internal class CaptureGate(private val t:Thresholds=Thresholds()){
     fun frame(r:Reading?,now:Long):Boolean {
         if(phase==Phase.CAPTURING || phase==Phase.PROCESSING)return false
         val prior=last
-        if(prior!=null && now<=prior)return false
+        if(prior!=null && now<=prior){
+            // Replayed timestamps cannot contribute to a hold or prove page removal.
+            missing=null
+            reset(if(locked) Phase.COOLDOWN else Phase.SEARCHING)
+            return false
+        }
         last=now
         if(prior!=null && now-prior>t.gapMs){
+            attempt=null
             missing=null
             reset(if(locked) Phase.COOLDOWN else Phase.SEARCHING)
         }

@@ -1,0 +1,134 @@
+{
+  "tahadhiab/aravision-ocr-717fff5": {
+    "3": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.0,
+      "normalized_macro_f1": 0.0,
+      "total_f1": 0.0,
+      "p95_ms": 960.154977000002
+    },
+    "4": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.0,
+      "normalized_macro_f1": 0.0,
+      "total_f1": 0.0,
+      "p95_ms": 990.9526380000102
+    },
+    "6": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.0,
+      "normalized_macro_f1": 0.0,
+      "total_f1": 0.0,
+      "p95_ms": 1334.6217569999794
+    },
+    "11": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.0,
+      "normalized_macro_f1": 0.0,
+      "total_f1": 0.0,
+      "p95_ms": 1085.5452890000379
+    }
+  },
+  "tahadhiab/aravision-ocr-462c4c6": {
+    "3": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.3702614594762107,
+      "normalized_macro_f1": 0.3804829245528717,
+      "total_f1": 0.421259842519685,
+      "p95_ms": 1507.1874750000234
+    },
+    "4": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.3663215143119034,
+      "normalized_macro_f1": 0.3773012440416331,
+      "total_f1": 0.4251968503937008,
+      "p95_ms": 1497.9064830000084
+    },
+    "6": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.19113055796166858,
+      "normalized_macro_f1": 0.23580736404531877,
+      "total_f1": 0.18840579710144928,
+      "p95_ms": 2049.9676809999983
+    },
+    "11": {
+      "rows": 368,
+      "groups": 92,
+      "failures": 0,
+      "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+      "engine": "tesseract 5.3.4",
+      "pins": {
+        "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
+        "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      },
+      "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+      "raw_macro_f1": 0.39107688811574354,
+      "normalized_macro_f1": 0.44322920599653826,
+      "total_f1": 0.4419047619047619,
+      "p95_ms": 1679.3332149999856
+    }
+  }
+}
