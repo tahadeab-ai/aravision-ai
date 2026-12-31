@@ -35,3 +35,16 @@ An unchanged second sync encoded zero pages for each model. Dense ranking recove
 ## Release gates
 
 The v1.2.0 APK is 38,454,208 bytes. That measurement applies only to the signed baseline. Verify the candidate independently. No physical Android device was attached. Open gates include Arabic/English clean CER ≤5%/3%, field macro F1 ≥90%, real Recall@5 ≥90%, citation precision ≥95%, unsupported answers ≤5%, rejection ≥90%, camera P95 ≤150 ms, 30-minute capture, 100-page PDF memory and recovery without data loss. See [device procedures](T28_QA.md), [performance](PERFORMANCE.md) and [execution state](EXECUTION_STATE.md). No production readiness claim follows from these diagnostic runs.
+
+## Bilingual receipt extraction on Kaggle CPU
+
+Each mode processed the same 368 synthetic validation images from 92 groups. The first parser (717fff5) scored zero macro F1 across all modes. Inspection revealed values preceding bilingual labels and invisible direction marks. After adapting the parser (462c4c6), the [paired results](../research/ocr_results.json) were as follows.
+
+| Tesseract PSM | Raw macro F1 | Normalized macro F1 | Normalized total F1 | p95 ms |
+|---|---:|---:|---:|---:|
+| 3 | 0.3703 | 0.3805 | 0.4213 | 1507 |
+| 4 | 0.3663 | 0.3773 | 0.4252 | 1498 |
+| 6 | 0.1911 | 0.2358 | 0.1884 | 2050 |
+| 11 | 0.3911 | 0.4432 | 0.4419 | 1679 |
+
+PSM 11 led on normalized macro F1. Validation examples informed parser changes, so independent testing remains necessary. These Python field scores measure extraction after OCR. They do not establish character accuracy, Kotlin parity or phone latency. Keep manual review enabled.
