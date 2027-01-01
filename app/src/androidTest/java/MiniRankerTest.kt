@@ -10,6 +10,9 @@ class MiniRankerTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         check(ctx.packageName.endsWith(".emulator"))
         val root = MiniFiles.root(ctx.noBackupFilesDir)
+        check(root.canonicalFile == root.absoluteFile) { "Unexpected model directory alias" }
+        check(File(root, "model.onnx").length() == 118412398L) { "Model length mismatch" }
+        check(File(root, "tokenizer.json").length() == 9081518L) { "Tokenizer length mismatch" }
         val query = "تاريخ استحقاق الفاتورة"
         val pages = listOf("a" to query, "b" to "The garden is full of trees", "c" to "Invoice due date")
         val started = android.os.SystemClock.elapsedRealtime()

@@ -10,6 +10,7 @@ fetch() {
     echo "$4  $tmp" | sha256sum -c -
     adb push "$tmp" "/data/local/tmp/$1"
     adb shell "cat /data/local/tmp/$1 | run-as $pkg sh -c 'cat > no_backup/mini/$1'"
+    adb shell run-as "$pkg" sha256sum "no_backup/mini/$1" | grep -F "$4"
 }
 fetch tokenizer.json tokenizer.json 9081518 2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8
 fetch model.onnx onnx/model_qint8_arm64.onnx 118412398 783fea82d71a58179b830a4dbd2d58447e640609e98eedf9ffa12622d375a672

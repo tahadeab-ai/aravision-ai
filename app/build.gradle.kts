@@ -45,7 +45,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if(emulatorTest) "x86_64" else "arm64-v8a" }
     }
-    packaging { jniLibs {
+    packaging {
+        dex { useLegacyPackaging = true }
+        jniLibs {
         useLegacyPackaging = true
         if(!emulatorTest) excludes += setOf("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
     } }
@@ -53,6 +55,7 @@ android {
         getByName("debug") {
             applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview23"
             if (!emulatorTest) {
+                isShrinkResources = true
                 isMinifyEnabled = true
                 proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             }

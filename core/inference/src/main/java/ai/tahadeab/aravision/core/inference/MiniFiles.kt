@@ -25,7 +25,7 @@ object MiniFiles {
     private val writer = this
     @Volatile private var writing = false
 
-    fun root(noBackupFilesDir: File) = File(noBackupFilesDir, "mini")
+    fun root(noBackupFilesDir: File) = File(noBackupFilesDir.canonicalFile, "mini")
 
     private fun path(root: File, name: String): File = File(root, name).also {
         check(it.canonicalFile == it.absoluteFile)
