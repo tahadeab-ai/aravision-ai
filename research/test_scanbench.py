@@ -5,10 +5,17 @@ from tempfile import TemporaryDirectory
 
 from metrics import distance, extraction, mask_iou, ocr, quad_iou, rag, scan
 from scanbench import evaluate, grouped_split, load, validate
-from validation_ocr import score
+from validation_ocr import consensus, score
 
 
 class MetricsTest(unittest.TestCase):
+    def test_consensus_keeps_reading_and_rejects_ties(self):
+        readings = ["Total: ١٢.٥٠", "Total: 12.50", "Total: 19.50"]
+        self.assertEqual(consensus(readings)["total_raw"], "١٢.٥٠")
+        self.assertNotIn("total_raw", consensus(readings[1:]))
+        self.assertEqual(consensus(["", "Tax: 1.00"]), {})
+
+
     def test_duplicate_components_split_before_labels(self):
         rows = {k: {"source_ids": [k], "session_id": k, "duplicate_group_id": k} for k in "abcde"}
         rows["a"]["duplicate_group_id"] = "b"

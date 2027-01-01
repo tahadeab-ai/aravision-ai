@@ -68,3 +68,19 @@ Private Kaggle CPU script aravision-clean-0744a22 versions 2 and 3. Run clean_pr
 | English | 0/820 | 0/820 | 0/122 |
 
 Changing segmentation reduced Arabic character edits without reducing word edits. The comparison reuses the same lines, with one font and no camera distortion. It does not certify independent real-world accuracy or justify switching full-page receipt OCR to PSM 6.
+
+## Field voting experiment
+
+Run validation_ocr.py with ARAVISION_PSM=vote to compare Tesseract modes 11, 3 and 4 per image. Each mode supplies at most one reading per field. Ignore missing readings, keep the most frequent normalized value and abstain on ties. One uncontested reading is sufficient. Raw output preserves the first matching form in mode order.
+
+Kaggle CPU runs aravision-ocr-69648c0 and aravision-vote-556f833 used 368 synthetic validation images from 92 groups with zero failed OCR calls. [Paired aggregate results](ocr_vote_results.json) use normalized F1.
+
+| Field | PSM 11 | Vote |
+|---|---:|---:|
+| Date | 38.77% | 38.44% |
+| Document ID | 30.70% | 21.25% |
+| Total | 44.19% | 44.99% |
+| Vendor | 64.90% | 65.35% |
+| Macro | 44.64% | 42.51% |
+
+Retain PSM 11 as the stronger research baseline. Minor gains on vendor and total do not compensate for the ID regression. The vote calls three processes per image. Different worker scheduling between runs prevents a controlled latency comparison. No production OCR change.
