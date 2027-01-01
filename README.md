@@ -213,3 +213,7 @@ OpenAI Codex assisted with implementation, test design, analysis and documentati
 - [Performance Benchmarks](docs/PERFORMANCE.md)
 - [Privacy Policy](PRIVACY.md)
 - [Third-Party License Notices](THIRD_PARTY_NOTICES.md)
+
+---
+
+**Author:** Taha Dhiab (`tahadeab60@gmail.com`) · [GitHub](https://github.com/tahadeab-ai) · [Hugging Face](https://huggingface.co/tahadhiab) · [LinkedIn](https://www.linkedin.com/in/taha-dhiab)
