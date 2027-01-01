@@ -4,6 +4,11 @@ on:
     branches: [feat/aravision-v2-production, main, feat/v0.3.0-glass-ncnn-ota, feat/v0.4.0-ai-studio-polish, feat/v0.5.0-hybrid-ai-studio, feat/v0.6.0-camscanner-plus-ai, fix/v0.6.1-p0-stability-and-v110]
   pull_request:
   workflow_dispatch:
+    inputs:
+      scanner_endurance:
+        description: Monitor the emulated scanner for 30 minutes
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -149,7 +154,7 @@ jobs:
       - run: bash scripts/sign-test.sh
   runtime:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: ${{ inputs.scanner_endurance && 70 || 35 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -180,7 +185,7 @@ jobs:
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front none
-          script: timeout 17m bash scripts/runtime.sh
+          script: timeout ${{ inputs.scanner_endurance && '50m' || '17m' }} bash scripts/runtime.sh ${{ inputs.scanner_endurance && 'endurance' || 'normal' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -492,6 +492,23 @@ class RuntimeNavigationTest {
             visible("Close")!=null && visible("Allow camera")==null
         trace("live-start")
         liveWait("streaming shutter"){ready()}
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("endurance") == "true") {
+            val started = android.os.SystemClock.elapsedRealtime()
+            var nextSample = started
+            android.util.Log.i("AraEndurance", "begin")
+            while (android.os.SystemClock.elapsedRealtime() - started < 1_800_000L) {
+                Thread.sleep(1000)
+                ui.mainClock.advanceTimeBy(48)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now >= nextSample) {
+                    check(ready()) { "Scanner controls unavailable after ${now - started} ms" }
+                    android.util.Log.i("AraEndurance", "elapsedMs=${now-started} pssKiB=${android.os.Debug.getPss()}")
+                    nextSample += 30_000L
+                }
+            }
+            check(ready())
+            android.util.Log.i("AraEndurance", "end")
+        }
         check(control("Gallery").isClickable)
         if(visible("Flash")!=null){
             click("Flash")

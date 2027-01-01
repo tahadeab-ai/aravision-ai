@@ -45,7 +45,18 @@ fi
 # Preserve independent navigation evidence even when the studio check failed.
 adb shell setprop log.tag.AraVisionCV DEBUG
 status=0
-for attempt in 1 2; do
+navigation_timeout=270
+endurance=false
+attempts=(1 2)
+if [[ "${1:-normal}" == endurance ]]; then
+    navigation_timeout=2160
+    endurance=true
+    attempts=(1)
+    adb logcat -T 1 -v epoch -s AraVisionCV:D AraEndurance:I > runtime-evidence/endurance.log &
+    logger_pid=$!
+    trap 'kill "$logger_pid" 2>/dev/null || true' EXIT
+fi
+for attempt in "${attempts[@]}"; do
     adb shell pm clear "$pkg"
     status=0
     (
@@ -56,7 +67,7 @@ for attempt in 1 2; do
         adb logcat -d -v raw -s AndroidRuntime:E TestRunner:E | grep -E 'Exception|Error|RuntimeNavigationTest.kt' | tail -18 || true
     ) &
     probe=$!
-    timeout 270 adb shell am instrument -w -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
+    timeout "$navigation_timeout" adb shell am instrument -w -e endurance "$endurance" -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
     kill "$probe" 2>/dev/null || true
     wait "$probe" 2>/dev/null || true
     adb logcat -d -v raw -s AraUiTest:I | tail -65
@@ -67,6 +78,10 @@ for attempt in 1 2; do
     adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true
     adb exec-out screencap -p > "runtime-evidence/attempt-$attempt.png"
 done
+if [[ "$endurance" == true && "$status" == 0 ]]; then
+    python3 scripts/check_endurance.py runtime-evidence/endurance.log > runtime-evidence/endurance.txt
+    cat runtime-evidence/endurance.txt
+fi
 grep -q 'OK (2 tests)' "$RUNNER_TEMP/runtime.log" || status=1
 if [ "$status" -ne 0 ]; then
     adb exec-out screencap -p > runtime-evidence/emulator-failure.png
