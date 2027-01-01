@@ -83,7 +83,48 @@ Review extracted values before export. [Verification status](docs/EXECUTION_STAT
 
 [PR #39](https://github.com/tahadeab-ai/aravision-ai/pull/39) adds field provenance, conservative receipt parsing and cancellation safeguards. These changes are outside the signed download above. See the [technical report](docs/BENCHMARKS.md) for synthetic results, failure cases and unverified release criteria.
 
-### Android verification · 69648c0
+### Reliability and export tests · اختبارات الاستقرار والتصدير
+
+[PR #40](https://github.com/tahadeab-ai/aravision-ai/pull/40) · [Android evidence at 885ad42](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53092002935) · [Secret scan](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53092002932)
+
+نجحت اختبارات تصدير الملفات واستعادتها على المحاكي. استخدم اختبار PDF صفحة اصطناعية مكررة، وتبقى اختبارات الهاتف الفعلي مؤجّلة.
+
+| Check | Result and scope |
+|---|---|
+| CI | Build, crop, emulator and Gitleaks passed. Seven Gradle reports recorded **170 tests, 0 failures, 0 skipped**. Unsigned APK size was 38,411,181 bytes. |
+| 100-page PDF | Repeated a 1536 × 2048 bilingual JPEG. Cancellation after five pages left no partial output. Retry exported all pages in **6.220 s**. The low-memory reader rendered every page in **4.759 s**. |
+| Memory and file size | Highest sampled process PSS was 159,643 KiB (155.9 MiB). The reader cache stayed within 8 MiB. Output was 36,397,335 bytes. Sampling can miss short peaks. |
+| Export integrity | Reopened UTF-8 notes and OCR text, bilingual DOCX with RTL markup, invoice CSV and JSON, and receipt CSV. Verified page order, image revisions and OCR changes invalidate stale workflow inputs. |
+| Recovery | Simulated revoked access and a full destination, rejected a partial backup and checked repeated startup recovery against source, database and settings invariants. |
+| Scanner and search | The book preview reached the next page after removing a redundant enhancement pass. Duplicate invoice identifiers and dates across documents cause abstention. |
+| Research | 32 Python tests passed, including normalized field voting and rejection of ties. Two additional endurance parser tests cover complete logs, interrupted runs, missing samples and stalls. |
+
+These checks cover individual paths. Full UI coverage of all ten workflows and heterogeneous high-resolution documents remains open. [PDF test](app/src/androidTest/java/PerformanceTest.kt) · [Export tests](app/src/androidTest/java/OrganizationTest.kt) · [Recovery tests](app/src/androidTest/java/BackupTest.kt)
+
+### Scanner endurance · استقرار الماسح
+
+[30-minute run at 2470372](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53094757581/job/164414148410) · [Analyzer log checks](scripts/check_endurance.py)
+
+The Android 12 emulator kept the scanner preview open for **1,800.223 seconds**. All 61 sampled control checks passed. The analyzer logged **15,682 frames** with a longest gap of 231 ms. P95 analysis time was **73.803 ms**. The gap measures time between completed samples, while analysis time measures work on a frame.
+
+| Process memory (PSS) | Start | Highest sample | Last sample |
+|---|---:|---:|---:|
+| KiB | 191,167 | 199,504 | 197,218 |
+
+To repeat, run **Android M2** manually on a branch containing this test and enable **Monitor the emulated scanner for 30 minutes**. Inspect `runtime-evidence/endurance.txt`. Normal PR checks skip the extended interval. This measures continuous preview with an emulated rear camera. Physical camera quality, repeated captures, battery cost and thermal throttling remain unverified.
+
+### Clean printed text · دقة قراءة النصوص المطبوعة
+
+Each language used 12 synthetic phrases rendered at two sizes in one font. Lower character error rate (CER) and word error rate (WER) are better. [Paired Kaggle CPU results](research/clean_print_results.json) · [Method](research/OCR_VALIDATION.md)
+
+| Language | PSM 7 CER | PSM 6 CER | WER for both modes |
+|---|---:|---:|---:|
+| Arabic | 7.01% (46/656) | **2.90% (19/656)** | 5.66% (6/106) |
+| English | 0/820 | 0/820 | 0/122 |
+
+Arabic character edits fell while word edits stayed unchanged. Clean single lines cannot establish accuracy on photographed documents.
+
+### Earlier Android verification · 69648c0
 
 [Build, crop and emulator run](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52955156186) · [Gitleaks](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52955156126) · [Changes](https://github.com/tahadeab-ai/aravision-ai/pull/39/commits)
 
@@ -91,7 +132,7 @@ Review extracted values before export. [Verification status](docs/EXECUTION_STAT
 |---|---|---|
 | Android unit tests | 168 passed, 0 failed, 0 skipped | Seven Gradle reports |
 | Emulator | 3 instrumentation tests passed, 113 PNG captures | Studio and navigation suites, including Arabic RTL and dark mode |
-| PDF round trip | 100 pages exported, reopened and rendered in order | Alternating 160 × 80 images, progress and centre pixels checked. High-resolution scans still need testing. |
+| PDF round trip | 100 pages exported, reopened and rendered in order | Alternating 160 × 80 images, progress and centre pixels checked. See the larger repeated-page test above. |
 | Packaging | 38,408,541 bytes (38.41 MB) | Unsigned CI APK, below the 50 MB target |
 | Startup | 2,804 ms | One cold start on the emulator. No phone latency claim. |
 | Other checks | Crop and Gitleaks passed | An earlier Compose timeout at a031e1e passed on retry. The run linked above passed on its first attempt. |
@@ -109,6 +150,8 @@ Each Kaggle CPU run used the same 368 synthetic validation images in 92 groups p
 | PSM 11 | 44.32% | **44.64%** | 1,687 ms |
 
 All four latest modes completed without process failures. The 90% field target remains open. Validation examples informed these changes. These scores measure the Python extraction pipeline, not character error rate or Android accuracy. Review amounts before export. [Protocol](research/OCR_VALIDATION.md) · [Earlier paired results](research/ocr_results.json)
+
+**Does combining OCR modes help?** On the same 368 images, voting across modes 11, 3 and 4 reduced normalized macro F1 from **44.64% to 42.51%**. Total F1 improved from 44.19% to 44.99%, but document ID F1 fell from 30.70% to 21.25%. We kept PSM 11 as the research baseline and excluded voting from the app. [Aggregate results](research/ocr_vote_results.json) · [Voting rules](research/OCR_VALIDATION.md#field-voting-experiment)
 
 ### Retrieval and answer safeguards
 
@@ -130,7 +173,7 @@ On three synthetic English invoices, the [VLM guard](research/vlm_guard_results.
 
 Private Kaggle CPU runs were `aravision-ocr-69648c0` and `aravision-index-69648c0`. [Reproduction and limitations](docs/BENCHMARKS.md) · [Research tests](research/README.md)
 
-**Still unverified** — independent Arabic and English CER, real-document field accuracy, general citation precision and unsupported answers, high-resolution PDF memory use, scanner endurance and physical-device performance. Phone QA is deferred until handoff.
+**Still unverified** — independent Arabic and English CER, real-document field accuracy, general citation precision and unsupported answers, mixed-document PDF memory use and physical-device performance. Phone QA is deferred until handoff.
 
 ## Architecture Overview
 
