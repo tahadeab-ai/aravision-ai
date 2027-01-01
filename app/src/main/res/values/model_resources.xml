@@ -39,4 +39,6 @@
     <string name="models_required">Download · %1$s</string>
     <string name="models_checking">Checking files…</string>
     <string name="models_verified">Integrity check passed</string>
+    <string name="mini_name">MiniLM · Experimental search</string>
+    <string name="mini_purpose">Download to enable local reranking of existing document matches. Removing this pack restores standard keyword ranking. No document text is uploaded.</string>
 </resources>

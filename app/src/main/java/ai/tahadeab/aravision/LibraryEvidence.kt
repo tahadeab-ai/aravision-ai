@@ -3,6 +3,10 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.core.inference.LibraryRagEngine
 import android.content.Context
+import ai.tahadeab.aravision.core.inference.MiniFiles
+import ai.tahadeab.aravision.core.inference.MiniRanker
+import ai.tahadeab.aravision.core.opencv.NcnnYoloSegDetector
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
 internal fun Context.excludedFromChat(): Set<String> =
@@ -49,7 +53,27 @@ internal suspend fun LibraryDao.libraryEvidence(ctx: Context, query: String, sco
     }
     // Visibility can change while Room loads subsequent batches.
     if (pages.isEmpty()) return pages to chunks
+    val root = MiniFiles.root(ctx.noBackupFilesDir)
+    val ranked = if (pages.size < 2 || !root.isDirectory) chunks else try {
+        withContext(Dispatchers.IO) {
+            val job = currentCoroutineContext().job
+            if (!java.io.File(root, "model.onnx").isFile) return@withContext chunks
+            NcnnYoloSegDetector.releaseActive()
+            val ranks = MiniRanker.ranks(root, query, pages.map { it.id to it.ocrText.orEmpty() }) {
+                job.ensureActive()
+            }
+            chunks.mapIndexed { i, chunk -> chunk.copy(bm25Rank = ranks[i]) }
+        }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        chunks
+    } catch (_: LinkageError) {
+        chunks
+    } catch (_: OutOfMemoryError) {
+        chunks
+    }
     val hiddenNow = ctx.excludedFromChat()
     val eligible = activeDocuments(pages.map { it.documentId }.distinct()).map { it.id }.toSet() - hiddenNow
-    return pages.filter { it.documentId in eligible } to chunks.filter { it.documentId in eligible }
+    return pages.filter { it.documentId in eligible } to ranked.filter { it.documentId in eligible }
 }

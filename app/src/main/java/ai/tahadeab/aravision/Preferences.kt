@@ -584,6 +584,87 @@ private fun BenchmarkCard() {
 }
 
 @Composable
+private fun MiniPackCard(wifiOnly: Boolean, refresh: Int, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val root = remember(context) { MiniFiles.root(context.noBackupFilesDir) }
+    val scope = rememberCoroutineScope()
+    var bytes by remember { mutableLongStateOf(0L) }
+    var verified by remember { mutableStateOf(false) }
+    var task by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var checking by remember { mutableStateOf(true) }
+    var removing by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var message by remember { mutableIntStateOf(0) }
+    LaunchedEffect(task, refresh) {
+        if (task != null) return@LaunchedEffect
+        checking = true
+        try {
+            val state = withContext(Dispatchers.IO) { MiniFiles.bytes(root) to MiniFiles.verified(root) }
+            bytes = state.first
+            verified = state.second
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { verified = false; message = R.string.models_unknown }
+        finally { checking = false }
+    }
+    fun transfer(remove: Boolean) {
+        if (task != null || checking || (!remove && !networkAllowed(context, wifiOnly))) return
+        message = 0
+        removing = remove
+        verified = false
+        task = scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (remove) MiniFiles.delete(root)
+                    else MiniFiles.install(root, coroutineContext.job) { bytes = it }
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                message = R.string.models_paused
+                throw cancel
+            } catch (_: java.io.IOException) {
+                message = if (remove) R.string.models_remove_failed else R.string.model_network
+            } catch (_: Exception) {
+                message = if (remove) R.string.models_remove_failed else R.string.model_invalid
+            } finally {
+                checking = true
+                task = null
+                onChanged()
+            }
+        }
+    }
+    Section(R.string.mini_name, Icons.Default.Search) {
+        Detail(stringResource(R.string.mini_purpose))
+        ModelDetails(MiniFiles.revision.take(8), "INT8 · ONNX · Apache 2.0")
+        Detail(stringResource(R.string.models_sizes,
+            android.text.format.Formatter.formatFileSize(context, bytes),
+            android.text.format.Formatter.formatFileSize(context, MiniFiles.total)))
+        if (message != 0) Detail(stringResource(message))
+        if (task != null) {
+            if (removing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else {
+                LinearProgressIndicator(progress = { (bytes.toFloat() / MiniFiles.total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth())
+                TextButton({ task?.cancel() }) { Text(stringResource(R.string.models_pause)) }
+            }
+        } else if (checking) Detail(stringResource(R.string.models_checking))
+        else {
+            Detail(stringResource(when {
+                verified -> R.string.model_ready
+                bytes > 0 -> R.string.models_partial
+                else -> R.string.models_missing
+            }))
+            if (!verified) OutlinedButton({ transfer(false) }) {
+                Text(stringResource(if (bytes in 1L until MiniFiles.total) R.string.model_partial else R.string.detector_download))
+            }
+            if (bytes > 0) TextButton({ confirm = true }) { Text(stringResource(R.string.detector_delete)) }
+            if (confirm) ConfirmRemoval(stringResource(R.string.mini_name), { confirm = false }) {
+                confirm = false
+                transfer(true)
+            }
+        }
+    }
+}
+
+@Composable
 private fun PackCard(wifiOnly: Boolean, refresh: Int) {
     val context = LocalContext.current
     val executable = remember { File(context.applicationInfo.nativeLibraryDir, "libllama_mtmd.so").canExecute() }
@@ -775,6 +856,7 @@ private fun ModelReadiness() {
         } else Detail(stringResource(R.string.models_unknown))
     }
     PackCard(wifi, refresh)
+    MiniPackCard(wifi, refresh) { refresh++ }
     Section(R.string.models_translation, Icons.Default.Star) {
         Detail(stringResource(R.string.models_translation_hint))
         Detail(stringResource(R.string.models_check_translation))

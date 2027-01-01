@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      mini_probe:
+        description: Verify pinned MiniLM inference on the emulator
+        type: boolean
+        default: false
       scanner_endurance:
         description: Monitor the emulated scanner for 30 minutes
         type: boolean
@@ -185,7 +189,7 @@ jobs:
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front none
-          script: timeout ${{ inputs.scanner_endurance && '50m' || '17m' }} bash scripts/runtime.sh ${{ inputs.scanner_endurance && 'endurance' || 'normal' }}
+          script: timeout ${{ inputs.scanner_endurance && '50m' || '17m' }} bash scripts/runtime.sh ${{ inputs.scanner_endurance && 'endurance' || 'normal' }} ${{ inputs.mini_probe && 'mini' || 'offline' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

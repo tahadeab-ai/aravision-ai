@@ -17,6 +17,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     testImplementation("junit:junit:4.13.2")
     implementation(project(":core:common"))
     implementation("com.google.mlkit:translate:17.0.3")

@@ -39,4 +39,6 @@
     <string name="models_required">تنزيل · %1$s</string>
     <string name="models_checking">جارٍ فحص الملفات…</string>
     <string name="models_verified">اكتمل فحص السلامة بنجاح</string>
+    <string name="mini_name">MiniLM · بحث تجريبي</string>
+    <string name="mini_purpose">نزّل الحزمة لإعادة ترتيب نتائج البحث الحالية محليًا. عند حذف الحزمة يعود الترتيب بالكلمات المفتاحية. لا تُرفع نصوص المستندات.</string>
 </resources>
