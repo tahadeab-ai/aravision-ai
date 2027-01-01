@@ -61,6 +61,8 @@ internal suspend fun LibraryDao.libraryEvidence(ctx: Context, query: String, sco
             NcnnYoloSegDetector.releaseActive()
             val ranks = MiniRanker.ranks(root, query, pages.map { it.id to it.ocrText.orEmpty() }) {
                 job.ensureActive()
+                val hidden = ctx.excludedFromChat()
+                check(pages.none { it.documentId in hidden })
             }
             chunks.mapIndexed { i, chunk -> chunk.copy(bm25Rank = ranks[i]) }
         }

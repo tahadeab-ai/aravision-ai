@@ -55,6 +55,8 @@ android {
         getByName("debug") {
             applicationIdSuffix = if(emulatorTest) ".emulator" else ".preview23"
             if (!emulatorTest) {
+                // Enable full R8 optimization only for the distributed CI preview.
+                if (providers.gradleProperty("ciPreview").orNull == "true") isDebuggable = false
                 isShrinkResources = true
                 isMinifyEnabled = true
                 proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

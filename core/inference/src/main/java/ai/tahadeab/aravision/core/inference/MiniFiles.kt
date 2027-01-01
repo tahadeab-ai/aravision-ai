@@ -58,12 +58,16 @@ object MiniFiles {
         false
     }
 
+    fun clearIndex(root: File) = synchronized(writer) {
+        for (suffix in listOf("", "-journal", "-wal", "-shm")) {
+            Files.deleteIfExists(path(root, "index.db" + suffix).toPath())
+        }
+    }
+
     fun delete(root: File) = synchronized(writer) {
         writing = true
         try {
-            for (suffix in listOf("", "-journal", "-wal", "-shm")) {
-                Files.deleteIfExists(path(root, "index.db" + suffix).toPath())
-            }
+            clearIndex(root)
             for (pin in pins) for (suffix in listOf("", ".part")) {
                 Files.deleteIfExists(path(root, pin.local + suffix).toPath())
             }
