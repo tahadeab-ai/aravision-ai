@@ -153,6 +153,22 @@ All four latest modes completed without process failures. The 90% field target r
 
 **Does combining OCR modes help?** On the same 368 images, voting across modes 11, 3 and 4 reduced normalized macro F1 from **44.64% to 42.51%**. Total F1 improved from 44.19% to 44.99%, but document ID F1 fell from 30.70% to 21.25%. We kept PSM 11 as the research baseline and excluded voting from the app. [Aggregate results](research/ocr_vote_results.json) · [Voting rules](research/OCR_VALIDATION.md#field-voting-experiment)
 
+### Optional MiniLM on Android · إعادة ترتيب نتائج البحث محليًا
+
+In the [development branch](https://github.com/tahadeab-ai/aravision-ai/pull/40), open the model manager and download **MiniLM · Experimental search** (127,493,916 bytes). The download enables local reranking. Remove the pack to clear the vector cache and return to BM25. The signed v1.2.0 download predates this feature.
+
+يعمل البحث النصي افتراضيًا. بعد تنزيل الحزمة، يعيد النموذج ترتيب ما يصل إلى 30 صفحة مطابقة على الجهاز. لا يمكنه العثور على صفحات لم تظهر أصلًا في نتائج البحث النصي.
+
+The app verifies the pinned tokenizer and INT8 model, combines keyword and vector ranks, then applies the existing citation checks. The SQLite cache stores vectors and hashed identifiers in private no-backup storage. Moving documents into the vault clears the cache. [Privacy](PRIVACY.md) · [Implementation and reproduction](research/SEMANTIC.md#android-candidate-reranker)
+
+| Check at 3bcb45a | Observation |
+|---|---|
+| [ARM64 packaging](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53109923554/job/164461360969) | Unsigned release **45,048,609 bytes** and optimized CI preview **45,072,004 bytes**. Both passed the 50 MB and 16 KB ELF checks. The CI preview disables debugging for R8 optimization. Local and emulator debugging remain available. |
+| [Android 12 emulator](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53109923554/job/164461361059) | Matched 11 reference tokenization cases, including Arabic digits, mixed scripts, normalization and truncation. Checked cache corruption, OCR revisions, scope, repeat ranking and pack removal. |
+| One synthetic Arabic invoice question and three passages | Cosine similarity was 0.471 for the related English passage and −0.035 for the unrelated one. The first ranking took 1,162 ms. Process PSS sampled afterward was 183,415 KiB. |
+
+The emulator used pre-staged, digest-checked files. This diagnostic does not measure the in-app download, physical ARM64 inference, or real-library accuracy. The larger Kaggle experiments below evaluated separate retrieval methods.
+
 ### Retrieval and answer safeguards
 
 On 32 positive bilingual queries MiniLM reached 100% Recall@5 (MRR 0.958) and E5 reached 87.5% (MRR 0.827). Median SQLite probe times were 9.81 and 11.53 ms respectively. Unchanged pages required no re-encoding. MiniLM still accepted 7 of 8 absent challenge queries. [Index results](research/index_results.json)

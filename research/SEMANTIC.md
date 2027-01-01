@@ -37,7 +37,7 @@ One warm-up followed by 36 sequential queries gave median tokenization, encoding
 
 ## Incremental SQLite diagnostic
 
-Bundle semantic_index.py, semantic_probe.py, retrieval_calibration.py, metrics.py, retrieval.py and scanbench.py together. Run the probe on a private Kaggle CPU with the dependencies above. [Run c6c7e8f](index_results.json) reports separate SQLite timings and unchanged-sync checks. The allowed page set must be refreshed after visibility changes. Keep the experimental index outside production until mobile inference and negative-query calibration pass.
+Bundle semantic_index.py, semantic_probe.py, retrieval_calibration.py, metrics.py, retrieval.py and scanbench.py together. Run the probe on a private Kaggle CPU with the dependencies above. [Run c6c7e8f](index_results.json) reports separate SQLite timings and unchanged-sync checks. The allowed page set must be refreshed after visibility changes. The Python index remains a separate experiment. The Android candidate cache below only reranks FTS matches.
 
 ## Generated invoice stress test
 
@@ -45,4 +45,12 @@ Run `python -X utf8 research/retrieval_calibration.py` for the CPU-only SQLite F
 
 In the local Python run, BM25 returned the correct first candidate for all 500 positives but returned candidates for all 200 negatives. Requiring a unique match for the identifier and date at rank one preserved 500 correct first results and rejected all 200 negatives. This measures a narrow consistency rule. It cannot establish rejection quality for free-form questions, OCR errors, citations or answer generation.
 
-The Kaggle probe also runs dense and reciprocal rank fusion variants with rank constants 5, 20 and 60. For each method it selects a minimum cosine and margin on validation, prioritizing negative rejection, then correct first results, then stricter cutoffs. The margin compares the chosen candidate against the strongest dense alternative. Results for these new variants require a fresh cloud run. Historical results above predate this fixture.
+The Kaggle probe also runs dense and reciprocal rank fusion variants with rank constants 5, 20 and 60. For each method it selects a minimum cosine and margin on validation, prioritizing negative rejection, then correct first results, then stricter cutoffs. The margin compares the chosen candidate against the strongest dense alternative. The [README comparison](../README.md#retrieval-and-answer-safeguards) records the subsequent Kaggle run on 500 answerable questions and 200 absent queries.
+
+## Android candidate reranker
+
+Download the optional MiniLM pack from the model manager. Deleting the pack restores BM25-only ranking. The application retrieves up to 30 eligible FTS pages and combines their BM25 and cosine ranks with reciprocal rank fusion (constant 5, one-based ranks). Exact entity and citation support checks still apply. A query with fewer than two lexical candidates bypasses the model. This cannot retrieve a passage that FTS missed.
+
+The encoder uses one thread, at most 128 tokens including delimiters, unpadded mean pooling and L2 normalization to 384 floats. The input prefix is capped at 4,096 UTF-16 code units. Only the current candidate set is retained in the private SQLite cache. A text change or revision mismatch prevents reuse. There is no background full-library scan. Missing or invalid files and inference errors fall back to the original ranking. Cancellation propagates.
+
+To reproduce the diagnostic, dispatch Android M2 with the MiniLM probe enabled. The runner verifies asset lengths and SHA-256 before copying to the disposable emulator. The tokenizer test compares IDs against Hugging Face reference vectors. The inference test compares an Arabic invoice query with English related and unrelated passages, repeats the lookup and checks model and index removal. The probe uses local files and does not test the in-app network path.
