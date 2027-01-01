@@ -3,6 +3,8 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.core.inference.*
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import ai.tahadeab.aravision.core.database.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class MiniRankerTest {
@@ -26,6 +28,31 @@ class MiniRankerTest {
             android.util.Log.i("AraMini", "coldMs=$elapsed pssKiB=${android.os.Debug.getPss()} relevant=${similarity(2)} unrelated=${similarity(1)}")
         }
         check(MiniRanker.ranks(root, query, pages) {} == ranks)
+        // The Arabic query shares no lexical token with either English page.
+        runBlocking {
+            val db = LibraryDb.open(ctx)
+            try {
+                val dao = db.library()
+                val ids = listOf("invoice", "garden", "private", "archived", "trash")
+                ids.forEachIndexed { i, id ->
+                    val text = when (i) {
+                        0 -> "Invoice due date"
+                        1 -> "The garden is full of trees"
+                        else -> query
+                    }
+                    dao.save(DocumentEntity(id, id, i.toLong(), archived = i == 3, trashed = i == 4),
+                        listOf(PageEntity("page-$id", id, 0, "synthetic-$id", ocrText = text)))
+                }
+                val prefs = ctx.getSharedPreferences("workspace", 0)
+                check(prefs.edit().putStringSet("private_ids", setOf("private")).commit())
+                check(dao.libraryEvidence(ctx, query).first.isEmpty())
+                check(dao.relatedDocument(ctx, query, ids) == "invoice")
+                check(dao.relatedDocument(ctx, query + " 123", ids) == null)
+                check(dao.relatedDocument(ctx, query, ids.drop(1)) == null)
+                check(prefs.edit().putStringSet("private_ids", setOf("private", "invoice")).commit())
+                check(dao.relatedDocument(ctx, query, ids) == null)
+            } finally { db.close() }
+        }
         MiniFiles.delete(root)
         check(!MiniFiles.verified(root) && !File(root, "index.db").exists())
     }

@@ -40,5 +40,9 @@
     <string name="models_checking">Checking files…</string>
     <string name="models_verified">Integrity check passed</string>
     <string name="mini_name">MiniLM · Experimental search</string>
-    <string name="mini_purpose">Download to enable local reranking of existing document matches. Removing this pack restores standard keyword ranking. No document text is uploaded.</string>
+    <string name="mini_purpose">Download to enable local reranking and related document suggestions. Removing this pack restores standard keyword ranking. No document text is uploaded.</string>
+    <string name="related_search">Search by meaning</string>
+    <string name="related_scope">Experimental · up to 64 OCR pages from the current selection. Suggestions may be incorrect.</string>
+    <string name="related_none">No sufficiently distinct match.</string>
+    <string name="related_hit">Possible match · %1$s</string>
 </resources>

@@ -8,6 +8,8 @@ import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
+data class SemanticPage(val id: String, val documentId: String, val body: String)
+
 @Entity(tableName = "documents", indices = [Index("updatedAt"), Index("title"), Index(value = ["trashed", "archived", "updatedAt"])])
 data class DocumentEntity(
     @PrimaryKey val id: String,
@@ -136,6 +138,12 @@ interface LibraryDao {
     suspend fun pagesByIds(ids:List<String>):List<PageEntity>
     @Query("SELECT * FROM documents WHERE id IN (:ids) AND trashed=0 AND archived=0")
     suspend fun activeDocuments(ids:List<String>):List<DocumentEntity>
+    @Query("""SELECT p.id, p.documentId, substr(p.ocrText,1,4096) AS body
+        FROM pages p JOIN documents d ON d.id=p.documentId
+        WHERE d.id IN (:ids) AND d.trashed=0 AND d.archived=0 AND length(trim(p.ocrText))>0
+        ORDER BY p.position, d.updatedAt DESC, p.id LIMIT 64""")
+    suspend fun semanticPages(ids: List<String>): List<SemanticPage>
+
     @Query("SELECT * FROM pages WHERE ocrText IS NOT NULL AND ocrText != '' ORDER BY documentId, position LIMIT :limit")
     suspend fun ocrPages(limit:Int):List<PageEntity>
     @Query("""UPDATE pages SET ocrText=:text, processedByModel=:engine,

@@ -7,11 +7,22 @@ import java.io.File
 import java.nio.LongBuffer
 import kotlin.math.sqrt
 
-/** Rerank bounded FTS matches only. No model or session survives the request. */
+/** Bounded local ranking. No model or session survives the request. */
 object MiniRanker {
     fun ranks(root: File, query: String, candidates: List<Pair<String, String>>,
-              active: () -> Unit): List<Int> = synchronized(MiniFiles) {
+              active: () -> Unit): List<Int> {
         require(candidates.size in 2..30)
+        val scores = similarities(root, query, candidates, active)
+        val dense = scores.indices.sortedByDescending { scores[it] }
+        val order = scores.indices.sortedByDescending { i ->
+            1.0 / (6 + i) + 1.0 / (6 + dense.indexOf(i))
+        }
+        return scores.indices.map { order.indexOf(it) }
+    }
+
+    fun similarities(root: File, query: String, candidates: List<Pair<String, String>>,
+                     active: () -> Unit): List<Double> = synchronized(MiniFiles) {
+        require(candidates.size in 1..64)
         active()
         check(MiniFiles.verified(root))
         val tokenizer = MiniTokenizer(File(root, "tokenizer.json"))
@@ -61,11 +72,7 @@ object MiniRanker {
                         }
                         question.indices.sumOf { question[it].toDouble() * vector[it] }
                     }
-                    val dense = scores.indices.sortedByDescending { scores[it] }
-                    val order = scores.indices.sortedByDescending { i ->
-                        1.0 / (6 + i) + 1.0 / (6 + dense.indexOf(i))
-                    }
-                    scores.indices.map { order.indexOf(it) }
+                    scores
                 }
             }
         }

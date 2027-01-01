@@ -432,7 +432,7 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
             else dao.findText(query).catch { pageError = true; emit(emptyList()) }
         }.collectAsStateWithLifecycle(emptyList())
     }
-    val shown = remember(collectionFiltered, info, query, format, order, onlyStars, catalog, indexed,
+    val eligibleDocs = remember(collectionFiltered, info, format, order, onlyStars, catalog, indexed,
         ocrMatches, changedDays, sizeBand, byOpened) {
         val since = System.currentTimeMillis() - changedDays * 86_400_000L
         val candidates = collectionFiltered.filter { doc ->
@@ -444,7 +444,10 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                     else -> true
                 }
         }
-        val result = libraryResults(candidates, info, if (indexed != null) "" else query,
+        libraryResults(candidates, info, "", format, order, catalog.tags)
+    }
+    val shown = remember(eligibleDocs, info, query, format, order, catalog, indexed, ocrMatches, byOpened) {
+        val result = libraryResults(eligibleDocs, info, if (indexed != null) "" else query,
             format, order, catalog.tags, ocrMatches.toSet())
         if (byOpened) result.sortedByDescending { prefs.getLong("opened-${it.id}", 0L) } else result
     }
@@ -597,7 +600,12 @@ private fun DocumentRoute(dao:LibraryDao,organization:OrganizationDao?,tab:Int,o
                         stringResource(R.string.home_retry)){ attempt++;retry() }
                     loading || previews==null -> AraLoadingState(stringResource(R.string.loading))
                     docs.isEmpty() -> AraEmptyState(stringResource(R.string.empty),stringResource(R.string.home_hint))
-                    else -> Text(stringResource(R.string.nothing))
+                    else -> Column {
+                        Text(stringResource(R.string.nothing))
+                        if (!vault && folder == 0 && !selecting && !query.trim().startsWith("^")) {
+                            RelatedDocumentSearch(dao, query.trim(), eligibleDocs, open)
+                        }
+                    }
                 }
             }
         } else items(shown,key={it.id}) { doc ->
