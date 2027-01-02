@@ -791,6 +791,9 @@ private fun ModelReadiness() {
     val scope = rememberCoroutineScope()
     var task by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var status by remember { mutableStateOf<TextModels.Status?>(null) }
+    var readerReady by remember { mutableStateOf<Boolean?>(null) }
+    var readerPresent by remember { mutableStateOf(false) }
+    var readerBytes by remember { mutableLongStateOf(0L) }
     var installed by remember { mutableStateOf<Set<String>?>(null) }
     var remove by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableIntStateOf(0) }
@@ -801,6 +804,11 @@ private fun ModelReadiness() {
         if (task == null) {
             free = withContext(Dispatchers.IO) { ctx.filesDir.usableSpace }
             status = withContext(Dispatchers.IO) { runCatching { TextModels.status(root) }.getOrNull() }
+            val reader = withContext(Dispatchers.IO) {
+                runCatching { SpatialFiles.present(root) to SpatialFiles.verified(root) }.getOrNull()
+            }
+            readerReady = reader?.second
+            readerPresent = reader?.first == true
             installed = try { TranslationModels.installed() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -809,11 +817,18 @@ private fun ModelReadiness() {
     fun perform(code: String, deleting: Boolean) {
         if (!deleting && !networkAllowed(ctx,wifi)) return
         message = 0
+        readerBytes = 0L
         task = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     if (code == "ocr") {
                         if (deleting) TextModels.delete(root) else TextModels.prepare(root, coroutineContext.job)
+                    } else if (code == "spatial") {
+                        if (deleting) SpatialFiles.delete(root)
+                        else {
+                            val dictionary = ctx.assets.open("arabic.txt").use { it.readBytes() }
+                            SpatialFiles.install(root, dictionary, coroutineContext.job) { readerBytes = it }
+                        }
                     } else if (deleting) TranslationModels.delete(code) else TranslationModels.download(code,wifi)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -855,6 +870,25 @@ private fun ModelReadiness() {
             if (state.storedBytes>0) TextButton({ remove="ocr" },enabled=task==null) { Text(stringResource(R.string.detector_delete)) }
         } else Detail(stringResource(R.string.models_unknown))
     }
+    Section(R.string.spatial_name, scanIcon) {
+        Detail(stringResource(R.string.spatial_purpose))
+        ModelDetails(SpatialFiles.revision.take(8), "PP-OCRv5 · ONNX")
+        if (readerReady == true) {
+            Detail(stringResource(if (status?.verified == true) R.string.models_ready else R.string.spatial_base))
+        } else {
+            if (readerPresent) Detail(stringResource(R.string.models_verify_failed))
+            OutlinedButton({ perform("spatial",false) }, enabled = task == null && readerReady != null,
+                modifier = Modifier.testTag("spatial-download")) {
+                Text(stringResource(R.string.models_required, size(SpatialFiles.total)))
+            }
+            if (task != null && readerBytes > 0) {
+                LinearProgressIndicator(progress = { readerBytes.toFloat() / SpatialFiles.total },
+                    modifier = Modifier.fillMaxWidth())
+            }
+        }
+        if (readerPresent) TextButton({ remove = "spatial" }, enabled = task == null,
+            modifier = Modifier.testTag("spatial-remove")) { Text(stringResource(R.string.detector_delete)) }
+    }
     PackCard(wifi, refresh)
     MiniPackCard(wifi, refresh) { refresh++ }
     Section(R.string.models_translation, Icons.Default.Star) {
@@ -874,6 +908,7 @@ private fun ModelReadiness() {
     }
     remove?.let { code ->
         val name = if (code=="ocr") stringResource(R.string.models_ocr)
+            else if (code=="spatial") stringResource(R.string.spatial_name)
             else java.util.Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
         ConfirmRemoval(name, { remove=null }) { remove=null; perform(code,true) }
     }

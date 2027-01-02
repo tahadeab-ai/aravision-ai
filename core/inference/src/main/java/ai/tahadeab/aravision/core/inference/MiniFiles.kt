@@ -87,7 +87,7 @@ object MiniFiles {
                 val part = path(root, pin.local + ".part")
                 if (!valid(file, pin, job)) {
                     if (part.length() > pin.size) Files.delete(part.toPath())
-                    if (part.length() < pin.size) download(pin, part, job) { progress(done + it) }
+                    if (part.length() < pin.size) downloadModel(URL(base + pin.remote), pin.size, part, job) { progress(done + it) }
                     if (part.length() != pin.size) throw IOException("Incomplete download")
                     if (!valid(part, pin, job)) {
                         Files.delete(part.toPath())
@@ -102,50 +102,51 @@ object MiniFiles {
             }
         } finally { writing = false }
     }
+}
 
-    private fun download(pin: Pin, part: File, job: Job, progress: (Long) -> Unit) {
-        var location = URL(base + pin.remote)
-        val offset = part.length()
-        repeat(8) {
-            job.ensureActive()
-            if (location.protocol != "https" || location.userInfo != null) throw IOException("Invalid redirect")
-            val connection = location.openConnection() as HttpsURLConnection
-            try {
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                connection.connectTimeout = 15000
-                connection.readTimeout = 30000
-                connection.setRequestProperty("Accept-Encoding", "identity")
-                if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
-                when (val code = connection.responseCode) {
-                    301, 302, 303, 307, 308 -> location = URL(location,
-                        connection.getHeaderField("Location") ?: throw IOException("Missing redirect"))
-                    200, 206 -> {
-                        val append = code == 206
-                        if (append && connection.getHeaderField("Content-Range") !=
-                            "bytes $offset-${pin.size - 1}/${pin.size}") throw IOException("Unexpected range")
-                        var count = if (append) offset else 0L
-                        connection.inputStream.use { input ->
-                            java.io.FileOutputStream(part, append).use { output ->
-                                val buffer = ByteArray(131072)
-                                while (true) {
-                                    job.ensureActive()
-                                    val n = input.read(buffer)
-                                    if (n < 0) break
-                                    count += n
-                                    check(count <= pin.size)
-                                    output.write(buffer, 0, n)
-                                    progress(count)
-                                }
-                                output.fd.sync()
+/** Shared bounded, cancellable transfer. The caller verifies the pinned digest before publication. */
+internal fun downloadModel(start: URL, size: Long, part: File, job: Job, progress: (Long) -> Unit) {
+    var location = start
+    val offset = part.length()
+    repeat(8) {
+        job.ensureActive()
+        if (location.protocol != "https" || location.userInfo != null) throw IOException("Invalid redirect")
+        val connection = location.openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+            when (val code = connection.responseCode) {
+                301, 302, 303, 307, 308 -> location = URL(location,
+                    connection.getHeaderField("Location") ?: throw IOException("Missing redirect"))
+                200, 206 -> {
+                    val append = code == 206
+                    if (append && connection.getHeaderField("Content-Range") !=
+                        "bytes $offset-${size - 1}/${size}") throw IOException("Unexpected range")
+                    var count = if (append) offset else 0L
+                    connection.inputStream.use { input ->
+                        java.io.FileOutputStream(part, append).use { output ->
+                            val buffer = ByteArray(131072)
+                            while (true) {
+                                job.ensureActive()
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                count += n
+                                check(count <= size)
+                                output.write(buffer, 0, n)
+                                progress(count)
                             }
+                            output.fd.sync()
                         }
-                        return
                     }
-                    else -> throw IOException("MiniLM HTTP $code")
+                    return
                 }
-            } finally { connection.disconnect() }
-        }
-        throw IOException("Redirect limit")
+                else -> throw IOException("Model HTTP $code")
+            }
+        } finally { connection.disconnect() }
     }
+    throw IOException("Redirect limit")
 }

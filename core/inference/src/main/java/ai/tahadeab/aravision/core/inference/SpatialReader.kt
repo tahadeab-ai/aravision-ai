@@ -8,11 +8,10 @@ import android.graphics.Color
 import android.icu.text.Bidi
 import java.io.File
 import java.nio.FloatBuffer
-import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Opt-in probe. Original OCR remains authoritative. Coordinates use source pixels. */
+/** Optional suggestions. Original OCR remains authoritative. Coordinates use source pixels. */
 object SpatialReader {
     data class Match(val label: OfflineText.Line, val value: OfflineText.Line)
     data class Reading(val match: Match, val text: String, val nanos: Long)
@@ -90,22 +89,20 @@ object SpatialReader {
             emptyList()
         } catch (_: java.io.IOException) {
             emptyList()
+        } catch (_: LinkageError) {
+            emptyList()
         }
         return PageResult(words.text, results)
-    }
-
-    private fun verify(bytes: ByteArray, hash: String) {
-        require(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == hash)
     }
 
     fun probe(root: File, page: Bitmap, lines: List<OfflineText.Line>, labels: Set<String>): List<Reading> {
         val matches = pair(lines, labels).filter { it.value.right <= page.width && it.value.bottom <= page.height }
         if (matches.isEmpty()) return emptyList()
         require(matches.size <= 32)
-        val model = File(root, "arabic.onnx").also { require(it.length() == 7998947L) }.readBytes()
-        verify(model, "799113ebf267fbe742deb99eb36e8d42c9ddc5291ceacf92add41b4d52a59110")
+        val model = File(root, "arabic.onnx").also { require(it.length() == SpatialFiles.total) }.readBytes()
+        SpatialFiles.checkHash(model, SpatialFiles.modelHash)
         val dict = File(root, "arabic.txt").also { require(it.length() in 1L..8192L) }.readBytes()
-        verify(dict, "8f239c13f6c8b1bdf15f332a65a05002ddd4d99b9286a4bfaf6f0327c36ebbec")
+        SpatialFiles.checkHash(dict, SpatialFiles.dictHash)
         val symbols = listOf("") + dict.decodeToString().lines() + " "
         require(symbols.size == 749)
         val env = OrtEnvironment.getEnvironment()

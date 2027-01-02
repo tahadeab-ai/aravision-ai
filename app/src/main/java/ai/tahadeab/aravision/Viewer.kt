@@ -17,6 +17,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import ai.tahadeab.aravision.core.inference.SpatialFiles
+import ai.tahadeab.aravision.core.inference.SpatialReader
+import ai.tahadeab.aravision.core.opencv.TextModels
 import androidx.compose.ui.unit.dp
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.feature.scanner.decode
@@ -277,8 +281,18 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
     val canonical = !eraseInk && source == (page.processedPath ?: page.originalPath)
     var result by remember(page.id) { mutableStateOf(if (canonical) page.ocrText.orEmpty() else "") }
     var recognized by remember { mutableStateOf<ImageRevision?>(null) }
-    var error by remember { mutableStateOf(false) }
+    val ocrRoot = remember(ctx) { File(ctx.noBackupFilesDir, "ocr") }
     var task by remember { mutableStateOf<Job?>(null) }
+    var suggestions by remember(page.id, source, eraseInk, show, result) { mutableStateOf<String?>(null) }
+    val fieldReader by produceState<Boolean?>(null, show, task) {
+        if (!show) value = null
+        else if (task == null) value = withContext(Dispatchers.IO) {
+            try { SpatialFiles.verified(ocrRoot) && TextModels.status(ocrRoot).verified }
+            catch (_: java.io.IOException) { false }
+            catch (_: IllegalArgumentException) { false }
+        }
+    }
+    var error by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     suspend fun <T> withRaster(block: (File) -> T): T {
         val file = checkedSource(File(ctx.filesDir,"scans"),source)
@@ -378,6 +392,40 @@ private suspend fun displayRaster(source: File, eraseInk: Boolean, edge: Int): B
         text={Column(Modifier.verticalScroll(rememberScrollState())) {
             if(error) Text(stringResource(R.string.ocr_error))
             if(task!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (fieldReader == true) {
+                OutlinedButton(enabled = task == null, modifier = Modifier.testTag("spatial-read"), onClick = {
+                    suggestions = null
+                    execute {
+                        check(page.documentId !in ctx.excludedFromChat())
+                        val file = checkedSource(File(ctx.filesDir, "scans"), source)
+                        val hash = ImageRevision.hash(file)
+                        val bitmap = displayRaster(file, eraseInk, 2400)
+                        val fields = try {
+                            SpatialReader.readPage(ocrRoot, bitmap, setOf(
+                                "Total", "Date", "Count", "Price", "ID", "Vendor", "Quantity", "Amount",
+                                "الإجمالي", "الاجمالي", "المجموع", "التاريخ", "العدد", "السعر", "الرقم",
+                                "المورد", "الكمية", "المبلغ"
+                            )).suggestions
+                        } finally { bitmap.recycle() }
+                        check(page.documentId !in ctx.excludedFromChat() && hash.contentEquals(ImageRevision.hash(file)))
+                        currentCoroutineContext().ensureActive()
+                        suggestions = fields.filter { it.text.isNotBlank() }.joinToString("\n") {
+                            "\u2068${it.match.label.text}\u2069  ·  \u2068${it.text}\u2069"
+                        }
+                    }
+                }) { Text(stringResource(R.string.spatial_read)) }
+                suggestions?.let { fields ->
+                    Text(stringResource(if (fields.isBlank()) R.string.spatial_empty else R.string.spatial_review),
+                        style = MaterialTheme.typography.bodySmall)
+                    if (fields.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(fields)
+                    }
+                    HorizontalDivider()
+                }
+            } else if (fieldReader == false) {
+                Text(stringResource(R.string.spatial_hint, stringResource(R.string.v2_models)),
+                    style = MaterialTheme.typography.bodySmall)
+            }
             if(result.isEmpty()) Text(stringResource(R.string.ocr_download))
             else {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {

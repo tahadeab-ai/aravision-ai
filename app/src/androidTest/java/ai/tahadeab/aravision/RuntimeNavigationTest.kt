@@ -253,6 +253,8 @@ class RuntimeNavigationTest {
         ui.onNodeWithText("AI and models").performScrollTo().performClick()
         ui.onNodeWithText("Offline readiness").performScrollTo().assertIsDisplayed()
         paired("model-manager")
+        ui.onNodeWithTag("spatial-download").performScrollTo().assertIsDisplayed()
+        paired("spatial-model")
         ui.onNodeWithText("Back to settings").performScrollTo().performClick()
         ui.onNodeWithText("App updates").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()

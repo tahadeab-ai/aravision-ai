@@ -1,4 +1,11 @@
 <resources>
+    <string name="spatial_name">قارئ الحقول · تجريبي</string>
+    <string name="spatial_purpose">يقترح قيمًا بجوار عناوين الحقول العربية والإنجليزية عند قراءة الصفحة. يتطلب ملفات القراءة الأساسية أعلاه. تتم المعالجة على جهازك ولا تغيّر النص المحفوظ.</string>
+    <string name="spatial_base">قارئ الحقول مثبّت. نزّل ملفات القراءة الأساسية أعلاه لاستخدامه.</string>
+    <string name="spatial_read">اقترح حقولًا لهذه الصفحة</string>
+    <string name="spatial_hint">لتفعيل اقتراحات الحقول الاختيارية، نزّل حزمتَي القراءة من الإعدادات ← %1$s.</string>
+    <string name="spatial_empty">لا تتوفر اقتراحات للحقول. يمكنك استخدام قراءة النص الأساسية.</string>
+    <string name="spatial_review">راجع هذه الاقتراحات بمقارنتها بالصفحة. لم يتغيّر النص المحفوظ.</string>
     <string name="models_overview">الجاهزية دون اتصال</string>
     <string name="models_local">المسح اليدوي وتحسين الصور وأدوات PDF الأساسية تعمل على الجهاز دون تنزيل نموذج.</string>
     <string name="models_fallback">يعمل اكتشاف الصفحات المدمج محليًا حتى يصبح الكاشف الاختياري جاهزًا.</string>

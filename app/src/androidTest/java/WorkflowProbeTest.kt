@@ -1,6 +1,7 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.core.inference.OfflineText
+import ai.tahadeab.aravision.core.inference.SpatialFiles
 import ai.tahadeab.aravision.core.inference.SpatialReader
 import ai.tahadeab.aravision.core.opencv.Preset
 import ai.tahadeab.aravision.core.opencv.TextModels
@@ -13,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import org.junit.Test
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.zip.ZipFile
 
 class WorkflowProbeTest {
@@ -30,6 +32,7 @@ class WorkflowProbeTest {
     }
 
     private fun prepareReader() {
+        check(ctx.packageName.endsWith(".emulator"))
         val dir = File(root, "tessdata")
         InstrumentationRegistry.getInstrumentation().context.assets.open("arabic.txt").bufferedReader().use {
             File(dir, "arabic.txt").writeText(it.readLines().joinToString("\n"))
@@ -88,6 +91,140 @@ class WorkflowProbeTest {
             } finally { page.recycle() }
         }
         check(count == 240 && hits * 10 >= count * 9) { "Column exact matches $hits/$count" }
+        variedForms()
+        tallPage()
+    }
+
+    // Keep exploratory scores separate from the fixed 240-field numeric acceptance gate.
+    private fun variedForms() {
+        val headings = listOf(
+            listOf("Vendor", "Date", "Total"),
+            listOf("المورد", "التاريخ", "المبلغ"),
+            listOf("المورد", "Date", "المبلغ")
+        )
+        val layouts = listOf("en", "ar", "mixed")
+        val conditions = listOf("clean", "rotation", "shadow", "jpeg")
+        for ((layout, labels) in headings.withIndex()) for ((condition, label) in conditions.withIndex()) {
+            val source = Bitmap.createBitmap(1560, 680, Bitmap.Config.ARGB_8888)
+            var page = source
+            try {
+                val canvas = Canvas(source)
+                canvas.drawColor(Color.WHITE)
+                if (condition == 1) canvas.rotate(2f, 780f, 340f)
+                if (condition == 2) {
+                    val shade = Paint().apply {
+                        shader = LinearGradient(0f, 0f, 1560f, 680f,
+                            Color.rgb(125, 125, 125), Color.WHITE, Shader.TileMode.CLAMP)
+                    }
+                    canvas.drawRect(0f, 0f, 1560f, 680f, shade)
+                }
+                val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 48f }
+                val expected = mutableMapOf<Pair<Int, Int>, Pair<String, String>>()
+                for (column in 0..1) for ((row, name) in labels.withIndex()) {
+                    val value = when (row) {
+                        0 -> if (layout == 1 || layout == 2 && column == 1) listOf("النور", "الشرق")[column]
+                            else listOf("North", "Delta")[column]
+                        1 -> "2026-0${column + 1}-18"
+                        else -> "${762 + column * 53}.45"
+                    }
+                    val rtl = name.first().code in 0x0600..0x06ff
+                    val words = if (rtl) listOf(value, name) else listOf(name, value)
+                    for ((side, word) in words.withIndex()) {
+                        val block = android.text.StaticLayout.Builder.obtain(word, 0, word.length, paint, 320)
+                            .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                            .setIncludePad(false).build()
+                        check(block.lineCount == 1)
+                        canvas.save()
+                        canvas.translate(35f + column * 780 + side * 390, 85f + row * 190)
+                        block.draw(canvas)
+                        canvas.restore()
+                    }
+                    expected[column to row] = name to value
+                }
+                if (condition == 3) {
+                    val bytes = java.io.ByteArrayOutputStream().use {
+                        check(source.compress(Bitmap.CompressFormat.JPEG, 28, it))
+                        it.toByteArray()
+                    }
+                    page = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                }
+                val generation = page.generationId
+                val start = System.nanoTime()
+                val result = SpatialReader.readPage(root, page, labels.toSet())
+                val ms = (System.nanoTime() - start) / 1_000_000
+                val remaining = expected.toMutableMap()
+                for (reading in result.suggestions) {
+                    val anchor = reading.match.label
+                    val position = (anchor.left + anchor.right) / 1560 to (anchor.top + anchor.bottom) / 380
+                    if (remaining[position] == (anchor.text to reading.text)) remaining.remove(position)
+                }
+                val correct = expected.size - remaining.size
+                Log.i("AraWorkflow", "stress layout=${layouts[layout]} condition=$label expected=${expected.size} " +
+                    "predicted=${result.suggestions.size} correct=$correct ms=$ms")
+                check(!page.isRecycled && page.generationId == generation)
+                check(result.suggestions.distinctBy { it.match.value }.size == result.suggestions.size)
+            } finally {
+                if (page !== source) page.recycle()
+                source.recycle()
+            }
+        }
+    }
+
+    private fun tallPage() {
+        val page = Bitmap.createBitmap(1000, 4200, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(page)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 48f }
+            for (row in 0 until 40) {
+                canvas.drawText("Total        ${75100 + row}", 85f, 90f + row * 103, paint)
+            }
+            val original = OfflineText.read(root, page)
+            val result = SpatialReader.readPage(root, page, setOf("Total"))
+            check(original.isNotBlank() && original == result.original && !page.isRecycled)
+            check(result.suggestions.size <= 32)
+            Log.i("AraWorkflow", "tall rows=40 preserved=true predictions=${result.suggestions.size}")
+        } finally { page.recycle() }
+    }
+
+    private fun removalFallback(form: Bitmap) {
+        // Only mutate an isolated copy, never the model used by another test or an owner.
+        val isolated = java.nio.file.Files.createTempDirectory(ctx.cacheDir.toPath(), "reader-").toFile()
+        try {
+            val data = File(isolated, "tessdata").apply { check(mkdir()) }
+            for (name in listOf("ara.traineddata", "eng.traineddata", "arabic.onnx")) {
+                File(root, "tessdata/$name").copyTo(File(data, name))
+            }
+            check(!SpatialFiles.verified(isolated))
+            val dictionary = ctx.assets.open("arabic.txt").use { it.readBytes() }
+            val job = Job()
+            try {
+                val progress = mutableListOf<Long>()
+                SpatialFiles.install(isolated, dictionary, job) { progress.add(it) }
+                check(progress == listOf(SpatialFiles.total))
+            } finally { job.cancel() }
+            check(SpatialFiles.verified(isolated))
+            val expected = OfflineText.read(isolated, form)
+            check(expected.contains("73124"))
+            for (name in listOf("arabic.onnx", "arabic.txt")) {
+                val file = File(data, name)
+                RandomAccessFile(file, "rw").use {
+                    val first = it.readUnsignedByte()
+                    it.seek(0L)
+                    it.writeByte(first xor 1)
+                }
+                check(!SpatialFiles.verified(isolated))
+                val fallback = SpatialReader.readPage(isolated, form, setOf("Total", "Date"))
+                check(fallback.original == expected && fallback.suggestions.isEmpty())
+                File(root, "tessdata/$name").copyTo(file, overwrite = true)
+                check(SpatialFiles.verified(isolated))
+            }
+            repeat(2) { SpatialFiles.delete(isolated) }
+            check(!SpatialFiles.verified(isolated) && !File(data, "arabic.onnx").exists())
+            val fallback = SpatialReader.readPage(isolated, form, setOf("Total", "Date"))
+            check(fallback.original == expected && fallback.suggestions.isEmpty())
+            Log.i("AraWorkflow", "offline fallback passed after corrupt weights, corrupt dictionary and removal")
+        } finally { isolated.deleteRecursively() }
     }
 
     @Test fun spatialReading() {
@@ -139,6 +276,7 @@ class WorkflowProbeTest {
                 check(result.original.contains("73124") && pairs.toSet() == setOf("Total" to "73124", "Date" to "2027")) {
                     "Synthetic form: ${result.original} / $pairs"
                 }
+                removalFallback(form)
             } finally { form.recycle() }
         } finally { page.recycle() }
     }
