@@ -214,6 +214,13 @@ class OrganizationTest {
             val ledger = File(dir, "ledger.csv")
             ReceiptLedger.writeCsv(ledger, listOf(ReceiptLedger.parse(body, "فاتورة")))
             assertTrue(ledger.readText().contains("115.00"))
+            val diff = ai.tahadeab.aravision.core.common.DocumentDiff.compare(
+                "عقد الخدمات\nPrice 50", "عقد الخدمات\nPrice 75")
+            val report = File(dir, "comparison.txt")
+            report.writeText(comparisonReport("الأصل", "المراجعة", "Changes", diff))
+            val lines = report.readLines()
+            assertTrue(lines.contains("  عقد الخدمات"))
+            assertTrue(lines.contains("- Price 50") && lines.contains("+ Price 75"))
             val rejected = File(dir, "blank.txt")
             assertTrue(runCatching {
                 writeReviewedText(rejected, WorkflowKind.OCR_TO_TEXT, "Empty", "  ")

@@ -48,6 +48,9 @@ class StudioNavigationTest {
             android.util.Log.i("AraUiTest", "await $expectedLabel")
             ui.waitUntil(10000) { ui.onAllNodesWithText(expectedLabel).fetchSemanticsNodes().isNotEmpty() }
             ui.onAllNodesWithText(expectedLabel).onLast().assertExists()
+            if (expected == R.string.wf_run || expected == R.string.diff_compare) {
+                ui.onAllNodesWithText(expectedLabel).onLast().assertIsNotEnabled()
+            }
             android.util.Log.i("AraUiTest", "dismiss $closeLabel")
             ui.onAllNodesWithText(closeLabel).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.waitUntil(10000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
@@ -86,7 +89,8 @@ class StudioNavigationTest {
             dialog(id,R.string.add_pdf,R.string.pdf_cancel)
         dialog(R.string.studio_translation,R.string.summarize)
         for (id in listOf(R.string.wf_book_pdf, R.string.wf_images_pdf,
-            R.string.wf_receipt_ledger, R.string.wf_notes_summary, R.string.wf_edit_text))
+            R.string.wf_receipt_ledger, R.string.wf_notes_summary, R.string.wf_edit_text,
+            R.string.wf_invoice_csv, R.string.wf_exam_pdf, R.string.wf_contract_docx, R.string.wf_id_vault))
             dialog(id, R.string.wf_run)
         dialog(R.string.wf_compare_report, R.string.diff_compare)
         for(id in listOf(R.string.read_pdf,R.string.studio_sign,R.string.import_files)) picker(id)
