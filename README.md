@@ -268,7 +268,21 @@ The opt-in workflow probe checks the pinned PP-OCRv5 Arabic ONNX model and chara
 | Automatic Tesseract word boxes and neural rereading | Total 73124 and Date 2027 both matched |
 | Duplicate competing candidate | Ambiguous pair skipped |
 
-The timing excludes page detection. The linked run passed these OCR checks but timed out on the separate translation step. These fixtures cover single-word field pairing and a known mixed crop. Multi-column forms, general reading order, ARM64 memory and camera images still need validation.
+The timing excludes page detection. The linked run passed these OCR checks but timed out on the separate translation step. These fixtures cover single-word field pairing and a known mixed crop. General reading order, ARM64 memory and camera images still need validation.
+
+### Multi-column field extraction on Android
+
+The [baseline run](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53327279931/job/165149444551) sometimes linked a label to the previous column. It also missed values below headers. The [updated run](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53328365083/job/165152911177) pairs alternating labels and values in horizontal order, including reversed rows. When a row contains only labels, it looks for one aligned value below each label.
+
+| Synthetic page set | Pages | Exact fields | Predictions | Median ms/page |
+|---|---:|---:|---:|---:|
+| Original pairing | 12 | 0/120 | 12 | 202 |
+| Updated pairing on identical pages | 12 | 120/120 | 120 | 600.5 |
+| Wider columns with small vertical shifts | 12 | 120/120 | 120 | 571 |
+
+All 240 expected fields matched on the updated reader. The [instrumentation test](app/src/androidTest/java/WorkflowProbeTest.kt) requires at least 90% exact matches when running the optional workflow probe. It starts with rendered pages, detects words with Tesseract and reads matched crops with the unchanged ONNX model. Each expected position counts once and requires both label and value. Abstentions count as misses. The baseline processed fewer crops, so its lower latency came with many omissions.
+
+These forms contain a heading, two or three columns, repeated English labels and five-digit values across four rows. The wider variants share the generator. This result does not measure camera scans, multilingual tables or the four-field AraDegDoc macro F1. The best full-page development comparison above remains 55.98%.
 
 ### Real OCR and translation on the emulator
 

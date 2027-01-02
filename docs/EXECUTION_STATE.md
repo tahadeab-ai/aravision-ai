@@ -2,6 +2,8 @@
 
 PR #40 · codex/aravision-validation from 0744a22. Android workflow probe 53273543857 passed exam OCR to searchable PDF and English OCR to Arabic DOCX. Grouped per-field OCR reached 46.61% macro F1 with lower precision. Independent accuracy, full UI coverage and owner-deferred physical QA remain open.
 
+Android column benchmark 53328365083 passed all four workflow tests. Baseline 53327279931 scored 0/120, updated 120/120 plus 120/120 wider layouts. Private HF data 5743a87e2ed5d522b65b3ca00c88f1494fe9ec56 and model archive e88ddd43d0d901b1582307644cb647b07156d741 verified. The 90% gate applies only to the synthetic numeric suite. Physical QA remains deferred.
+
 Experimental Android spatial OCR implemented. Run 53313975943 matched four crops and both automatic fields. Translation timed out separately. Retain original OCR and defer physical QA.
 
 Kaggle aravision-reader-v3c and aravision-fieldrank-v3d v3 completed. HF private models 6e7fdf4314ade676ceefc2831fc1df2a1bfbda6e and data 5f322d2ac8ff6418ee5dfc975c6f9d1636d5cb2b verified. Arabic mobile reader recommended for known crops only. Retain v2 for full-page comparison. No Android rollout.
