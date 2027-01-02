@@ -232,6 +232,29 @@ Combining regions with three Tesseract passes raised macro F1 by **2.51 percenta
 
 We froze the OCR engines and retrained the field scorers with 21 features on the same four grouped folds. Exported weights reproduced held-out scikit-learn probabilities. This comparison uses synthetic development data only. No changes were made to the Android app.
 
+### Reader v3c and FieldRank v3d
+
+**Known layouts.** We generated 72 development forms and 72 separate holdout forms, each with four shuffled rows. Template matching located labels in known columns and cropped adjacent values. Vendor names and numeric strings changed between partitions. Both used DejaVu Sans, two weights and limited blur. Each layout has 24 holdout forms with three numeric fields and one vendor. Only the mixed vendor contains both scripts.
+
+| Holdout exact match | Arabic layout | English layout | Mixed layout | All 288 fields |
+|---|---:|---:|---:|---:|
+| PP-OCRv5 Arabic mobile | 100% | 100% | 98.96% | **99.65%** |
+| PP-OCRv5 English mobile | 75% | 100% | 75% | 83.33% |
+| Tesseract ara+eng PSM 7 | 83.33% | 85.42% | 62.50% | 77.08% |
+
+Development selection favored [Arabic PP-OCRv5 Mobile](https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/tree/14aaedcd75825982689ecf5cd64ab33ee083215a), including ties. It read 23/24 mixed vendor names exactly. Its 7,998,947-byte recognizer ran on Kaggle CPU with ONNX Runtime 1.22.0, the version used by the Android module. Device compatibility, latency and memory remain unverified. A separate 227,917-byte CNN trained with CTC on 2,400 numeric crops for eight epochs achieved 75.46% numeric exact match. We checked exported ONNX logits against PyTorch and excluded this CNN from the recommendation.
+
+**Full pages.** On the original 368 synthetic validation images, the PP-OCRv6 detector returned 5,212 regions. We passed axis-aligned grayscale crops to the frozen Arabic reader and retrained the field scorers across the same four grouped folds.
+
+| Full-page pipeline | Macro F1 | Precision | Recall |
+|---|---:|---:|---:|
+| FieldRank v2 MLP | **55.98%** | 87.26% | 42.89% |
+| Arabic reader with label parser | 0.47% | 18.75% | 0.22% |
+| Arabic reader plus Tesseract and logistic regression | 49.96% | 79.69% | 38.47% |
+| Arabic reader plus Tesseract and MLP | 54.32% | 91.81% | 40.46% |
+
+The Arabic reader is a candidate for known form crops only. Keep v2 as the full-page research baseline. The new pipeline lost 1.66 points of macro F1. The controlled holdout cannot establish 90% full-page accuracy. The independent AraDegDoc test and phone evaluation remain open.
+
 ### Real OCR and translation on the emulator
 
 [Android 12 workflow probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53273543857/job/164979572236) · [Test source](app/src/androidTest/java/WorkflowProbeTest.kt)
