@@ -148,9 +148,14 @@ class WorkflowProbeTest {
                     }
                     page = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
                 }
-                val generation = page.generationId
+                // Native read locks can advance generationId even with identical pixels.
+                val before = checkNotNull(page.copy(Bitmap.Config.ARGB_8888, false))
                 val start = System.nanoTime()
-                val result = SpatialReader.readPage(root, page, labels.toSet())
+                val result = try {
+                    SpatialReader.readPage(root, page, labels.toSet()).also {
+                        check(!page.isRecycled && before.sameAs(page)) { "OCR changed source pixels" }
+                    }
+                } finally { before.recycle() }
                 val ms = (System.nanoTime() - start) / 1_000_000
                 val remaining = expected.toMutableMap()
                 for (reading in result.suggestions) {
@@ -161,7 +166,6 @@ class WorkflowProbeTest {
                 val correct = expected.size - remaining.size
                 Log.i("AraWorkflow", "stress layout=${layouts[layout]} condition=$label expected=${expected.size} " +
                     "predicted=${result.suggestions.size} correct=$correct ms=$ms")
-                check(!page.isRecycled && page.generationId == generation)
                 check(result.suggestions.distinctBy { it.match.value }.size == result.suggestions.size)
             } finally {
                 if (page !== source) page.recycle()
