@@ -27,6 +27,33 @@ object SpatialReader {
         }.partition { key(it.text) in names }
         val matches = anchors.mapNotNull { a ->
             val height = a.bottom - a.top
+            fun sameRow(b: OfflineText.Line): Boolean {
+                val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                return overlap * 2L >= minOf(height, b.bottom - b.top) &&
+                    abs(a.top.toLong() + a.bottom - b.top - b.bottom) <= height
+            }
+            // In alternating columns the nearest word can belong to the previous cell.
+            // Infer direction from both row edges only for a complete alternating row.
+            val row = (anchors.filter(::sameRow) + values.filter(::sameRow)).sortedBy { it.left }
+            val index = row.indexOf(a)
+            if (row.size >= 4 && row.size % 2 == 0 &&
+                row.zipWithNext().all { (l, r) ->
+                    l.right <= r.left && (key(l.text) in names) != (key(r.text) in names)
+                }) {
+                val neighbor = row[index xor 1]
+                val gap = maxOf(neighbor.left - a.right, a.left - neighbor.right)
+                if (gap <= 24L * height) return@mapNotNull Match(a, neighbor)
+            }
+            // A header row can have a separate, vertically aligned value row.
+            if (values.none(::sameRow)) {
+                val below = values.filter { b ->
+                    b.top >= a.bottom && b.top - a.bottom <= 2L * height &&
+                        abs(b.left - a.left) <= height && minOf(a.right, b.right) > maxOf(a.left, b.left) &&
+                        anchors.none { c -> c.top >= a.bottom && c.top < b.top &&
+                            minOf(a.right, c.right) > maxOf(a.left, c.left) }
+                }
+                return@mapNotNull below.singleOrNull()?.let { Match(a, it) }
+            }
             val choices = values.mapNotNull candidate@ { b ->
                 val gap = maxOf(a.left - b.right, b.left - a.right)
                 val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)

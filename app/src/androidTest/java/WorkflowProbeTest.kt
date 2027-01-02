@@ -41,10 +41,12 @@ class WorkflowProbeTest {
         prepareReader()
         check(ctx.packageName.endsWith(".emulator"))
         val labels = setOf("Total", "Date", "Count", "Price")
-        for (variant in 0 until 12) {
+        var hits = 0
+        var count = 0
+        for (variant in 0 until 24) {
             val columns = 2 + variant % 2
             val stacked = variant % 4 >= 2
-            val cell = 640
+            val cell = if (variant < 12) 640 else 710
             val step = if (stacked) 210 else 138
             val page = Bitmap.createBitmap(columns * cell, 220 + 4 * step, Bitmap.Config.ARGB_8888)
             try {
@@ -57,8 +59,8 @@ class WorkflowProbeTest {
                     val label = labels.elementAt((row + col + variant) % 4)
                     val value = (12000 + (variant * 793 + col * 213 + row * 97) % 87000).toString()
                     val x = col * cell + 50 + (variant * 13 + col * 7) % 36
-                    val y = 165 + row * step
-                    val reverse = variant >= 8 && !stacked
+                    val y = 165 + row * step + if (variant < 12) 0 else (col * 5 + row * 3) % 11
+                    val reverse = variant % 12 >= 8 && !stacked
                     canvas.drawText(label, (x + if (reverse) 375 else 0).toFloat(), y.toFloat(), ink)
                     canvas.drawText(value, (x + if (stacked || reverse) 0 else 375).toFloat(),
                         (y + if (stacked) 76 else 0).toFloat(), ink)
@@ -78,11 +80,14 @@ class WorkflowProbeTest {
                         correct++
                     }
                 }
+                hits += correct
+                count += expected.size
                 Log.i("AraWorkflow", "columns page=$variant n=${expected.size} predicted=${result.suggestions.size} correct=$correct ms=$ms")
                 Log.i("AraWorkflow", "fixture $variant " + result.suggestions.joinToString { it.match.label.text + "=" + it.text })
                 check(result.original.isNotBlank() && !page.isRecycled)
             } finally { page.recycle() }
         }
+        check(count == 240 && hits * 10 >= count * 9) { "Column exact matches $hits/$count" }
     }
 
     @Test fun spatialReading() {
