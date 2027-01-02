@@ -1,5 +1,14 @@
 # AraVision v2 engineering checkpoints
 
+PR #40 parallel checkpoint
+
+- Completed the optional 7,998,947-byte Arabic PP-OCRv5 reader, local page suggestions, removal and integrity checks. The fresh emulator transfer passed on 4c61c28. Retain original text and the existing OCR fallback.
+- Android bilingual forms improved from 44/72 to 70/72 using sparse row recognition. The 240-field numeric and 72-field multilingual gates are separate. HF archive revisions 397fe283592e3e3c04044a5b9fa9f29990a63b7a and 99de9016212607a6f69aacd1feb653ecc9449596.
+- Private Kaggle FieldRank v5 development F1 reached 58.33%. HF models 521e7ec2c27dce4b6e9f6f0690d4920a9941cd51 and data 25699695c33587cf8f2567d0a6a97f7ed22be0ca. Independent full-page acceptance and physical QA remain open. No stable release authorization.
+- Updated README screenshots and comparisons. Verify CI and preview artifacts before handoff.
+
+Earlier checkpoints
+
 PR #40 · codex/aravision-validation from 0744a22. Android workflow probe 53273543857 passed exam OCR to searchable PDF and English OCR to Arabic DOCX. Grouped per-field OCR reached 46.61% macro F1 with lower precision. Independent accuracy, full UI coverage and owner-deferred physical QA remain open.
 
 Android column benchmark 53328365083 passed all four workflow tests. Baseline 53327279931 scored 0/120, updated 120/120 plus 120/120 wider layouts. Private HF data 5743a87e2ed5d522b65b3ca00c88f1494fe9ec56 and model archive e88ddd43d0d901b1582307644cb647b07156d741 verified. The 90% gate applies only to the synthetic numeric suite. Physical QA remains deferred.

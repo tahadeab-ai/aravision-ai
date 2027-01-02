@@ -25,6 +25,16 @@ Scan Arabic and English documents, find text across your library, and annotate P
 
 [Android emulator captures · 69648c0 · 6 of 113](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52955156186) · Select an image for full resolution · اضغط على الصورة لعرضها بالحجم الكامل
 
+### Optional field reader · قارئ الحقول الاختياري
+
+| إعدادات القارئ | Field reader settings |
+|---|---|
+| <img src="docs/screens/spatial-model-ar-light.png" alt="تنزيل قارئ الحقول العربي في الإعدادات" width="260" /> | <img src="docs/screens/spatial-model-en-dark.png" alt="Optional field reader download in dark mode" width="260" /> |
+
+[Emulator captures from the development build](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53334447338). The published v1.2.0 APK predates this feature. In Settings → AI and models, install standard Arabic and English OCR and the optional 8 MB field reader. In the page viewer, open OCR and select **Suggest fields on this page**. Review suggestions before use. Removing the reader leaves standard OCR available.
+
+من الإعدادات افتح قسم الذكاء الاصطناعي والنماذج، ونزّل ملفات القراءة الأساسية وقارئ الحقول. افتح استخراج النص من عارض الصفحة لعرض الاقتراحات. لا تتغير النصوص المحفوظة.
+
 Download optional OCR and translation packs before working offline. [Evaluation protocol](research/README.md) · [Privacy](PRIVACY.md)
 
 ---
@@ -253,7 +263,7 @@ Development selection favored [Arabic PP-OCRv5 Mobile](https://huggingface.co/Pa
 | Arabic reader plus Tesseract and logistic regression | 49.96% | 79.69% | 38.47% |
 | Arabic reader plus Tesseract and MLP | 54.32% | 91.81% | 40.46% |
 
-The Arabic reader is a candidate for known form crops only. Keep v2 as the full-page research baseline. The new pipeline lost 1.66 points of macro F1. The controlled holdout cannot establish 90% full-page accuracy. The independent AraDegDoc test and phone evaluation remain open.
+The Arabic reader is a candidate for known form crops only. Version 2 was the stronger baseline in this comparison. The new pipeline lost 1.66 points of macro F1. The controlled holdout cannot establish 90% full-page accuracy. The independent AraDegDoc test and phone evaluation remain open.
 
 ### Experimental Android spatial OCR
 
@@ -282,7 +292,34 @@ The [baseline run](https://github.com/tahadeab-ai/aravision-ai/actions/runs/5332
 
 All 240 expected fields matched on the updated reader. The [instrumentation test](app/src/androidTest/java/WorkflowProbeTest.kt) requires at least 90% exact matches when running the optional workflow probe. It starts with rendered pages, detects words with Tesseract and reads matched crops with the unchanged ONNX model. Each expected position counts once and requires both label and value. Abstentions count as misses. The baseline processed fewer crops, so its lower latency came with many omissions.
 
-These forms contain a heading, two or three columns, repeated English labels and five-digit values across four rows. The wider variants share the generator. This result does not measure camera scans, multilingual tables or the four-field AraDegDoc macro F1. The best full-page development comparison above remains 55.98%.
+These forms contain a heading, two or three columns, repeated English labels and five-digit values across four rows. The wider variants share the generator. This result does not measure camera scans, multilingual tables or the four-field AraDegDoc macro F1. See the separate full-page v5 comparison below.
+
+### Bilingual two-column forms on Android
+
+The [original implementation](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53334447338/job/165172314895) used OCR word boxes. The [updated implementation](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53335770956/job/165176590957) also estimates small text tilt, normalizes local lighting and recognizes separated row segments. Both use the same model weights. Twelve synthetic pages cover clean rendering, 2° rotation, a shadow gradient and JPEG quality 28. A correct answer requires the exact label, value, row and column.
+
+| Layout | Before | After |
+|---|---:|---:|
+| English | 19/24 | 22/24 |
+| Arabic | 15/24 | 24/24 |
+| Mixed | 10/24 | 24/24 |
+| All fields | 44/72 (61.11%) | **70/72 (97.22%)** |
+| Median time per page including pixel checks | 592 ms | 1,052 ms |
+
+Both misses occurred on the tilted English form. The workflow probe requires 90% on this suite separately from the numeric column test. A 40-row page preserved the original text and returned 32 suggestions under the inference limit. Corrupt model bytes, a damaged dictionary and removal all preserved ordinary OCR. This is a small regression suite used during development.
+
+### FieldRank v5 on full pages
+
+The Kaggle CPU experiment combined row grouping, an English OCR pass and new candidate formatting rules with retrained field scorers. It reused 368 synthetic images from 92 document groups in four folds. The candidate formats were informed by development data. The effect of each change was not isolated.
+
+| Method | Macro F1 | Precision | Recall |
+|---|---:|---:|---:|
+| FieldRank v2 MLP | 55.98% | 87.26% | 42.89% |
+| FieldRank v5 logistic regression | 58.19% | 95.64% | 43.63% |
+| FieldRank v5 MLP | **58.33%** | 95.81% | 43.77% |
+| Best available candidates using reference labels | 59.63% | 100% | 44.44% |
+
+The MLP gained 2.35 percentage points over v2. Vendor, ID, date and total F1 were 73.60%, 52.21%, 45.61% and 61.88%. Missing correct candidates still limit recall. The [aggregate report](research/fieldrank_v5_results.json) is a development result. These research scorers are separate from the Android field reader. The 90% full-page target remains open.
 
 ### Real OCR and translation on the emulator
 
@@ -353,7 +390,7 @@ flowchart TD
 
 ## Verified AI Model Ecosystem
 
-Zero model weights are committed to Git or bundled inside the APK. All packs are delivered via optional, SHA-256-verified HTTPS downloads managed through [`tahadeab-ai/edge-modelops-registry`](https://github.com/tahadeab-ai/edge-modelops-registry) (`model-v1.0.7`):
+Zero model weights are committed to Git or bundled inside the APK. The optional field reader uses a pinned PaddlePaddle revision with size and SHA-256 checks. Other model packs include downloads managed through [`tahadeab-ai/edge-modelops-registry`](https://github.com/tahadeab-ai/edge-modelops-registry) (`model-v1.0.7`):
 
 | Model / Dataset | Key Metrics & Role | License |
 |---|---|---|
