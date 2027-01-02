@@ -200,6 +200,22 @@ On 368 synthetic images in 92 document groups, choosing settings per field raise
 
 Precision declined, so this approach remains experimental. The 90% target has not been reached. [Aggregate results](research/field_routes_results.json) · [Routing procedure](research/field_routes.py)
 
+### FieldRank v1 on Kaggle
+
+A small neural network ranked values from three Tesseract passes and pattern matches. On the same 368 synthetic validation images, it gained **6.86 percentage points** over routing. Each of four folds held out 23 complete document groups. Each field used a separate model trained on the remaining 69 groups.
+
+| Method | Macro F1 | Precision | Recall | Vendor F1 | ID F1 | Date F1 | Total F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PSM 11 | 44.64% | 71.27% | 34.19% | 64.90% | 30.70% | 38.77% | 44.19% |
+| Routing | 46.61% | 69.38% | 37.07% | 70.65% | 31.24% | 38.77% | 45.79% |
+| Logistic regression | 49.29% | 78.63% | 37.95% | 73.93% | 33.12% | 42.54% | 47.58% |
+| Neural network | 53.47% | 89.16% | 40.01% | 74.17% | 47.44% | 42.75% | 49.52% |
+| Oracle (uses labels) | 57.11% | 100.00% | 41.86% | 75.89% | 49.16% | 45.23% | 58.19% |
+
+The neural network returned correct values for 89.16% of its predictions but recovered only 40.01% of expected values. The oracle uses reference labels to pick a correct candidate whenever available and abstains otherwise. Even that gives only **57.11% macro F1**. Reaching 90% requires better candidate generation. The next experiment should compare region-based recognition with full-page OCR, especially for dates and totals.
+
+The network uses 18 features, hidden layers of 24 and 12 units, seed 42 and a score threshold of 0.20. On Kaggle, exported parameters reproduced scikit-learn probabilities for held-out candidates. These development results do not measure independent test accuracy or Android performance. The app remains unchanged.
+
 ### Real OCR and translation on the emulator
 
 [Android 12 workflow probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53273543857/job/164979572236) · [Test source](app/src/androidTest/java/WorkflowProbeTest.kt)

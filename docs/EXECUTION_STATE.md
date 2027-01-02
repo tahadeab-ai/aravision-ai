@@ -2,6 +2,8 @@
 
 PR #40 · codex/aravision-validation from 0744a22. Android workflow probe 53273543857 passed exam OCR to searchable PDF and English OCR to Arabic DOCX. Grouped per-field OCR reached 46.61% macro F1 with lower precision. Independent accuracy, full UI coverage and owner-deferred physical QA remain open.
 
+FieldRank v1 completed on private Kaggle CPU (tahadhiab/aravision-fieldrank-v1). Grouped macro F1 reached 53.47%, with a candidate ceiling of 57.11%. Verified HF model revision 13c43fa82198fc033269e5ce3fca009faff1b42f and dataset revision 91bc01b603929b71aa43f978ae3ac6f6b7a883fa. README comparison recorded. Next evaluate additional OCR candidates. Keep the independent test sealed.
+
 Previous development: `codex/aravision-v2-final` from merged `e355a58` (#38), [1.2.0 (18)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0), [protected signing](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52340981457). Hybrid. Standards revision `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
 
 [Android MiniLM probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53109923554) passed at 3bcb45a with 11 tokenization cases, cache checks and local inference on x86_64. The optional model reranks lexical candidates. Physical ARM64 inference and in-app transfer remain unverified.
