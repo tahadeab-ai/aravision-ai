@@ -1,4 +1,4 @@
-# AraVision AI · v1.2.0
+0# AraVision AI · v1.2.0
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Android CI](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml/badge.svg)](https://github.com/tahadeab-ai/aravision-ai/actions/workflows/android.yml)
@@ -203,9 +203,7 @@ Zero model weights are committed to Git or bundled inside the APK. All packs are
 
 ---
 
-## Development disclosure
 
-OpenAI Codex assisted with implementation, test design, analysis and documentation. The linked runs and result files identify which checks were executed. Physical-device acceptance is deferred.
 
 ## Documentation
 
