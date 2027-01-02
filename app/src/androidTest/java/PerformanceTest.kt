@@ -59,6 +59,48 @@ class PerformanceTest {
                 }
                 check(pdf.delete() && dir.listFiles()?.size==1)
             }
+            // Exercise the full standard decode edge separately from the 960x1280 sweep.
+            val large = File(dir, "large.jpg")
+            val image = Bitmap.createBitmap(1536, 2048, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(Color.WHITE)
+                val paper = Canvas(image)
+                for (y in 48..1990 step 36) {
+                    paper.drawText("تقرير المصروفات  -  Expense report  $y", 50f, y.toFloat(), ink)
+                }
+                large.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+            } finally { image.recycle() }
+            val output = File(dir, "large.pdf")
+            val input = List(100) { large }
+            var completed = 0
+            val interrupted = runCatching {
+                createPdf(output, input, PdfOptions(), ::decode, checkActive = {
+                    if (completed >= 5) throw java.util.concurrent.CancellationException()
+                }, progress = { completed = it })
+            }
+            check(interrupted.exceptionOrNull() is java.util.concurrent.CancellationException)
+            check(!output.exists() && dir.listFiles()?.size == 2)
+            var sampled = Debug.getPss()
+            completed = 0
+            val elapsed = measureTimeMillis {
+                createPdf(output, input, PdfOptions(), ::decode, progress = {
+                    check(it == ++completed)
+                    if (it % 10 == 0) sampled = maxOf(sampled, Debug.getPss())
+                })
+            }
+            check(completed == 100)
+            val renderMs = measureTimeMillis {
+                ReadingSession(output, lowRam = true).use { reader ->
+                    check(reader.count == 100)
+                    repeat(reader.count) { page ->
+                        reader.image(page, 1080)
+                        check(reader.cachedBytes() <= 8 * 1024 * 1024)
+                        if (page % 10 == 0) sampled = maxOf(sampled, Debug.getPss())
+                    }
+                }
+            }
+            Log.i("AraPerf", "pages=100 source=1536x2048 generateMs=$elapsed renderMs=$renderMs sampledMaxPssKiB=$sampled bytes=${output.length()}")
+            check(output.delete() && large.delete())
             val report = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) {
                 OnDeviceBenchmark.run(ctx,android.net.Uri.fromFile(src)).toMarkdown()
             }

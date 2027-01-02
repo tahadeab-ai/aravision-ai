@@ -80,3 +80,8 @@ structural check does not establish redistribution rights or model accuracy.
 ---
 
 For privacy and network-access disclosures, see [PRIVACY.md](PRIVACY.md).
+
+## Development branch · optional local reranking
+
+- [ONNX Runtime Android 1.22.0](https://github.com/microsoft/onnxruntime/tree/v1.22.0) is bundled as a runtime dependency. [MIT license and copyright](docs/ONNXRUNTIME-LICENSE.txt) · [Upstream notices](https://github.com/microsoft/onnxruntime/blob/v1.22.0/ThirdPartyNotices.txt).
+- [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42) is an optional Apache-2.0 download. The app fetches the unmodified tokenizer and quantized ARM64 ONNX export. [Pinned sizes and digests](core/inference/src/main/java/ai/tahadeab/aravision/core/inference/MiniFiles.kt).

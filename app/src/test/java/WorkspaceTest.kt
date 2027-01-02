@@ -51,6 +51,7 @@ class WorkspaceTest {
         override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
         override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=emptyList<PageEntity>()
+        override suspend fun semanticPages(ids: List<String>) = emptyList<ai.tahadeab.aravision.core.database.SemanticPage>()
         override suspend fun ocrPages(limit:Int)=emptyList<PageEntity>()
         override suspend fun storeText(pageId:String,docId:String,original:String,processed:String?,previous:String?,text:String,engine:String) = 1
         override suspend fun insertDocument(document:DocumentEntity)=Unit

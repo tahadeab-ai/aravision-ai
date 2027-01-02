@@ -1,4 +1,11 @@
 <resources>
+    <string name="spatial_name">قارئ الحقول · تجريبي</string>
+    <string name="spatial_purpose">يقترح قيمًا بجوار عناوين الحقول العربية والإنجليزية عند قراءة الصفحة. يتطلب ملفات القراءة الأساسية أعلاه. تتم المعالجة على جهازك ولا تغيّر النص المحفوظ.</string>
+    <string name="spatial_base">قارئ الحقول مثبّت. نزّل ملفات القراءة الأساسية أعلاه لاستخدامه.</string>
+    <string name="spatial_read">اقترح حقولًا لهذه الصفحة</string>
+    <string name="spatial_hint">لتفعيل اقتراحات الحقول الاختيارية، نزّل حزمتَي القراءة من الإعدادات ← %1$s.</string>
+    <string name="spatial_empty">لا تتوفر اقتراحات للحقول. يمكنك استخدام قراءة النص الأساسية.</string>
+    <string name="spatial_review">راجع هذه الاقتراحات بمقارنتها بالصفحة. لم يتغيّر النص المحفوظ.</string>
     <string name="models_overview">الجاهزية دون اتصال</string>
     <string name="models_local">المسح اليدوي وتحسين الصور وأدوات PDF الأساسية تعمل على الجهاز دون تنزيل نموذج.</string>
     <string name="models_fallback">يعمل اكتشاف الصفحات المدمج محليًا حتى يصبح الكاشف الاختياري جاهزًا.</string>
@@ -39,4 +46,10 @@
     <string name="models_required">تنزيل · %1$s</string>
     <string name="models_checking">جارٍ فحص الملفات…</string>
     <string name="models_verified">اكتمل فحص السلامة بنجاح</string>
+    <string name="mini_name">MiniLM · بحث تجريبي</string>
+    <string name="mini_purpose">نزّل الحزمة لإعادة ترتيب النتائج واقتراح مستندات مرتبطة محليًا. عند حذف الحزمة يعود الترتيب بالكلمات المفتاحية. لا تُرفع نصوص المستندات.</string>
+    <string name="related_search">البحث بالمعنى</string>
+    <string name="related_scope">تجريبي · يفحص حتى 64 صفحة بنص مقروء ضمن التصفية الحالية. قد يخطئ الاقتراح.</string>
+    <string name="related_none">لم يظهر تطابق مميّز بما يكفي.</string>
+    <string name="related_hit">تطابق محتمل · %1$s</string>
 </resources>

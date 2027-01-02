@@ -9,6 +9,16 @@ adb shell wm dismiss-keyguard
 adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
 adb install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm clear "$pkg"
+timeout 90 adb shell am instrument -w -e class ai.tahadeab.aravision.MiniIndexTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/mini-index.txt
+grep -q 'OK (1 test)' runtime-evidence/mini-index.txt
+if [[ "${2:-offline}" == mini ]]; then
+    bash scripts/mini_probe.sh
+    adb shell pm clear "$pkg"
+fi
+if [[ "${3:-normal}" == workflows ]]; then
+    bash scripts/workflow_probe.sh
+    adb shell pm clear "$pkg"
+fi
 timeout 150 adb shell am instrument -w -e class ai.tahadeab.aravision.PerformanceTest ai.tahadeab.aravision.emulator.test/androidx.test.runner.AndroidJUnitRunner | tee runtime-evidence/performance.txt
 grep -q 'OK (1 test)' runtime-evidence/performance.txt
 adb logcat -d -s AraPerf:I -v raw | tee runtime-evidence/metrics.txt
@@ -45,7 +55,18 @@ fi
 # Preserve independent navigation evidence even when the studio check failed.
 adb shell setprop log.tag.AraVisionCV DEBUG
 status=0
-for attempt in 1 2; do
+navigation_timeout=270
+endurance=false
+attempts=(1 2)
+if [[ "${1:-normal}" == endurance ]]; then
+    navigation_timeout=2160
+    endurance=true
+    attempts=(1)
+    adb logcat -T 1 -v epoch -s AraVisionCV:D AraEndurance:I > runtime-evidence/endurance.log &
+    logger_pid=$!
+    trap 'kill "$logger_pid" 2>/dev/null || true' EXIT
+fi
+for attempt in "${attempts[@]}"; do
     adb shell pm clear "$pkg"
     status=0
     (
@@ -56,7 +77,7 @@ for attempt in 1 2; do
         adb logcat -d -v raw -s AndroidRuntime:E TestRunner:E | grep -E 'Exception|Error|RuntimeNavigationTest.kt' | tail -18 || true
     ) &
     probe=$!
-    timeout 270 adb shell am instrument -w -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
+    timeout "$navigation_timeout" adb shell am instrument -w -e endurance "$endurance" -e class ai.tahadeab.aravision.RuntimeNavigationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/runtime.log" 2>&1 || status=$?
     kill "$probe" 2>/dev/null || true
     wait "$probe" 2>/dev/null || true
     adb logcat -d -v raw -s AraUiTest:I | tail -65
@@ -67,6 +88,10 @@ for attempt in 1 2; do
     adb shell dumpsys activity top | grep -E 'ACTIVITY|mResumed' | head -5 || true
     adb exec-out screencap -p > "runtime-evidence/attempt-$attempt.png"
 done
+if [[ "$endurance" == true && "$status" == 0 ]]; then
+    python3 scripts/check_endurance.py runtime-evidence/endurance.log > runtime-evidence/endurance.txt
+    cat runtime-evidence/endurance.txt
+fi
 grep -q 'OK (2 tests)' "$RUNNER_TEMP/runtime.log" || status=1
 if [ "$status" -ne 0 ]; then
     adb exec-out screencap -p > runtime-evidence/emulator-failure.png
@@ -75,7 +100,7 @@ fi
 adb pull /sdcard/Android/data/ai.tahadeab.aravision.emulator/files/screens/. runtime-evidence/ || true
 grep -E 'FAILED|AssertionError|Caused by:|Exception:|[A-Za-z]+\.(kt|java):[0-9]+|tests completed|All tests passed|OK \(' "$RUNNER_TEMP/runtime.log" | sed -E 's@(content|file)://[^ ]+@[private]@g' | tail -30 | tee runtime-evidence/status.txt
 if [ "$status" -ne 0 ]; then exit "$status"; fi
-for route in home-empty library-empty tools settings chat-empty translation model-manager merge-pdf book-gutter crop-adjusted enhance-adjusted library-list library-grid pdf-settings pdf-viewer pdf-thumbnails scanner-batch document pdf-editor; do
+for route in home-empty library-empty tools settings chat-empty translation model-manager spatial-model merge-pdf book-gutter crop-adjusted enhance-adjusted library-list library-grid pdf-settings pdf-viewer pdf-thumbnails scanner-batch document pdf-editor; do
     test -s "runtime-evidence/$route.png"
     test -s "runtime-evidence/$route-ar-dark.png"
     test -s "runtime-evidence/$route-en-dark.png"

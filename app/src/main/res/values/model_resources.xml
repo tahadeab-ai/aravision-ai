@@ -1,4 +1,11 @@
 <resources>
+    <string name="spatial_name">Field reader · Experimental</string>
+    <string name="spatial_purpose">Suggest values near Arabic and English labels in page OCR. Requires the standard OCR files above. Processing stays on your device and does not change saved text.</string>
+    <string name="spatial_base">Reader installed. Download the standard OCR files above to use it.</string>
+    <string name="spatial_read">Suggest fields on this page</string>
+    <string name="spatial_hint">Optional field suggestions require both OCR packs in Settings → %1$s.</string>
+    <string name="spatial_empty">No field suggestions available. You can still use standard OCR.</string>
+    <string name="spatial_review">Check these suggestions against the page. Saved text is unchanged.</string>
     <string name="models_overview">Offline readiness</string>
     <string name="models_local">Manual scanning, image enhancement and standard PDF tools work on this device without a model download.</string>
     <string name="models_fallback">Local page detection uses built-in edge detection until the optional detector is ready.</string>
@@ -39,4 +46,10 @@
     <string name="models_required">Download · %1$s</string>
     <string name="models_checking">Checking files…</string>
     <string name="models_verified">Integrity check passed</string>
+    <string name="mini_name">MiniLM · Experimental search</string>
+    <string name="mini_purpose">Download to enable local reranking and related document suggestions. Removing this pack restores standard keyword ranking. No document text is uploaded.</string>
+    <string name="related_search">Search by meaning</string>
+    <string name="related_scope">Experimental · up to 64 OCR pages from the current selection. Suggestions may be incorrect.</string>
+    <string name="related_none">No sufficiently distinct match.</string>
+    <string name="related_hit">Possible match · %1$s</string>
 </resources>

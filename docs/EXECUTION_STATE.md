@@ -1,8 +1,33 @@
 # AraVision v2 engineering checkpoints
 
-Current development: `codex/aravision-v2-final` from merged `e355a58` (#38), [1.2.0 (18)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0), [protected signing](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52340981457). Hybrid. Standards revision `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
+PR #40 parallel checkpoint
 
-IN_PROGRESS — Field validation, receipt export and image total answers, scanner freshness (f57bd46), scoped retrieval (5d5413a), VLM guard evaluation (159902f). Initial [CI](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52540351475) failed on a tax heading, corrected in cac063c. [Kaggle evidence](BENCHMARKS.md) covers VLM and SQLite prototypes. [Android checks](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52543565055) and [security](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52543564948) passed at c96457c. OCR comparison completed on synthetic validation data. Next validate on independent receipts and physical Android hardware. DEVICE_VERIFICATION_PENDING — adb returned no devices. No stable publication authorized. Historical checkpoints below apply only to their respective commits.
+- Completed the optional 7,998,947-byte Arabic PP-OCRv5 reader, local page suggestions, removal and integrity checks. The fresh emulator transfer passed on 4c61c28. Retain original text and the existing OCR fallback.
+- Android bilingual forms improved from 44/72 to 70/72 using sparse row recognition. The 240-field numeric and 72-field multilingual gates are separate. HF archive revisions 397fe283592e3e3c04044a5b9fa9f29990a63b7a and 99de9016212607a6f69aacd1feb653ecc9449596.
+- Private Kaggle FieldRank v5 development F1 reached 58.33%. HF models 521e7ec2c27dce4b6e9f6f0690d4920a9941cd51 and data 25699695c33587cf8f2567d0a6a97f7ed22be0ca. Independent full-page acceptance and physical QA remain open. No stable release authorization.
+- Updated README screenshots and comparisons. Verify CI and preview artifacts before handoff.
+
+Earlier checkpoints
+
+PR #40 · codex/aravision-validation from 0744a22. Android workflow probe 53273543857 passed exam OCR to searchable PDF and English OCR to Arabic DOCX. Grouped per-field OCR reached 46.61% macro F1 with lower precision. Independent accuracy, full UI coverage and owner-deferred physical QA remain open.
+
+Android column benchmark 53328365083 passed all four workflow tests. Baseline 53327279931 scored 0/120, updated 120/120 plus 120/120 wider layouts. Private HF data 5743a87e2ed5d522b65b3ca00c88f1494fe9ec56 and model archive e88ddd43d0d901b1582307644cb647b07156d741 verified. The 90% gate applies only to the synthetic numeric suite. Physical QA remains deferred.
+
+Experimental Android spatial OCR implemented. Run 53313975943 matched four crops and both automatic fields. Translation timed out separately. Retain original OCR and defer physical QA.
+
+Kaggle aravision-reader-v3c and aravision-fieldrank-v3d v3 completed. HF private models 6e7fdf4314ade676ceefc2831fc1df2a1bfbda6e and data 5f322d2ac8ff6418ee5dfc975c6f9d1636d5cb2b verified. Arabic mobile reader recommended for known crops only. Retain v2 for full-page comparison. No Android rollout.
+
+FieldRank v2 completed on private Kaggle CPU (tahadhiab/aravision-fieldrank-v2 version 2). Verified private HF model 8a09a3f2eda3bd2dcd9edfd7dbed43bda2f91bbf and data fb877198f8a68e6c543e34b60d379f15348a9b33. Grouped macro F1 55.98%, candidate ceiling 59.37%. README updated. Next test Arabic label and value crops. Independent test and physical QA remain open.
+
+FieldRank v1 completed on private Kaggle CPU (tahadhiab/aravision-fieldrank-v1). Grouped macro F1 reached 53.47%, with a candidate ceiling of 57.11%. Verified HF model revision 13c43fa82198fc033269e5ce3fca009faff1b42f and dataset revision 91bc01b603929b71aa43f978ae3ac6f6b7a883fa. README comparison recorded. Next evaluate additional OCR candidates. Keep the independent test sealed.
+
+Previous development: `codex/aravision-v2-final` from merged `e355a58` (#38), [1.2.0 (18)](https://github.com/tahadeab-ai/aravision-ai/releases/tag/v1.2.0), [protected signing](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52340981457). Hybrid. Standards revision `5fb35be9d7e0252827936ccc0bf59994403fb7d6`.
+
+[Android MiniLM probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53109923554) passed at 3bcb45a with 11 tokenization cases, cache checks and local inference on x86_64. The optional model reranks lexical candidates. Physical ARM64 inference and in-app transfer remain unverified.
+
+PR #40 follows merged #39 (0744a22). Workflow revisions, ambiguous invoice citations and interrupted backup tests at 5301ebd. Clean print PSM 6/7 diagnostics in research/clean_print_results.json. Phone verification deferred by owner. Open gates include full workflow UI verification, independent receipt accuracy and broader retrieval beyond FTS candidates. [Android export and recovery checks](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53092002935) passed at 885ad42. [30-minute emulator preview](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53094757581) passed at 2470372 with 15,682 analyzer samples and 73.803 ms P95. Physical QA remains deferred.
+
+Previous checkpoint — Field validation, receipt export and image total answers, scanner freshness (f57bd46), scoped retrieval (5d5413a), VLM guard evaluation (159902f). Initial [CI](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52540351475) failed on a tax heading, corrected in cac063c. [Kaggle evidence](BENCHMARKS.md) covers VLM and SQLite prototypes. [Android checks](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52543565055) and [security](https://github.com/tahadeab-ai/aravision-ai/actions/runs/52543564948) passed at c96457c. OCR comparison completed on synthetic validation data. Next validate on independent receipts and physical Android hardware. DEVICE_VERIFICATION_PENDING — adb returned no devices. No stable publication authorized. Historical checkpoints below apply only to their respective commits.
 
 Sequence: guard OCR writes and export recovery, verify bilingual layouts and capture quality, expand document workflows and retrieval, then evaluate physical devices and held-out research data. Keep the release version unchanged during development.
 

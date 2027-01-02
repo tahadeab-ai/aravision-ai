@@ -10,6 +10,18 @@ class LibraryRagEngineTest {
     )
 
     @Test
+    fun invoiceDateMustResolveToOneDocumentBeforeTruncation() {
+        val query = "INV-30000 2025-01-01"
+        val first = sampleChunks.first().copy(text = "INV-\u200F٣٠٠٠٠ ٢٠٢٥-٠١-٠١ total 10")
+        val wrong = sampleChunks.last().copy(text = "INV-30000 2024-01-01 total 99")
+        val duplicate = wrong.copy(text = "INV-30000 2025-01-01 total 99")
+        val pages = listOf(first, wrong, first.copy(pagePosition = 2))
+        assertEquals(2, LibraryRagEngine.rankChunks(query, pages).size)
+        assertTrue(LibraryRagEngine.rankChunks(query, pages + duplicate, topK = 1).isEmpty())
+        assertTrue(LibraryRagEngine.rankChunks(query, listOf(wrong)).isEmpty())
+    }
+
+    @Test
     fun buildConversationalPromptIncludesBoundedHistory() {
         val citations = LibraryRagEngine.rankChunks("invoice total", sampleChunks, topK = 2)
         assertTrue(citations.isNotEmpty())

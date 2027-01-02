@@ -6,6 +6,15 @@ from apk_security import check_entries
 
 def verify_model_pins():
     """Check committed metadata only. Downloaded bytes are verified at installation."""
+    import hashlib
+    reader = Path("core/inference/src/main/java/ai/tahadeab/aravision/core/inference/SpatialFiles.kt").read_text(encoding="utf-8")
+    symbols = Path("app/src/main/assets/arabic.txt").read_text(encoding="utf-8").removesuffix("\n")
+    assert len(symbols.split("\n")) == 747
+    assert f'dictHash = "{hashlib.sha256(symbols.encode()).hexdigest()}"' in reader
+    assert re.search(r'const val revision = "[0-9a-f]{40}"', reader)
+    assert re.search(r'const val modelHash = "[0-9a-f]{64}"', reader)
+    assert "https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/resolve/$revision/inference.onnx" in reader
+    assert "const val total = 7998947L" in reader
     opencv = Path("core/opencv/src/main/java/ai/tahadeab/aravision/core/opencv")
     detector = (opencv / "DetectorModels.kt").read_text(encoding="utf-8")
     vlm = (opencv / "VlmFiles.kt").read_text(encoding="utf-8")

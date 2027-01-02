@@ -2,6 +2,7 @@ package ai.tahadeab.aravision
 
 import org.junit.Assert.*
 import org.junit.Test
+import ai.tahadeab.aravision.core.database.PageEntity
 
 class WorkflowReviewTest {
     @Test fun latencyUsesNearestRankOnUnsortedSamples() {
@@ -44,5 +45,22 @@ class WorkflowReviewTest {
     @Test fun blankOrUnrelatedInputCannotProduceExport() {
         assertTrue(runCatching { workflowReviewText(WorkflowKind.OCR_TO_TEXT,"  ") }.isFailure)
         assertTrue(runCatching { workflowReviewText(WorkflowKind.ID_TO_VAULT,"private") }.isFailure)
+    }
+
+    @Test fun reviewedInputRejectsReorderingReplacementAndStaleOcr() {
+        val page = PageEntity("a", "doc", 0, "a.jpg", ocrText = "before")
+        val second = PageEntity("b", "doc", 1, "b.jpg")
+        fun input(first: PageEntity = page, hash: Byte = 1) =
+            WorkflowInput(listOf(first, second), listOf(byteArrayOf(hash), byteArrayOf(2)))
+        val source = input()
+        source.verify(input())
+        val updated = input(page.copy(ocrText = "after"))
+        source.verify(updated, listOf("after", null))
+        for (stale in listOf(updated, input(hash = 3), input(page.copy(processedPath = "edit.jpg")),
+            input(page.copy(position = 1)), input(page.copy(documentId = "other")),
+            WorkflowInput(listOf(second, page), listOf(byteArrayOf(2), byteArrayOf(1))),
+            WorkflowInput(listOf(page), listOf(byteArrayOf(1))))) {
+            assertTrue(runCatching { source.verify(stale) }.exceptionOrNull() is IllegalStateException)
+        }
     }
 }

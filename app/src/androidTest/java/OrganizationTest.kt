@@ -1,6 +1,10 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.core.database.*
+import ai.tahadeab.aravision.core.common.ReceiptLedger
+import ai.tahadeab.aravision.core.common.StructuredExtractor
+import ai.tahadeab.aravision.core.pdf.PdfTextExtractor
+import ai.tahadeab.aravision.core.pdf.SearchablePdfExporter
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
 import java.util.UUID
@@ -16,6 +20,7 @@ class OrganizationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         check(context.packageName.endsWith(".emulator"))
+        verifyReviewedExports(context.cacheDir)
         val root = File(context.filesDir,"scans").apply { mkdirs() }
         val original = File(root,"old.jpg").apply { writeText("original") }
         val schema = instrumentation.context.assets.open("ai.tahadeab.aravision.core.database.LibraryDb/1.json")
@@ -127,6 +132,36 @@ class OrganizationTest {
                 spread.outputStream().use { check(sample.compress(android.graphics.Bitmap.CompressFormat.JPEG,96,it)) }
             } finally { sample.recycle() }
             val before = ImageRevision.hash(spread)
+            val exam = File(context.cacheDir, "exam-" + UUID.randomUUID() + ".pdf")
+            try {
+                PdfTextExtractor.init(context)
+                val input = SearchablePdfExporter.PageInput(spread, "Exam reference ABC731", 602, 440,
+                    requireImage = true)
+                SearchablePdfExporter.export(listOf(input), exam)
+                assertTrue(PdfTextExtractor.extract(exam).contains("ABC731"))
+                ReadingSession(exam).use { reader ->
+                    val bitmap = reader.image(0, 602)
+                    val y = bitmap.height / 2
+                    assertTrue(android.graphics.Color.red(bitmap.getPixel(bitmap.width / 4, y)) < 64)
+                    assertTrue(android.graphics.Color.red(bitmap.getPixel(bitmap.width * 3 / 4, y)) > 190)
+                }
+            } finally { exam.delete() }
+            assertArrayEquals(before, ImageRevision.hash(spread))
+            val privateId = UUID.randomUUID().toString()
+            docs.save(DocumentEntity(privateId, "Synthetic ID", 1L), listOf(
+                PageEntity(UUID.randomUUID().toString(), privateId, 0, spread.path, ocrText = "vaultfixture")))
+            val privateIds = setOf(privateId)
+            moveVaultDocuments(context, docs, privateIds, true)
+            assertTrue(VaultCrypto.isEncrypted(spread))
+            assertTrue(privateId in context.excludedFromChat())
+            assertTrue(docs.libraryEvidence(context, "vaultfixture", privateId).first.isEmpty())
+            val unlocked = VaultCrypto.decryptToEphemeral(spread, context.cacheDir)
+            assertArrayEquals(before, ImageRevision.hash(unlocked))
+            moveVaultDocuments(context, docs, privateIds, false)
+            assertFalse(unlocked.exists())
+            assertFalse(privateId in context.excludedFromChat())
+            assertArrayEquals(before, ImageRevision.hash(spread))
+            assertEquals(privateId, docs.libraryEvidence(context, "vaultfixture", privateId).first.single().documentId)
             for (book in listOf(false,true)) {
                 val output = File(context.cacheDir,"test-"+UUID.randomUUID()+".pdf")
                 try {
@@ -148,5 +183,52 @@ class OrganizationTest {
                 } finally { output.delete() }
             }
         } finally { db.close() }
+    }
+
+    private fun verifyReviewedExports(cache: File) {
+        val dir = File(cache, "review-" + UUID.randomUUID())
+        check(dir.mkdir())
+        try {
+            val body = "عقد الخدمات\nService agreement\nTotal: 115.00 USD"
+            for (kind in listOf(WorkflowKind.OCR_TO_TEXT, WorkflowKind.NOTES_TO_SUMMARY)) {
+                val file = File(dir, kind.name + ".txt")
+                val reviewed = workflowReviewText(kind, body) + "\nتصحيح"
+                writeReviewedText(file, kind, "Review", reviewed)
+                assertEquals(reviewed, file.readText())
+            }
+            val contract = File(dir, "contract.docx")
+            writeReviewedText(contract, WorkflowKind.CONTRACT_TO_DOCX, "Contract", body)
+            java.util.zip.ZipFile(contract).use { zip ->
+                val xml = zip.getInputStream(checkNotNull(zip.getEntry("word/document.xml")))
+                    .bufferedReader().use { it.readText() }
+                assertTrue(xml.contains("عقد الخدمات") && xml.contains("Service agreement"))
+                assertTrue(xml.contains("w:bidi"))
+            }
+            val invoice = StructuredExtractor.extract(body, "فاتورة")
+            val csv = File(dir, "invoice.csv")
+            csv.writeText(StructuredExtractor.toCsv(listOf(invoice)))
+            assertTrue(csv.readText().contains("115.00"))
+            val json = File(dir, "invoice.json")
+            json.writeText(StructuredExtractor.toJson(invoice))
+            assertEquals(115.0, JSONObject(json.readText()).getDouble("total"), 0.0)
+            val ledger = File(dir, "ledger.csv")
+            ReceiptLedger.writeCsv(ledger, listOf(ReceiptLedger.parse(body, "فاتورة")))
+            assertTrue(ledger.readText().contains("115.00"))
+            val diff = ai.tahadeab.aravision.core.common.DocumentDiff.compare(
+                "عقد الخدمات\nPrice 50", "عقد الخدمات\nPrice 75")
+            val report = File(dir, "comparison.txt")
+            report.writeText(comparisonReport("الأصل", "المراجعة", "Changes", diff))
+            val lines = report.readLines()
+            assertTrue(lines.contains("  عقد الخدمات"))
+            assertTrue(lines.contains("- Price 50") && lines.contains("+ Price 75"))
+            val rejected = File(dir, "blank.txt")
+            assertTrue(runCatching {
+                writeReviewedText(rejected, WorkflowKind.OCR_TO_TEXT, "Empty", "  ")
+            }.isFailure)
+            assertFalse(rejected.exists())
+        } finally {
+            dir.listFiles()?.forEach { check(it.delete()) }
+            check(dir.delete())
+        }
     }
 }

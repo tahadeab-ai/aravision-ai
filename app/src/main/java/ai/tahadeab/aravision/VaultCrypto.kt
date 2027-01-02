@@ -183,7 +183,13 @@ internal suspend fun moveVaultDocuments(
             check(pages.isNotEmpty())
             pages.flatMap { page -> listOfNotNull(page.originalPath, page.processedPath) }
         }.distinct().map { checkedSource(root, it) }
-        if (seal) check(prefs.edit().putStringSet("private_ids", hidden + ids).commit())
+        if (seal) {
+            val mini = ai.tahadeab.aravision.core.inference.MiniFiles
+            synchronized(mini) {
+                mini.clearIndex(mini.root(context.noBackupFilesDir))
+                check(prefs.edit().putStringSet("private_ids", hidden + ids).commit())
+            }
+        }
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             try {
                 files.forEach { file ->

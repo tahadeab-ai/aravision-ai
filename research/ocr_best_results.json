@@ -1,0 +1,122 @@
+{
+  "all_levels": {
+    "normalized": {
+      "field_exact_match": 0.3267663043478261,
+      "fields": {
+        "date_raw": {
+          "exact_match": 0.328804347826087,
+          "f1": 0.32020997375328086,
+          "fn": 247,
+          "fp": 12,
+          "n": 368,
+          "precision": 0.8356164383561644,
+          "recall": 0.19805194805194806,
+          "tp": 61
+        },
+        "document_id": {
+          "exact_match": 0.20380434782608695,
+          "f1": 0.0894854586129754,
+          "fn": 293,
+          "fp": 114,
+          "n": 368,
+          "precision": 0.14925373134328357,
+          "recall": 0.06389776357827476,
+          "tp": 20
+        },
+        "total_raw": {
+          "exact_match": 0.19293478260869565,
+          "f1": 0.32054176072234764,
+          "fn": 297,
+          "fp": 4,
+          "n": 368,
+          "precision": 0.9466666666666667,
+          "recall": 0.19293478260869565,
+          "tp": 71
+        },
+        "vendor_or_org": {
+          "exact_match": 0.5815217391304348,
+          "f1": 0.7062706270627063,
+          "fn": 154,
+          "fp": 24,
+          "n": 368,
+          "precision": 0.8991596638655462,
+          "recall": 0.5815217391304348,
+          "tp": 214
+        }
+      },
+      "macro_f1": 0.35912695503782754,
+      "precision": 0.7038461538461539,
+      "recall": 0.2697126013264554
+    },
+    "raw": {
+      "field_exact_match": 0.3267663043478261,
+      "fields": {
+        "date_raw": {
+          "exact_match": 0.328804347826087,
+          "f1": 0.32020997375328086,
+          "fn": 247,
+          "fp": 12,
+          "n": 368,
+          "precision": 0.8356164383561644,
+          "recall": 0.19805194805194806,
+          "tp": 61
+        },
+        "document_id": {
+          "exact_match": 0.20380434782608695,
+          "f1": 0.0894854586129754,
+          "fn": 293,
+          "fp": 114,
+          "n": 368,
+          "precision": 0.14925373134328357,
+          "recall": 0.06389776357827476,
+          "tp": 20
+        },
+        "total_raw": {
+          "exact_match": 0.19293478260869565,
+          "f1": 0.32054176072234764,
+          "fn": 297,
+          "fp": 4,
+          "n": 368,
+          "precision": 0.9466666666666667,
+          "recall": 0.19293478260869565,
+          "tp": 71
+        },
+        "vendor_or_org": {
+          "exact_match": 0.5815217391304348,
+          "f1": 0.7062706270627063,
+          "fn": 154,
+          "fp": 24,
+          "n": 368,
+          "precision": 0.8991596638655462,
+          "recall": 0.5815217391304348,
+          "tp": 214
+        }
+      },
+      "macro_f1": 0.35912695503782754,
+      "precision": 0.7038461538461539,
+      "recall": 0.2697126013264554
+    }
+  },
+  "child_peak_mib": 184.29296875,
+  "corpus": "synthetic",
+  "dataset_rev": "c035db5dcff8e1615f0f32c5a4916e3481c02789",
+  "engine": "tesseract 5.3.4",
+  "failures": 0,
+  "field_extractor": "bilingual_labels_v2",
+  "groups": 92,
+  "latency_ms": {
+    "mean": 1873.5711925869614,
+    "n": 368,
+    "p95": 2663.830434999909
+  },
+  "pack": "tessdata_best@62367fe704461011109aafb29855b0ebb74b6f3d",
+  "pins": {
+    "ara": "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896",
+    "eng": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba"
+  },
+  "psm": 11,
+  "rows": 368,
+  "sha256": "4339105f08eb81b7e7e617dfb9468fd7fbdc34fc537fcca74f73109c4adb354b",
+  "split": "validation",
+  "unavailable": "CER, WER and reading order need full transcripts and reading-order references"
+}

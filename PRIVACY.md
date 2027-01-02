@@ -22,3 +22,7 @@ The app uses internet access for model setup and update checks.
 2. **Direct App Updates:** Optional signed release checks and downloads from GitHub Releases (`tahadeab-ai/aravision-ai`), verified against the pinned release signing certificate.
 
 External viewers, share recipients, and cloud-backed Android document pickers chosen by the user operate under their own privacy policies.
+
+## Optional local reranking in development builds
+
+Downloading the experimental MiniLM pack connects to Hugging Face and its download infrastructure. Search text, OCR and page vectors stay on the device. When installed, the app can rerank existing search hits using local inference. It stores a disposable SQLite cache in private no-backup storage. The cache contains hashed page identifiers, revision hashes and numerical vectors. Vectors are derived from text and should be treated as sensitive. This cache is separate from vault encryption. Removing the model pack deletes the cache and partial downloads. Without the pack the app uses keyword search.

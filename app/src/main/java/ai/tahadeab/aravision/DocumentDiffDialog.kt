@@ -54,6 +54,8 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
     var savedDocs by remember { mutableStateOf<List<DocumentEntity>>(emptyList()) }
     var leftId by remember { mutableStateOf<String?>(null) }
     var rightId by remember { mutableStateOf<String?>(null) }
+    var leftSource by remember { mutableStateOf<WorkflowInput?>(null) }
+    var rightSource by remember { mutableStateOf<WorkflowInput?>(null) }
     var report by remember { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
         val body = report
@@ -66,6 +68,10 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
                     val file = File.createTempFile("diff-report-", ".txt", ctx.cacheDir)
                     try {
                         file.writeText(body, Charsets.UTF_8)
+                        for (source in listOfNotNull(leftSource, rightSource)) {
+                            source.verify(checkNotNull(dao).workflowInput(ctx, source.pages.first().documentId))
+                        }
+                        currentCoroutineContext().ensureActive()
                         saveDocument(ctx, uri, file)
                     } finally { file.delete() }
                 }
@@ -114,9 +120,10 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
                 val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty().ifBlank { "Document" }
                 check(text.isNotBlank())
                 diff = null
-                if (pickSide == 0) { leftId = null; leftText = text; leftLabel = name }
-                else { rightId = null; rightText = text; rightLabel = name }
-            } catch (_: Exception) {
+                if (pickSide == 0) { leftSource = null; leftId = null; leftText = text; leftLabel = name }
+                else { rightSource = null; rightId = null; rightText = text; rightLabel = name }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) {
                 status = R.string.cv_fail
             } finally { busy = false }
         }
@@ -152,14 +159,15 @@ internal fun DocumentDiffDialog(dao: LibraryDao? = null, close: () -> Unit) {
                             status = 0
                             scope.launch {
                                 try {
-                                    val text = withContext(Dispatchers.IO) {
-                                        val pages = dao.toolPages(ctx, doc.id)
+                                    val (source, text) = withContext(Dispatchers.IO) {
+                                        val snapshot = dao.workflowInput(ctx, doc.id)
+                                        val pages = snapshot.pages
                                         require(pages.isNotEmpty() && pages.all { !it.ocrText.isNullOrBlank() })
-                                        pages.joinToString("\n") { it.ocrText.orEmpty() }
+                                        snapshot to pages.joinToString("\n") { it.ocrText.orEmpty() }
                                     }
                                     diff = null
-                                    if (side == 0) { leftId = doc.id; leftText = text; leftLabel = doc.title }
-                                    else { rightId = doc.id; rightText = text; rightLabel = doc.title }
+                                    if (side == 0) { leftSource = source; leftId = doc.id; leftText = text; leftLabel = doc.title }
+                                    else { rightSource = source; rightId = doc.id; rightText = text; rightLabel = doc.title }
                                 } catch (cancel: CancellationException) { throw cancel }
                                 catch (_: Exception) { status = R.string.diff_need_text }
                                 finally { busy = false }

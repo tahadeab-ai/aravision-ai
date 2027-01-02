@@ -62,7 +62,10 @@ object LibraryRagEngine {
 
     // FTS prefixes are candidates only. Distinguish INV-123 from INV-1234.
     private val entity = Regex("""[\p{L}\p{N}]+(?:[-/.,:٫٬][\p{L}\p{N}]+)*""")
-    private fun entities(text: String) = entity.findAll(normalize(text))
+    private val directionMarks = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+    private val reference = Regex("[a-z]+-[0-9]+")
+    private val isoDate = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+    private fun entities(text: String) = entity.findAll(directionMarks.replace(normalize(text), ""))
         .map { it.value.replace('٫', '.').replace('٬', ',') }
         .filter { value -> value.any { it.isDigit() } }.toSet()
 
@@ -104,13 +107,17 @@ object LibraryRagEngine {
         val terms = queryTerms(query).toSet()
         if (terms.isEmpty()) return emptyList()
         val required = entities(query)
-        return chunks.mapNotNull { chunk ->
+        val candidates = chunks.mapNotNull { chunk ->
             val (snippet, lexicalScore) = evidence(chunk.text, terms, required) ?: return@mapNotNull null
             Citation(chunk.documentId, chunk.documentTitle, chunk.pagePosition + 1,
                 snippet, chunk.bm25Rank?.let { 100_000 - it } ?: lexicalScore)
         }.sortedWith(compareByDescending<Citation> { it.score }.thenBy { it.documentId }.thenBy { it.pageNumber })
             .distinctBy { it.documentId to it.pageNumber }
-            .take(topK)
+        // Check all scoped matches before topK can hide a conflicting invoice.
+        // A repeated reference and date across documents cannot identify one source.
+        if (required.any(reference::matches) && required.any(isoDate::matches) &&
+            candidates.map { it.documentId }.distinct().size > 1) return emptyList()
+        return candidates.take(topK)
     }
 
     fun buildGroundedPrompt(question: String, citations: List<Citation>): String =

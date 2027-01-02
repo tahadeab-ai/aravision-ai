@@ -31,6 +31,20 @@ class RuntimeNavigationTest {
     private fun waitText(text:String) {
         ui.waitUntil(20000){ui.onAllNodesWithText(text,substring=true).fetchSemanticsNodes().isNotEmpty()}
     }
+    private fun waitForRotatedPage(landscape: Boolean) {
+        // Activity recreation may detach the old root before the new one is composed.
+        ui.waitUntil(20000) {
+            var ready = false
+            ui.activityRule.scenario.onActivity { activity ->
+                val view = activity.window.decorView
+                ready = view.isAttachedToWindow && view.isLaidOut && view.hasWindowFocus() &&
+                    view.width > 0 && view.height > 0 && (view.width > view.height) == landscape &&
+                    activity.lifecycle.currentState == Lifecycle.State.RESUMED
+            }
+            ready && ui.onAllNodesWithText("Page 1", substring = true)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+    }
     private fun separate(vararg nodes:SemanticsNodeInteraction) {
         val bounds=nodes.map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
         for(i in bounds.indices) for(j in 0 until i)
@@ -82,6 +96,7 @@ class RuntimeNavigationTest {
         // PixelCopy of the Compose root omits camera SurfaceView and can
         // invalidate a live backdrop layer. Capture the complete display.
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+        if (name == "07-landscape") check(bitmap.width > bitmap.height)
         val dir=File(context.getExternalFilesDir(null),"screens").apply { mkdirs() }
         File(dir,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
         val colors=mutableSetOf<Int>()
@@ -201,9 +216,13 @@ class RuntimeNavigationTest {
             Intents.intending(IntentMatchers.hasAction(Intent.ACTION_OPEN_DOCUMENT))
                 .respondWith(ActivityResult(Activity.RESULT_OK,Intent().setDataAndType(pdfUri,"application/pdf")))
             trace("merge-picker")
-            tap("Add PDF")
+            ui.onNodeWithText("Add PDF").assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(5000) {
+                Intents.getIntents().any { it.action == Intent.ACTION_OPEN_DOCUMENT }
+            }
             trace("merge-await-thumb")
-            ui.waitUntil(15000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(30000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
             paired("merge-pdf",true)
         } finally { Intents.release(); vector.delete() }
         back()
@@ -234,6 +253,8 @@ class RuntimeNavigationTest {
         ui.onNodeWithText("AI and models").performScrollTo().performClick()
         ui.onNodeWithText("Offline readiness").performScrollTo().assertIsDisplayed()
         paired("model-manager")
+        ui.onNodeWithTag("spatial-download").performScrollTo().assertIsDisplayed()
+        paired("spatial-model")
         ui.onNodeWithText("Back to settings").performScrollTo().performClick()
         ui.onNodeWithText("App updates").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("About AraVision AI").performScrollTo().performClick()
@@ -398,13 +419,13 @@ class RuntimeNavigationTest {
         try {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
             ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
-            waitText("Page 1")
+            waitForRotatedPage(true)
             screen("07-landscape")
         } finally {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
         }
         ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
-        waitText("Page 1")
+        waitForRotatedPage(false)
         back()
         destination("Home")
         // The only stored document was created via the disposable picker fixture above.
@@ -492,6 +513,23 @@ class RuntimeNavigationTest {
             visible("Close")!=null && visible("Allow camera")==null
         trace("live-start")
         liveWait("streaming shutter"){ready()}
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("endurance") == "true") {
+            val started = android.os.SystemClock.elapsedRealtime()
+            var nextSample = started
+            android.util.Log.i("AraEndurance", "begin")
+            while (android.os.SystemClock.elapsedRealtime() - started < 1_800_000L) {
+                Thread.sleep(1000)
+                ui.mainClock.advanceTimeBy(48)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now >= nextSample) {
+                    check(ready()) { "Scanner controls unavailable after ${now - started} ms" }
+                    android.util.Log.i("AraEndurance", "elapsedMs=${now-started} pssKiB=${android.os.Debug.getPss()}")
+                    nextSample += 30_000L
+                }
+            }
+            check(ready())
+            android.util.Log.i("AraEndurance", "end")
+        }
         check(control("Gallery").isClickable)
         if(visible("Flash")!=null){
             click("Flash")

@@ -11,7 +11,8 @@ import sys
 import tempfile
 import time
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from statistics import mean
 
@@ -111,6 +112,20 @@ def normalized(value):
     return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
 
 
+def consensus(transcripts):
+    """Use the most frequent normalized reading. Abstain on conflicting ties."""
+    rows = [extract_fields(t) for t in transcripts]
+    result = {}
+    for field in LABELS:
+        values = [row[field] for row in rows if row.get(field)]
+        counts = Counter(normalized(value) for value in values)
+        top = counts.most_common(2)
+        if not top or (len(top) == 2 and top[0][1] == top[1][1]):
+            continue
+        result[field] = next(value for value in values if normalized(value) == top[0][0])
+    return result
+
+
 def score(samples):
     raw, clean = [], []
     for labels, transcript in samples:
@@ -122,7 +137,7 @@ def score(samples):
                 labels[k] is None or (isinstance(labels[k], str) and labels[k].strip())
             )
         }
-        observed = extract_fields(transcript)
+        observed = consensus(transcript) if isinstance(transcript, list) else extract_fields(transcript)
         pred = {key: observed.get(key) for key in gold}
         raw.append((gold, pred))
         clean.append(
@@ -131,7 +146,7 @@ def score(samples):
     return {"raw": field_metrics(raw), "normalized": field_metrics(clean)}
 
 
-def run(tmp, psm):
+def run(tmp, psm, collect=None):
     import pyarrow.parquet as pq
     import requests
     from requests.adapters import HTTPAdapter
@@ -146,14 +161,22 @@ def run(tmp, psm):
             )
         ),
     )
+    variant = os.environ.get("ARAVISION_IMAGE_VARIANT", "original")
+    check(variant in ("original", "en_first", "upscale"), "Unsupported image variant")
+    languages = "eng+ara" if variant == "en_first" else "ara+eng"
     report = {
-        "psm": int(psm),
+        "variant": variant,
+        "psm": [11, 3, 4] if psm == "vote" else int(psm),
         "dataset_rev": rev,
         "split": "validation",
         "corpus": "synthetic",
         "pins": pins,
     }
     root = Path(tmp)
+    best = os.environ.get("ARAVISION_OCR_PACK", "fast") == "best"
+    if best:
+        report["pack"] = "tessdata_best@62367fe704461011109aafb29855b0ebb74b6f3d"
+        report["pins"] = {}
     data = root / "val.parquet"
     report["sha256"] = fetch(
         session,
@@ -193,6 +216,12 @@ def run(tmp, psm):
     ).splitlines()[0]
     for lang, sha in pins.items():
         name = lang + ".traineddata"
+        if best:
+            expected = {'ara': 'ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896', 'eng': '8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba'}
+            url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/62367fe704461011109aafb29855b0ebb74b6f3d/"
+            report["pins"][lang] = fetch(session, url + name, root / name)
+            check(report["pins"][lang] == expected[lang], "Wrong best model hash")
+            continue
         check(
             fetch(
                 session,
@@ -207,35 +236,48 @@ def run(tmp, psm):
     elapsed = []
     failed = 0
     for batch in table.iter_batches(
-        batch_size=4, columns=["image", "ground_truth_json", "degradation_level"]
+        batch_size=4, columns=["image", "ground_truth_json", "degradation_level", "sample_id", "base_doc_id"]
     ):
         for r in batch.to_pylist():
             gold = json.loads(r["ground_truth_json"])
             start = time.monotonic()
-            try:
-                result = subprocess.run(
-                    [
-                        "tesseract",
-                        "stdin",
-                        "stdout",
-                        "--tessdata-dir",
-                        tmp,
-                        "-l",
-                        "ara+eng",
-                        "--psm",
-                        psm,
-                    ],
-                    input=r["image"]["bytes"],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    timeout=45,
-                    check=True,
-                )
-                observed = result.stdout.decode("utf8")
-            except (subprocess.SubprocessError, UnicodeError):
-                failed += 1
-                observed = ""
+            image_bytes = r["image"]["bytes"]
+            if variant == "upscale":
+                from io import BytesIO
+                from PIL import Image, ImageOps
+
+                with Image.open(BytesIO(image_bytes)) as source:
+                    gray = ImageOps.autocontrast(source.convert("L"))
+                    scale = min(2.0, 3000 / max(gray.size))
+                    resized = gray.resize(tuple(round(v * scale) for v in gray.size), Image.Resampling.LANCZOS)
+                    stream = BytesIO()
+                    resized.save(stream, format="PNG")
+                    image_bytes = stream.getvalue()
+
+            def read_mode(mode, image=image_bytes):
+                try:
+                    result = subprocess.run(
+                        ["tesseract", "stdin", "stdout", "--tessdata-dir", tmp,
+                         "-l", languages, "--psm", mode],
+                        input=image, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, timeout=45, check=True,
+                    )
+                    return result.stdout.decode("utf8")
+                except (subprocess.SubprocessError, UnicodeError):
+                    return None
+
+            if psm == "vote":
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    results = list(pool.map(read_mode, ("11", "3", "4")))
+                failed += sum(item is None for item in results)
+                observed = [item or "" for item in results]
+            else:
+                observed = read_mode(psm)
+                failed += int(observed is None)
+                observed = observed or ""
             elapsed.append((time.monotonic() - start) * 1000)
+            if collect is not None:
+                collect(r["sample_id"], r["base_doc_id"], gold, observed)
             samples[r["degradation_level"]].append((gold, observed))
     peak = None
     if sys.platform == "linux":
@@ -244,7 +286,7 @@ def run(tmp, psm):
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
     report.update(
         failures=failed,
-        field_extractor="bilingual_labels_v2",
+        field_extractor="bilingual_vote_v1" if psm == "vote" else "bilingual_labels_v2",
         by_level={level: score(rows) for level, rows in samples.items()},
         all_levels=score([sample for rows in samples.values() for sample in rows]),
         latency_ms={
@@ -263,6 +305,6 @@ def run(tmp, psm):
 if __name__ == "__main__":
     os.environ["OMP_THREAD_LIMIT"] = "1"
     mode = os.environ.get("ARAVISION_PSM", "3")
-    check(mode in {"3", "4", "6", "11"}, "Unsupported segmentation mode")
+    check(mode in {"3", "4", "6", "11", "vote"}, "Unsupported segmentation mode")
     with tempfile.TemporaryDirectory() as folder:
         run(folder, mode)

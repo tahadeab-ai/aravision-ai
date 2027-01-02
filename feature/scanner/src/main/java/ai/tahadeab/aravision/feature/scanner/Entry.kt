@@ -518,7 +518,9 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
     var before by remember { mutableStateOf(false) }
     var base by remember(r.original,r.corners,r.turns,r.editing){mutableStateOf<Bitmap?>(null)}
     var rendered by remember(base){mutableStateOf<Pair<Review,Bitmap>?>(null)}
-    val result=rendered?.takeIf { it.first==r }?.second
+    // The base already includes the crop and rotation. Original needs no worker pass.
+    val originalOnly=r.preset==Preset.ORIGINAL && r.tune==Tune()
+    val result=if(originalOnly) base else rendered?.takeIf { it.first==r }?.second
     BackHandler(enabled=!s.busy){ when {
         !r.editing -> s.adjust(baseline.copy(editing=true))
         r!=baseline -> restore()
@@ -534,6 +536,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         catch(_:OutOfMemoryError){s.failed=true}
     }
     LaunchedEffect(base,r){
+        if(originalOnly) return@LaunchedEffect
         val source=base ?: return@LaunchedEffect
         try {
             kotlinx.coroutines.delay(45)
@@ -542,7 +545,7 @@ private fun ColumnScope.Editor(s:Session,r:Review,dao:LibraryDao,fromCamera:Bool
         catch(_:Exception){s.failed=true}
         catch(_:OutOfMemoryError){s.failed=true}
     }
-    val image=if(r.editing) r.original else if(before) base else rendered?.second ?: base
+    val image=if(r.editing) r.original else if(before) base else result ?: base
     val locale=LocalConfiguration.current.locales[0]
     val timestamp=remember(r.shot.file,locale){
         java.time.LocalDate.now().toString()

@@ -53,6 +53,7 @@ class DraftTest {
         override suspend fun searchPageIds(query:androidx.room.RoomRawQuery)=emptyList<String>()
         override suspend fun activeDocuments(ids:List<String>)=emptyList<ai.tahadeab.aravision.core.database.DocumentEntity>()
         override suspend fun pagesByIds(ids:List<String>)=rows.filter { it.id in ids }
+        override suspend fun semanticPages(ids: List<String>) = emptyList<ai.tahadeab.aravision.core.database.SemanticPage>()
         override suspend fun ocrPages(limit:Int)=rows.filter { !it.ocrText.isNullOrBlank() }.take(limit)
         override suspend fun storeText(pageId:String,docId:String,original:String,processed:String?,previous:String?,text:String,engine:String) = 1
         override suspend fun insertDocument(document:DocumentEntity)=Unit
