@@ -77,7 +77,7 @@ class WorkflowProbeTest {
                 val result = SpatialReader.readPage(root, form, setOf("Total", "Date"))
                 val pairs = result.suggestions.map { it.match.label.text to it.text }
                 Log.i("AraWorkflow", "automatic synthetic fields=$pairs")
-                check(result.original.contains("73124") && pairs.contains("Total" to "73124")) {
+                check(result.original.contains("73124") && pairs.toSet() == setOf("Total" to "73124", "Date" to "2027")) {
                     "Synthetic form: ${result.original} / $pairs"
                 }
             } finally { form.recycle() }

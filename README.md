@@ -242,7 +242,7 @@ We froze the OCR engines and retrained the field scorers with 21 features on the
 | PP-OCRv5 English mobile | 75% | 100% | 75% | 83.33% |
 | Tesseract ara+eng PSM 7 | 83.33% | 85.42% | 62.50% | 77.08% |
 
-Development selection favored [Arabic PP-OCRv5 Mobile](https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/tree/14aaedcd75825982689ecf5cd64ab33ee083215a), including ties. It read 23/24 mixed vendor names exactly. Its 7,998,947-byte recognizer ran on Kaggle CPU with ONNX Runtime 1.22.0, the version used by the Android module. Device compatibility, latency and memory remain unverified. A separate 227,917-byte CNN trained with CTC on 2,400 numeric crops for eight epochs achieved 75.46% numeric exact match. We checked exported ONNX logits against PyTorch and excluded this CNN from the recommendation.
+Development selection favored [Arabic PP-OCRv5 Mobile](https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/tree/14aaedcd75825982689ecf5cd64ab33ee083215a), including ties. It read 23/24 mixed vendor names exactly. Its 7,998,947-byte recognizer ran on Kaggle CPU with ONNX Runtime 1.22.0, the version used by the Android module. Physical device compatibility, latency and memory remain unverified. A separate 227,917-byte CNN trained with CTC on 2,400 numeric crops for eight epochs achieved 75.46% numeric exact match. We checked exported ONNX logits against PyTorch and excluded this CNN from the recommendation.
 
 **Full pages.** On the original 368 synthetic validation images, the PP-OCRv6 detector returned 5,212 regions. We passed axis-aligned grayscale crops to the frozen Arabic reader and retrained the field scorers across the same four grouped folds.
 
@@ -254,6 +254,21 @@ Development selection favored [Arabic PP-OCRv5 Mobile](https://huggingface.co/Pa
 | Arabic reader plus Tesseract and MLP | 54.32% | 91.81% | 40.46% |
 
 The Arabic reader is a candidate for known form crops only. Keep v2 as the full-page research baseline. The new pipeline lost 1.66 points of macro F1. The controlled holdout cannot establish 90% full-page accuracy. The independent AraDegDoc test and phone evaluation remain open.
+
+### Experimental Android spatial OCR
+
+[Emulator measurements](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53313975943/job/165107262063) · [Reader](core/inference/src/main/java/ai/tahadeab/aravision/core/inference/SpatialReader.kt) · [Instrumentation](app/src/androidTest/java/WorkflowProbeTest.kt)
+
+The opt-in workflow probe checks the pinned PP-OCRv5 Arabic ONNX model and character dictionary before inference. The release APK does not bundle the weights. The default OCR path is unchanged. The experimental page reader retains the original transcript, matches individual labels to nearby words on either side and skips ambiguous matches.
+
+| Synthetic emulator check | Observation |
+|---|---|
+| Supplied boxes for a number, English, Arabic and mixed text | 4/4 exact after recovering a dropped Latin word, up from 3/4 |
+| Model setup and four crops | 549 ms in one run, including 80, 64, 64 and 195 ms per crop |
+| Automatic Tesseract word boxes and neural rereading | Total 73124 and Date 2027 both matched |
+| Duplicate competing candidate | Ambiguous pair skipped |
+
+The timing excludes page detection. The linked run passed these OCR checks but timed out on the separate translation step. These fixtures cover single-word field pairing and a known mixed crop. Multi-column forms, general reading order, ARM64 memory and camera images still need validation.
 
 ### Real OCR and translation on the emulator
 
