@@ -18,4 +18,4 @@ base=https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/resolve
 fetch arabic.onnx inference.onnx 7998947 799113ebf267fbe742deb99eb36e8d42c9ddc5291ceacf92add41b4d52a59110
 timeout 360 adb shell am instrument -w -e class ai.tahadeab.aravision.WorkflowProbeTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/workflow-probe.txt
 adb logcat -d -v raw -s AraWorkflow:I | tee runtime-evidence/workflow-metrics.txt
-grep -q 'OK (3 tests)' runtime-evidence/workflow-probe.txt
+grep -q 'OK (4 tests)' runtime-evidence/workflow-probe.txt

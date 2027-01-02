@@ -29,6 +29,52 @@ class WorkflowProbeTest {
         }
     }
 
+    @Test fun columnBenchmark() {
+        check(ctx.packageName.endsWith(".emulator"))
+        val labels = setOf("Total", "Date", "Count", "Price")
+        for (variant in 0 until 12) {
+            val columns = 2 + variant % 2
+            val stacked = variant % 4 >= 2
+            val cell = 640
+            val step = if (stacked) 210 else 138
+            val page = Bitmap.createBitmap(columns * cell, 220 + 4 * step, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(page)
+                canvas.drawColor(Color.WHITE)
+                val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 44f + variant % 3 * 3 }
+                canvas.drawText("Order summary", 65f, 72f, ink)
+                val expected = mutableMapOf<Pair<Int, Int>, Pair<String, String>>()
+                for (col in 0 until columns) for (row in 0..3) {
+                    val label = labels.elementAt((row + col + variant) % 4)
+                    val value = (12000 + (variant * 793 + col * 213 + row * 97) % 87000).toString()
+                    val x = col * cell + 50 + (variant * 13 + col * 7) % 36
+                    val y = 165 + row * step
+                    val reverse = variant >= 8 && !stacked
+                    canvas.drawText(label, (x + if (reverse) 375 else 0).toFloat(), y.toFloat(), ink)
+                    canvas.drawText(value, (x + if (stacked || reverse) 0 else 375).toFloat(),
+                        (y + if (stacked) 76 else 0).toFloat(), ink)
+                    expected[col to row] = label to value
+                }
+                val start = System.nanoTime()
+                val result = SpatialReader.readPage(root, page, labels)
+                val ms = (System.nanoTime() - start) / 1000000
+                val remaining = expected.toMutableMap()
+                var correct = 0
+                for (reading in result.suggestions) {
+                    val a = reading.match.label
+                    val key = a.left / cell to ((a.top + a.bottom) / 2 - 100) / step
+                    if (remaining[key] == (a.text to reading.text)) {
+                        remaining.remove(key)
+                        correct++
+                    }
+                }
+                Log.i("AraWorkflow", "columns page=$variant n=${expected.size} predicted=${result.suggestions.size} correct=$correct ms=$ms")
+                Log.i("AraWorkflow", "fixture $variant " + result.suggestions.joinToString { it.match.label.text + "=" + it.text })
+                check(result.original.isNotBlank() && !page.isRecycled)
+            } finally { page.recycle() }
+        }
+    }
+
     @Test fun spatialReading() {
         check(ctx.packageName.endsWith(".emulator"))
         val dir = File(root, "tessdata")
