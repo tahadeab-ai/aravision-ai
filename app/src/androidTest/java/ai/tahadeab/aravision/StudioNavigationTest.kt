@@ -90,7 +90,7 @@ class StudioNavigationTest {
         dialog(R.string.studio_translation,R.string.summarize)
         for (id in listOf(R.string.wf_book_pdf, R.string.wf_images_pdf,
             R.string.wf_receipt_ledger, R.string.wf_notes_summary, R.string.wf_edit_text,
-            R.string.wf_invoice_csv, R.string.wf_exam_pdf, R.string.wf_contract_docx, R.string.wf_id_vault))
+            R.string.v2_invoice, R.string.v2_exam, R.string.v2_contract, R.string.v2_secure))
             dialog(id, R.string.wf_run)
         dialog(R.string.wf_compare_report, R.string.diff_compare)
         for(id in listOf(R.string.read_pdf,R.string.studio_sign,R.string.import_files)) picker(id)

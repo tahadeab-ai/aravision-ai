@@ -161,7 +161,11 @@ def run(tmp, psm):
             )
         ),
     )
+    variant = os.environ.get("ARAVISION_IMAGE_VARIANT", "original")
+    check(variant in ("original", "en_first", "upscale"), "Unsupported image variant")
+    languages = "eng+ara" if variant == "en_first" else "ara+eng"
     report = {
+        "variant": variant,
         "psm": [11, 3, 4] if psm == "vote" else int(psm),
         "dataset_rev": rev,
         "split": "validation",
@@ -237,11 +241,24 @@ def run(tmp, psm):
         for r in batch.to_pylist():
             gold = json.loads(r["ground_truth_json"])
             start = time.monotonic()
-            def read_mode(mode, image=r["image"]["bytes"]):
+            image_bytes = r["image"]["bytes"]
+            if variant == "upscale":
+                from io import BytesIO
+                from PIL import Image, ImageOps
+
+                with Image.open(BytesIO(image_bytes)) as source:
+                    gray = ImageOps.autocontrast(source.convert("L"))
+                    scale = min(2.0, 3000 / max(gray.size))
+                    resized = gray.resize(tuple(round(v * scale) for v in gray.size), Image.Resampling.LANCZOS)
+                    stream = BytesIO()
+                    resized.save(stream, format="PNG")
+                    image_bytes = stream.getvalue()
+
+            def read_mode(mode, image=image_bytes):
                 try:
                     result = subprocess.run(
                         ["tesseract", "stdin", "stdout", "--tessdata-dir", tmp,
-                         "-l", "ara+eng", "--psm", mode],
+                         "-l", languages, "--psm", mode],
                         input=image, stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL, timeout=45, check=True,
                     )

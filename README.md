@@ -173,6 +173,16 @@ The emulator used pre-staged, digest-checked files. This diagnostic does not mea
 
 **Workflow checks.** The Android organization test now seals a synthetic ID in the vault, verifies that chat excludes it, reopens a temporary copy and checks the restored image digest and cleanup. A searchable exam PDF fixture reopens with its supplied reference text and image intact. This tests export with supplied text, not handwriting removal or live OCR.
 
+**Does preprocessing help?** Three concurrent Kaggle CPU probes used the same 368 validation images and PSM 11. [Results and model digests](research/ocr_variant_results.json) · [Reproduction](research/OCR_VALIDATION.md)
+
+| Input and language order | Macro F1 | Vendor F1 | ID F1 | Total F1 | p95 |
+|---|---:|---:|---:|---:|---:|
+| Original, Arabic first | **44.64%** | 64.90% | 30.70% | 44.19% | 1,344 ms |
+| Original, English first | 41.80% | 65.90% | 17.17% | 45.37% | 1,334 ms |
+| Grayscale, autocontrast and resize | 42.68% | 69.42% | 19.05% | 46.55% | 2,492 ms |
+
+Resizing improved vendor and total extraction but reduced ID accuracy. Retain the original Arabic-first baseline. The 90% field target remains unmet. Shared CPU scheduling affects the latency figures.
+
 ### Search by meaning · البحث بالمعنى
 
 With the optional pack installed, an empty Library search offers **Search by meaning** for nonnumeric queries with at least three letters. It examines up to 64 OCR pages from up to 64 eligible documents in the current filters. Archived, trashed and private documents are excluded. The app offers at most one suggestion and requires a second document for comparison. These suggestions never become automatic citations.

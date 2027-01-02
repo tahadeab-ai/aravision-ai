@@ -88,3 +88,7 @@ Retain PSM 11 as the stronger research baseline. Minor gains on vendor and total
 ## Language pack comparison
 
 Run validation_ocr.py with ARAVISION_PSM=11 and ARAVISION_OCR_PACK=best. Private Kaggle CPU run aravision-best-4876022 checked the two upstream Git blob IDs before use. The reproduction script now pins the observed SHA-256 digests in [the results](ocr_best_results.json). The dataset, segmentation mode and field parser match the fast PSM 11 baseline. Normalized macro F1 declined by 8.73 percentage points, so the application pack remains unchanged.
+
+## Image and language order ablation
+
+Private Kaggle CPU run aravision-variants-5b02b2a launched three validation_ocr.py processes concurrently with ARAVISION_PSM=11, fast packs and ARAVISION_IMAGE_VARIANT set to original, en_first or upscale. The last arm converts to grayscale, applies autocontrast and resizes with Lanczos to twice the original dimensions capped at 3000 pixels on the longest edge. Measured time includes preprocessing. Each arm had 368 images from 92 groups and zero process failures. See [aggregates](ocr_variant_results.json). No independent test split was used.
