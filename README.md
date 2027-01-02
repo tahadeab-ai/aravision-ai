@@ -216,6 +216,22 @@ The neural network returned correct values for 89.16% of its predictions but rec
 
 The network uses 18 features, hidden layers of 24 and 12 units, seed 42 and a score threshold of 0.20. On Kaggle, exported parameters reproduced scikit-learn probabilities for held-out candidates. These development results do not measure independent test accuracy or Android performance. The app remains unchanged.
 
+### FieldRank v2 with neural text regions
+
+RapidOCR 3.10.1 used the PP-OCRv6 small detector and recognizer on Kaggle CPU. It returned 5,043 text regions across all 368 images. We matched field labels and patterns against region text, also checking compact forms of IDs, dates and amounts. Regions came from the detector without reference boxes. These are text regions, not supervised field boundaries.
+
+| Method | Macro F1 | Precision | Recall | Vendor F1 | ID F1 | Date F1 | Total F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FieldRank v1 MLP | 53.47% | 89.16% | 40.01% | 74.17% | 47.44% | 42.75% | 49.52% |
+| RapidOCR regions + label parser | 18.44% | 63.56% | 11.57% | 0.00% | 28.14% | 45.61% | 0.00% |
+| Combined logistic regression | 55.47% | 95.20% | 40.90% | 73.93% | 49.07% | 45.61% | 53.25% |
+| Combined MLP | 55.98% | 87.26% | 42.89% | 74.50% | 50.59% | 45.61% | 53.20% |
+| Candidate ceiling (uses labels) | 59.37% | 100.00% | 44.07% | 75.89% | 53.05% | 45.61% | 62.94% |
+
+Combining regions with three Tesseract passes raised macro F1 by **2.51 percentage points** over v1. Recall increased by 2.88 points while precision fell by 1.90 points. Logistic regression gave the highest predictive precision but missed more fields. The standalone label parser recovered no correct vendors or totals from RapidOCR alone. The candidate ceiling rose from 57.11% to 59.37%, still short of the 90% target. Next test Arabic recognition on crops that pair nearby labels and values.
+
+We froze the OCR engines and retrained the field scorers with 21 features on the same four grouped folds. Exported weights reproduced held-out scikit-learn probabilities. This comparison uses synthetic development data only. No changes were made to the Android app.
+
 ### Real OCR and translation on the emulator
 
 [Android 12 workflow probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53273543857/job/164979572236) · [Test source](app/src/androidTest/java/WorkflowProbeTest.kt)
