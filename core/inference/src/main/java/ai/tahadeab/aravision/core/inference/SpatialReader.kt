@@ -75,14 +75,18 @@ object SpatialReader {
     fun readPage(root: File, page: Bitmap, labels: Set<String>): PageResult {
         val words = OfflineText.withSession(root) { it.words(page) }
         val dir = File(root, "tessdata")
-        if (words.lines.size !in 1..512 || !File(dir, "arabic.onnx").isFile ||
+        if (words.lines.size > 512 || !File(dir, "arabic.onnx").isFile ||
             !File(dir, "arabic.txt").isFile) return PageResult(words.text, emptyList())
         val padded = words.lines.map {
             it.copy(left = maxOf(0, it.left - 6), top = maxOf(0, it.top - 6),
                 right = minOf(page.width, it.right + 6), bottom = minOf(page.height, it.bottom + 6))
         }
         val results = try {
-            probe(dir, page, padded, labels)
+            val regular = pair(padded, labels)
+            val alternate = if (regular.size < 16 && regular.size * 2 < padded.size + 1)
+                sparse(dir, page, labels) else emptyList()
+            if (alternate.size >= 2 && alternate.size >= regular.size) alternate
+            else probe(dir, page, padded, labels)
         } catch (_: IllegalArgumentException) {
             emptyList()
         } catch (_: ai.onnxruntime.OrtException) {
@@ -98,7 +102,101 @@ object SpatialReader {
     fun probe(root: File, page: Bitmap, lines: List<OfflineText.Line>, labels: Set<String>): List<Reading> {
         val matches = pair(lines, labels).filter { it.value.right <= page.width && it.value.bottom <= page.height }
         if (matches.isEmpty()) return emptyList()
-        require(matches.size <= 32)
+        return infer(root, page, matches.take(32))
+    }
+
+    // Estimate a small page tilt from horizontal ink projections. Only sparse, separated
+    // rows qualify. Dense paragraphs and photographs retain the word-based path.
+    private fun sparse(root: File, page: Bitmap, labels: Set<String>): List<Reading> {
+        val w = page.width
+        val h = page.height
+        if (w !in 240..3200 || h !in 160..3200 || w.toLong() * h > 4200000L) return emptyList()
+        val row = IntArray(w)
+        val tone = ByteArray(w * h)
+        var ink = 0
+        for (y in 0 until h) {
+            page.getPixels(row, 0, w, 0, y, w, 1)
+            for (start in 0 until w step 96) {
+                val end = minOf(start + 96, w)
+                var light = 0
+                for (x in start until end) light = maxOf(light, Color.green(row[x]))
+                for (x in start until end) {
+                    val gray = minOf(255, Color.green(row[x]) * 255 / maxOf(80, light))
+                    tone[y * w + x] = gray.toByte()
+                    if (gray < 145) ink++
+                }
+            }
+        }
+        if (ink !in 150..(w * h / 7)) return emptyList()
+        val pad = w / 12 + 4
+        val slopes = listOf(0, -9, 9, -17, 17, -26, 26, -35, 35, -44, 44, -52, 52)
+        val slope = slopes.maxBy { k ->
+            val bins = IntArray(h + 2 * pad)
+            for (y in 0 until h step 2) for (x in 0 until w step 3) {
+                if ((tone[y * w + x].toInt() and 255) < 145) bins[y + pad - (x - w / 2) * k / 1000]++
+            }
+            bins.sumOf { it.toLong() * it }
+        }
+        fun pixel(x: Int, y: Int): Int {
+            val sourceY = y + (x - w / 2) * slope / 1000
+            return if (sourceY in 0 until h) tone[sourceY * w + x].toInt() and 255 else 255
+        }
+        fun bands(counts: IntArray, gap: Int): List<IntRange> {
+            val out = mutableListOf<IntRange>()
+            var first = -1
+            var last = -1
+            for (i in counts.indices) if (counts[i] >= 2) {
+                if (first < 0 || i - last > gap) {
+                    if (first >= 0) out.add(first..last)
+                    first = i
+                }
+                last = i
+            }
+            if (first >= 0) out.add(first..last)
+            return out
+        }
+        val rows = IntArray(h)
+        for (y in 0 until h) for (x in 0 until w) if (pixel(x, y) < 145) rows[y]++
+        val spans = bands(rows, 9).filter { it.last - it.first >= 10 }
+        if (spans.size !in 2..10) return emptyList()
+        val boxes = mutableListOf<OfflineText.Line>()
+        for (span in spans) {
+            val cols = IntArray(w)
+            for (y in span) for (x in 0 until w) if (pixel(x, y) < 145) cols[x]++
+            val parts = bands(cols, maxOf(14, (span.last - span.first) / 2))
+            if (parts.size !in 2..8) continue
+            for (part in parts) {
+                val ys = span.filter { y -> part.any { x -> pixel(x, y) < 145 } }
+                if (ys.isEmpty()) continue
+                boxes.add(OfflineText.Line("?", maxOf(0, part.first - 6), maxOf(0, ys.first() - 6),
+                    minOf(w, part.last + 7), minOf(h, ys.last() + 7)))
+            }
+        }
+        if (boxes.size !in 4..32) return emptyList()
+        val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val g = pixel(x, y)
+                    row[x] = Color.rgb(g, g, g)
+                }
+                image.setPixels(row, 0, w, 0, y, w, 1)
+            }
+            val reads = infer(root, image, boxes.map { Match(it, it) })
+            val lines = reads.map { it.match.value.copy(text = it.text.trim().trimEnd(':')) }
+            fun original(b: OfflineText.Line): OfflineText.Line {
+                val dy = ((b.left + b.right) / 2 - w / 2) * slope / 1000
+                return b.copy(top = maxOf(0, b.top + dy), bottom = minOf(h, b.bottom + dy))
+            }
+            return pair(lines, labels).map { m ->
+                val r = reads[lines.indexOf(m.value)]
+                r.copy(match = Match(original(m.label), original(m.value)))
+            }
+        } finally { image.recycle() }
+    }
+
+    private fun infer(root: File, page: Bitmap, matches: List<Match>): List<Reading> {
+        require(matches.size in 1..32)
         val model = File(root, "arabic.onnx").also { require(it.length() == SpatialFiles.total) }.readBytes()
         SpatialFiles.checkHash(model, SpatialFiles.modelHash)
         val dict = File(root, "arabic.txt").also { require(it.length() in 1L..8192L) }.readBytes()
