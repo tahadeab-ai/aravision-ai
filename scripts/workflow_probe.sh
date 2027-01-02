@@ -14,6 +14,8 @@ fetch() {
 }
 fetch ara.traineddata ara.traineddata 1432056 e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729
 fetch eng.traineddata eng.traineddata 4113088 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+base=https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/resolve/14aaedcd75825982689ecf5cd64ab33ee083215a
+fetch arabic.onnx inference.onnx 7998947 799113ebf267fbe742deb99eb36e8d42c9ddc5291ceacf92add41b4d52a59110
 timeout 360 adb shell am instrument -w -e class ai.tahadeab.aravision.WorkflowProbeTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee runtime-evidence/workflow-probe.txt
 adb logcat -d -v raw -s AraWorkflow:I | tee runtime-evidence/workflow-metrics.txt
-grep -q 'OK (2 tests)' runtime-evidence/workflow-probe.txt
+grep -q 'OK (3 tests)' runtime-evidence/workflow-probe.txt

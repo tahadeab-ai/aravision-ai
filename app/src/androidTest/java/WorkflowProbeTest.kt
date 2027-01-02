@@ -1,6 +1,7 @@
 package ai.tahadeab.aravision
 
 import ai.tahadeab.aravision.core.inference.OfflineText
+import ai.tahadeab.aravision.core.inference.SpatialReader
 import ai.tahadeab.aravision.core.opencv.Preset
 import ai.tahadeab.aravision.core.opencv.TextModels
 import ai.tahadeab.aravision.core.opencv.enhance
@@ -26,6 +27,42 @@ class WorkflowProbeTest {
             val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 58f; color = Color.BLACK }
             lines.forEachIndexed { i, text -> canvas.drawText(text, 65f, 100f + i * 112f, ink) }
         }
+    }
+
+    @Test fun spatialReading() {
+        check(ctx.packageName.endsWith(".emulator"))
+        val dir = File(root, "tessdata")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("arabic.txt").bufferedReader().use {
+            File(dir, "arabic.txt").writeText(it.readLines().joinToString("\n"))
+        }
+        val page = Bitmap.createBitmap(1200, 480, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(page)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 48f; color = Color.BLACK }
+            val labels = setOf("ID", "Vendor", "Name", "Mixed")
+            val values = listOf("73124", "North", "النور", "النور ABC")
+            val lines = mutableListOf<OfflineText.Line>()
+            values.forEachIndexed { i, value ->
+                val y = 75 + i * 112
+                val label = labels.elementAt(i)
+                val x = if (i < 2) 410 else 110
+                val anchor = if (i < 2) 60 else 790
+                canvas.drawText(label, anchor.toFloat(), y.toFloat(), paint)
+                canvas.drawText(value, x.toFloat(), y.toFloat(), paint)
+                lines.add(OfflineText.Line(label, anchor, y - 54, anchor + 190, y + 18))
+                lines.add(OfflineText.Line("unknown", x - 6, y - 54, x + paint.measureText(value).toInt() + 7, y + 18))
+            }
+            check(SpatialReader.pair(lines.reversed(), labels).size == 4)
+            check(SpatialReader.pair(lines + lines[1].copy(text = "competing"), labels).size == 3)
+            val start = System.nanoTime()
+            val readings = SpatialReader.probe(dir, page, lines, labels)
+            val elapsed = (System.nanoTime() - start) / 1000000
+            val exact = readings.mapIndexed { i, reading -> reading.text == values[i] }
+            Log.i("AraWorkflow", "spatial exact=$exact totalMs=$elapsed cropMs=${readings.map { it.nanos / 1000000 }}")
+            check(readings.size == 4 && readings.all { it.text.isNotBlank() } && exact[0])
+            check(!page.isRecycled)
+        } finally { page.recycle() }
     }
 
     @Test fun examRoundTrip() {
