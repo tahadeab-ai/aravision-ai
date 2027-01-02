@@ -157,7 +157,7 @@ All four latest modes completed without process failures. The 90% field target r
 
 In the [development branch](https://github.com/tahadeab-ai/aravision-ai/pull/40), open the model manager and download **MiniLM · Experimental search** (127,493,916 bytes). The download enables local reranking. Remove the pack to clear the vector cache and return to BM25. The signed v1.2.0 download predates this feature.
 
-يعمل البحث النصي افتراضيًا. بعد تنزيل الحزمة، يعيد النموذج ترتيب ما يصل إلى 30 صفحة مطابقة على الجهاز. لا يمكنه العثور على صفحات لم تظهر أصلًا في نتائج البحث النصي.
+يعمل البحث النصي افتراضيًا. بعد تنزيل الحزمة، يعيد النموذج ترتيب ما يصل إلى 30 صفحة مطابقة على الجهاز. إذا لم تظهر نتائج نصية، اختر «البحث بالمعنى» لاقتراح مستند مرتبط ضمن التصفية الحالية. لا يُستخدم الاقتراح للإجابة في الدردشة.
 
 The app verifies the pinned tokenizer and INT8 model, combines keyword and vector ranks, then applies the existing citation checks. The SQLite cache stores vectors and hashed identifiers in private no-backup storage. Moving documents into the vault clears the cache. [Privacy](PRIVACY.md) · [Implementation and reproduction](research/SEMANTIC.md#android-candidate-reranker)
 
@@ -168,6 +168,16 @@ The app verifies the pinned tokenizer and INT8 model, combines keyword and vecto
 | One synthetic Arabic invoice question and three passages | Cosine similarity was 0.471 for the related English passage and −0.035 for the unrelated one. The first ranking took 1,162 ms. Process PSS sampled afterward was 183,415 KiB. |
 
 The emulator used pre-staged, digest-checked files. This diagnostic does not measure the in-app download, physical ARM64 inference, or real-library accuracy. The larger Kaggle experiments below evaluated separate retrieval methods.
+
+**Larger language packs.** On the same 368 validation images at PSM 11, [tessdata_best](research/ocr_best_results.json) improved vendor F1 from 64.90% to 70.63%, but document ID F1 dropped from 30.70% to 8.95%. Overall normalized macro F1 fell from **44.64% to 35.91%**. P95 was 2,664 ms versus 1,687 ms in the earlier Kaggle CPU run. No process failures occurred. We retained the fast packs. Timings are from separate runs.
+
+**Workflow checks.** The Android organization test now seals a synthetic ID in the vault, verifies that chat excludes it, reopens a temporary copy and checks the restored image digest and cleanup. A searchable exam PDF fixture reopens with its supplied reference text and image intact. This tests export with supplied text, not handwriting removal or live OCR.
+
+### Search by meaning · البحث بالمعنى
+
+With the optional pack installed, an empty Library search offers **Search by meaning** for nonnumeric queries with at least three letters. It examines up to 64 OCR pages from up to 64 eligible documents in the current filters. Archived, trashed and private documents are excluded. The app offers at most one suggestion and requires a second document for comparison. These suggestions never become automatic citations.
+
+In the [Android 12 probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53257054684/job/164927264968), a synthetic Arabic question with no lexical matches found the English invoice page. The lookup stopped suggesting it after it was hidden. On a separate fixed eight-document challenge, 6 of 16 positive questions received correct suggestions, 10 received none and no wrong document was suggested. None of the 8 absent questions received suggestions. Four positives and two negatives contained digits and bypassed inference. Among eligible queries this is **6/12 correct and 0/6 false accepts**. This small challenge tests the scoring rule, not real-world accuracy.
 
 ### Retrieval and answer safeguards
 

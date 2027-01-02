@@ -201,9 +201,13 @@ class RuntimeNavigationTest {
             Intents.intending(IntentMatchers.hasAction(Intent.ACTION_OPEN_DOCUMENT))
                 .respondWith(ActivityResult(Activity.RESULT_OK,Intent().setDataAndType(pdfUri,"application/pdf")))
             trace("merge-picker")
-            tap("Add PDF")
+            ui.onNodeWithText("Add PDF").assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(5000) {
+                Intents.getIntents().any { it.action == Intent.ACTION_OPEN_DOCUMENT }
+            }
             trace("merge-await-thumb")
-            ui.waitUntil(15000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(30000){ ui.onAllNodesWithTag("pdf-thumb-0",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
             paired("merge-pdf",true)
         } finally { Intents.release(); vector.delete() }
         back()

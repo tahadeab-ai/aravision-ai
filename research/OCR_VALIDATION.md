@@ -84,3 +84,7 @@ Kaggle CPU runs aravision-ocr-69648c0 and aravision-vote-556f833 used 368 synthe
 | Macro | 44.64% | 42.51% |
 
 Retain PSM 11 as the stronger research baseline. Minor gains on vendor and total do not compensate for the ID regression. The vote calls three processes per image. Different worker scheduling between runs prevents a controlled latency comparison. No production OCR change.
+
+## Language pack comparison
+
+Run validation_ocr.py with ARAVISION_PSM=11 and ARAVISION_OCR_PACK=best. Private Kaggle CPU run aravision-best-4876022 checked the two upstream Git blob IDs before use. The reproduction script now pins the observed SHA-256 digests in [the results](ocr_best_results.json). The dataset, segmentation mode and field parser match the fast PSM 11 baseline. Normalized macro F1 declined by 8.73 percentage points, so the application pack remains unchanged.

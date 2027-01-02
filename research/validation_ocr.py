@@ -169,6 +169,10 @@ def run(tmp, psm):
         "pins": pins,
     }
     root = Path(tmp)
+    best = os.environ.get("ARAVISION_OCR_PACK", "fast") == "best"
+    if best:
+        report["pack"] = "tessdata_best@62367fe704461011109aafb29855b0ebb74b6f3d"
+        report["pins"] = {}
     data = root / "val.parquet"
     report["sha256"] = fetch(
         session,
@@ -208,6 +212,12 @@ def run(tmp, psm):
     ).splitlines()[0]
     for lang, sha in pins.items():
         name = lang + ".traineddata"
+        if best:
+            expected = {'ara': 'ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896', 'eng': '8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba'}
+            url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/62367fe704461011109aafb29855b0ebb74b6f3d/"
+            report["pins"][lang] = fetch(session, url + name, root / name)
+            check(report["pins"][lang] == expected[lang], "Wrong best model hash")
+            continue
         check(
             fetch(
                 session,
