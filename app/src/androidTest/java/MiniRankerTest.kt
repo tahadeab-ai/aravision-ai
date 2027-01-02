@@ -53,6 +53,59 @@ class MiniRankerTest {
                 check(dao.relatedDocument(ctx, query, ids) == null)
             } finally { db.close() }
         }
+        // Reuse the frozen research challenge without changing the thresholds.
+        val corpus = listOf(
+            "فاتورة الإنترنت لشهر مايو",
+            "فاتورة الإنترنت لشهر يوليو",
+            "موعد عيادة القلب يوم السبت",
+            "موعد عيادة القلب يوم الأحد",
+            "Parcel delivery reference ZX120",
+            "Parcel delivery reference ZX102",
+            "Home insurance policy for flood damage",
+            "Home insurance policy for fire damage"
+        ).mapIndexed { i, text -> "challenge-$i" to text }
+        val positives = listOf(
+            "اشتراك الشبكة في مايو",
+            "May broadband bill",
+            "اشتراك الشبكة في يوليو",
+            "July broadband bill",
+            "زيارة طبيب القلب السبت",
+            "Saturday cardiology visit",
+            "زيارة طبيب القلب الأحد",
+            "Sunday cardiology visit",
+            "شحنة ZX120",
+            "tracking code ZX120",
+            "شحنة ZX102",
+            "tracking code ZX102",
+            "تأمين المنزل ضد الفيضانات",
+            "home flood coverage",
+            "تأمين المنزل ضد الحريق",
+            "home fire coverage"
+        )
+        val absent = listOf(
+            "فاتورة الإنترنت لشهر يونيو",
+            "موعد عيادة القلب يوم الجمعة",
+            "شحنة ZX121",
+            "تأمين ضد الزلازل",
+            "August broadband bill",
+            "Monday cardiology visit",
+            "tracking code ZX103",
+            "home theft coverage"
+        )
+        var correct = 0
+        var wrong = 0
+        var falseHits = 0
+        var skipped = 0
+        for ((i, prompt) in (positives + absent).withIndex()) {
+            if (!conceptQuery(prompt)) { skipped++; continue }
+            val similarities = MiniRanker.similarities(root, prompt, corpus) {}
+            val hit = relatedWinner(corpus.mapIndexed { j, pair -> pair.first to similarities[j] })
+            if (hit != null) {
+                if (i >= positives.size) falseHits++
+                else if (hit == "challenge-${i / 2}") correct++ else wrong++
+            }
+        }
+        android.util.Log.i("AraMini", "positives=${positives.size} correct=$correct wrong=$wrong absent=${absent.size} falseHits=$falseHits skipped=$skipped")
         MiniFiles.delete(root)
         check(!MiniFiles.verified(root) && !File(root, "index.db").exists())
     }
