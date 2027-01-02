@@ -29,7 +29,16 @@ class WorkflowProbeTest {
         }
     }
 
+    private fun prepareReader() {
+        val dir = File(root, "tessdata")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("arabic.txt").bufferedReader().use {
+            File(dir, "arabic.txt").writeText(it.readLines().joinToString("\n"))
+        }
+        check(File(dir, "arabic.onnx").length() == 7998947L)
+    }
+
     @Test fun columnBenchmark() {
+        prepareReader()
         check(ctx.packageName.endsWith(".emulator"))
         val labels = setOf("Total", "Date", "Count", "Price")
         for (variant in 0 until 12) {
@@ -57,6 +66,7 @@ class WorkflowProbeTest {
                 }
                 val start = System.nanoTime()
                 val result = SpatialReader.readPage(root, page, labels)
+                if (variant < 4) Log.i("AraWorkflow", "fixture $variant transcript=" + result.original.lines().joinToString("|"))
                 val ms = (System.nanoTime() - start) / 1000000
                 val remaining = expected.toMutableMap()
                 var correct = 0
@@ -76,11 +86,9 @@ class WorkflowProbeTest {
     }
 
     @Test fun spatialReading() {
+        prepareReader()
         check(ctx.packageName.endsWith(".emulator"))
         val dir = File(root, "tessdata")
-        InstrumentationRegistry.getInstrumentation().context.assets.open("arabic.txt").bufferedReader().use {
-            File(dir, "arabic.txt").writeText(it.readLines().joinToString("\n"))
-        }
         val page = Bitmap.createBitmap(1200, 480, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(page)
