@@ -95,8 +95,10 @@ class WorkflowProbeTest {
         tallPage()
     }
 
-    // Keep exploratory scores separate from the fixed 240-field numeric acceptance gate.
+    // Count missed fields as errors, independently of the 240-field numeric gate.
     private fun variedForms() {
+        var totalCorrect = 0
+        var totalExpected = 0
         val headings = listOf(
             listOf("Vendor", "Date", "Total"),
             listOf("المورد", "التاريخ", "المبلغ"),
@@ -164,6 +166,8 @@ class WorkflowProbeTest {
                     if (remaining[position] == (anchor.text to reading.text)) remaining.remove(position)
                 }
                 val correct = expected.size - remaining.size
+                totalCorrect += correct
+                totalExpected += expected.size
                 Log.i("AraWorkflow", "stress layout=${layouts[layout]} condition=$label expected=${expected.size} " +
                     "predicted=${result.suggestions.size} correct=$correct ms=$ms")
                 check(result.suggestions.distinctBy { it.match.value }.size == result.suggestions.size)
@@ -171,6 +175,9 @@ class WorkflowProbeTest {
                 if (page !== source) page.recycle()
                 source.recycle()
             }
+        }
+        check(totalExpected == 72 && totalCorrect * 10 >= totalExpected * 9) {
+            "Multilingual fields $totalCorrect/$totalExpected"
         }
     }
 
@@ -228,6 +235,16 @@ class WorkflowProbeTest {
             val fallback = SpatialReader.readPage(isolated, form, setOf("Total", "Date"))
             check(fallback.original == expected && fallback.suggestions.isEmpty())
             Log.i("AraWorkflow", "offline fallback passed after corrupt weights, corrupt dictionary and removal")
+            val download = Job()
+            try {
+                var last = 0L
+                SpatialFiles.install(isolated, dictionary, download) { bytes ->
+                    check(bytes in last..SpatialFiles.total)
+                    last = bytes
+                }
+                check(last == SpatialFiles.total && SpatialFiles.verified(isolated))
+                Log.i("AraWorkflow", "Fresh field reader installation verified bytes=$last")
+            } finally { download.cancel() }
         } finally { isolated.deleteRecursively() }
     }
 
