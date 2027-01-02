@@ -43,6 +43,30 @@ object SpatialReader {
         return matches.filter { m -> matches.count { it.value == m.value } == 1 }
     }
 
+    /** Single-token fields only. Retain the full transcript even when pairing abstains. */
+    data class PageResult(val original: String, val suggestions: List<Reading>)
+
+    fun readPage(root: File, page: Bitmap, labels: Set<String>): PageResult {
+        val words = OfflineText.withSession(root) { it.words(page) }
+        val dir = File(root, "tessdata")
+        if (words.lines.size !in 1..512 || !File(dir, "arabic.onnx").isFile ||
+            !File(dir, "arabic.txt").isFile) return PageResult(words.text, emptyList())
+        val padded = words.lines.map {
+            it.copy(left = maxOf(0, it.left - 6), top = maxOf(0, it.top - 6),
+                right = minOf(page.width, it.right + 6), bottom = minOf(page.height, it.bottom + 6))
+        }
+        val results = try {
+            probe(dir, page, padded, labels)
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        } catch (_: ai.onnxruntime.OrtException) {
+            emptyList()
+        } catch (_: java.io.IOException) {
+            emptyList()
+        }
+        return PageResult(words.text, results)
+    }
+
     private fun verify(bytes: ByteArray, hash: String) {
         require(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == hash)
     }

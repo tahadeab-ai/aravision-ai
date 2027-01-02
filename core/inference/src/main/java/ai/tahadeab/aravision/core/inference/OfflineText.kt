@@ -33,14 +33,19 @@ object OfflineText {
         private var open = true
         internal fun close() { open = false }
 
-        fun read(image: Bitmap, locate: Boolean = true): Recognition {
+        fun read(image: Bitmap, locate: Boolean = true): Recognition =
+            recognize(image, locate, TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)
+
+        internal fun words(image: Bitmap): Recognition =
+            recognize(image, true, TessBaseAPI.PageIteratorLevel.RIL_WORD)
+
+        private fun recognize(image: Bitmap, locate: Boolean, level: Int): Recognition {
             check(open && Thread.currentThread() === owner)
             engine.setImage(image)
             val text = engine.getUTF8Text().orEmpty().trim()
             val plain = Recognition(text, emptyList())
             if (!locate || text.isBlank()) return plain
             val iterator = engine.getResultIterator() ?: return plain
-            val level = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE
             try {
                 val lines = mutableListOf<Line>()
                 iterator.begin()

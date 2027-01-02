@@ -72,6 +72,15 @@ class WorkflowProbeTest {
             Log.i("AraWorkflow", "spatial exact=$exact totalMs=$elapsed cropMs=${readings.map { it.nanos / 1000000 }}")
             check(readings.size == 4 && exact.all { it }) { "Synthetic readings: ${readings.map { it.text }}" }
             check(!page.isRecycled)
+            val form = fixture("Total        73124", "Date         2027")
+            try {
+                val result = SpatialReader.readPage(root, form, setOf("Total", "Date"))
+                val pairs = result.suggestions.map { it.match.label.text to it.text }
+                Log.i("AraWorkflow", "automatic synthetic fields=$pairs")
+                check(result.original.contains("73124") && pairs.contains("Total" to "73124")) {
+                    "Synthetic form: ${result.original} / $pairs"
+                }
+            } finally { form.recycle() }
         } finally { page.recycle() }
     }
 
