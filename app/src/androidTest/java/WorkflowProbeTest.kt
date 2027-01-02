@@ -49,7 +49,17 @@ class WorkflowProbeTest {
                 val x = if (i < 2) 410 else 110
                 val anchor = if (i < 2) 60 else 790
                 canvas.drawText(label, anchor.toFloat(), y.toFloat(), paint)
-                canvas.drawText(value, x.toFloat(), y.toFloat(), paint)
+                // Layout performs bidi shaping for mixed text, unlike a single LTR drawText run.
+                val textPaint = android.text.TextPaint(paint)
+                val width = kotlin.math.ceil(textPaint.measureText(value)).toInt() + 4
+                val layout = android.text.StaticLayout.Builder.obtain(value, 0, value.length, textPaint, width)
+                    .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                    .setIncludePad(false).build()
+                check(layout.lineCount == 1)
+                canvas.save()
+                canvas.translate(x.toFloat(), (y - layout.getLineBaseline(0)).toFloat())
+                layout.draw(canvas)
+                canvas.restore()
                 lines.add(OfflineText.Line(label, anchor, y - 54, anchor + 190, y + 18))
                 lines.add(OfflineText.Line("unknown", x - 6, y - 54, x + paint.measureText(value).toInt() + 7, y + 18))
             }
@@ -60,7 +70,7 @@ class WorkflowProbeTest {
             val elapsed = (System.nanoTime() - start) / 1000000
             val exact = readings.mapIndexed { i, reading -> reading.text == values[i] }
             Log.i("AraWorkflow", "spatial exact=$exact totalMs=$elapsed cropMs=${readings.map { it.nanos / 1000000 }}")
-            check(readings.size == 4 && readings.all { it.text.isNotBlank() } && exact[0])
+            check(readings.size == 4 && exact.all { it }) { "Synthetic readings: ${readings.map { it.text }}" }
             check(!page.isRecycled)
         } finally { page.recycle() }
     }
