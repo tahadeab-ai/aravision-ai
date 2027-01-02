@@ -31,10 +31,17 @@ class RuntimeNavigationTest {
     private fun waitText(text:String) {
         ui.waitUntil(20000){ui.onAllNodesWithText(text,substring=true).fetchSemanticsNodes().isNotEmpty()}
     }
-    private fun waitForRotatedPage() {
+    private fun waitForRotatedPage(landscape: Boolean) {
         // Activity recreation may detach the old root before the new one is composed.
         ui.waitUntil(20000) {
-            ui.onAllNodesWithText("Page 1", substring = true)
+            var ready = false
+            ui.activityRule.scenario.onActivity { activity ->
+                val view = activity.window.decorView
+                ready = view.isAttachedToWindow && view.isLaidOut && view.hasWindowFocus() &&
+                    view.width > 0 && view.height > 0 && (view.width > view.height) == landscape &&
+                    activity.lifecycle.currentState == Lifecycle.State.RESUMED
+            }
+            ready && ui.onAllNodesWithText("Page 1", substring = true)
                 .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
     }
@@ -89,6 +96,7 @@ class RuntimeNavigationTest {
         // PixelCopy of the Compose root omits camera SurfaceView and can
         // invalidate a live backdrop layer. Capture the complete display.
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+        if (name == "07-landscape") check(bitmap.width > bitmap.height)
         val dir=File(context.getExternalFilesDir(null),"screens").apply { mkdirs() }
         File(dir,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
         val colors=mutableSetOf<Int>()
@@ -409,13 +417,13 @@ class RuntimeNavigationTest {
         try {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
             ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
-            waitForRotatedPage()
+            waitForRotatedPage(true)
             screen("07-landscape")
         } finally {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
         }
         ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
-        waitForRotatedPage()
+        waitForRotatedPage(false)
         back()
         destination("Home")
         // The only stored document was created via the disposable picker fixture above.

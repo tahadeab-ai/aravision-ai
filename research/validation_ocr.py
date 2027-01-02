@@ -146,7 +146,7 @@ def score(samples):
     return {"raw": field_metrics(raw), "normalized": field_metrics(clean)}
 
 
-def run(tmp, psm):
+def run(tmp, psm, collect=None):
     import pyarrow.parquet as pq
     import requests
     from requests.adapters import HTTPAdapter
@@ -236,7 +236,7 @@ def run(tmp, psm):
     elapsed = []
     failed = 0
     for batch in table.iter_batches(
-        batch_size=4, columns=["image", "ground_truth_json", "degradation_level"]
+        batch_size=4, columns=["image", "ground_truth_json", "degradation_level", "sample_id", "base_doc_id"]
     ):
         for r in batch.to_pylist():
             gold = json.loads(r["ground_truth_json"])
@@ -276,6 +276,8 @@ def run(tmp, psm):
                 failed += int(observed is None)
                 observed = observed or ""
             elapsed.append((time.monotonic() - start) * 1000)
+            if collect is not None:
+                collect(r["sample_id"], r["base_doc_id"], gold, observed)
             samples[r["degradation_level"]].append((gold, observed))
     peak = None
     if sys.platform == "linux":

@@ -185,6 +185,29 @@ Resizing improved vendor and total extraction but reduced ID accuracy. Retain th
 
 **Ten workflow entry points.** [Studio navigation](app/src/androidTest/java/ai/tahadeab/aravision/StudioNavigationTest.kt) opens and dismisses book PDF, image PDF, receipt ledger, comparison, editable text, notes summary, invoice CSV, searchable exam PDF, contract DOCX and vault workflows. It verifies that actions are disabled without inputs. The [output tests](app/src/androidTest/java/OrganizationTest.kt) reopen a bilingual comparison report and verify unchanged, removed and added lines. Library reports recheck both source revisions before saving. These checks do not cover every live OCR, translation, cancellation and storage-provider combination.
 
+### Field-specific OCR · اختيار إعداد القراءة بحسب الحقل
+
+On 368 synthetic images in 92 document groups, choosing settings per field raised normalized macro F1 from **44.64% to 46.61%**. Each of four folds kept related images together. Settings were selected on the other three folds. This is a development comparison on previously studied validation data.
+
+| Metric | Original PSM 11 | Per-field routing |
+|---|---:|---:|
+| Vendor F1 | 64.90% | 70.65% |
+| Document ID F1 | 30.70% | 31.24% |
+| Date F1 | 38.77% | 38.77% |
+| Total F1 | 44.19% | 45.79% |
+| Overall precision | 71.27% | 69.38% |
+| Overall recall | 34.19% | 37.07% |
+
+Precision declined, so this approach remains experimental. The 90% target has not been reached. [Aggregate results](research/field_routes_results.json) · [Routing procedure](research/field_routes.py)
+
+### Real OCR and translation on the emulator
+
+[Android 12 workflow probe](https://github.com/tahadeab-ai/aravision-ai/actions/runs/53273543857/job/164979572236) · [Test source](app/src/androidTest/java/WorkflowProbeTest.kt)
+
+- **Exam PDF** — Processed a synthetic page with the handwriting-removal preset, ran Tesseract on the cleaned JPEG, exported the searchable PDF and recovered the expected number from its text layer. The fixture contains printed text only, so it cannot measure handwriting removal quality.
+- **Bilingual contract** — Recognized English text from a rendered image, ran ML Kit English-to-Arabic translation, reopened the DOCX and verified source text, translated content and RTL markup. This checks the file path and scripts, not translation quality.
+- To reproduce, manually dispatch Android M2 with **Run real OCR and ML Kit translation with synthetic images** enabled. The runner stages digest-checked OCR packs. ML Kit needs network access for the first language download. No personal documents are used.
+
 ### Search by meaning · البحث بالمعنى
 
 With the optional pack installed, an empty Library search offers **Search by meaning** for nonnumeric queries with at least three letters. It examines up to 64 OCR pages from up to 64 eligible documents in the current filters. Archived, trashed and private documents are excluded. The app offers at most one suggestion and requires a second document for comparison. These suggestions never become automatic citations.

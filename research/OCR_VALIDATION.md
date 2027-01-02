@@ -92,3 +92,9 @@ Run validation_ocr.py with ARAVISION_PSM=11 and ARAVISION_OCR_PACK=best. Private
 ## Image and language order ablation
 
 Private Kaggle CPU run aravision-variants-5b02b2a launched three validation_ocr.py processes concurrently with ARAVISION_PSM=11, fast packs and ARAVISION_IMAGE_VARIANT set to original, en_first or upscale. The last arm converts to grayscale, applies autocontrast and resizes with Lanczos to twice the original dimensions capped at 3000 pixels on the longest edge. Measured time includes preprocessing. Each arm had 368 images from 92 groups and zero process failures. See [aggregates](ocr_variant_results.json). No independent test split was used.
+
+## Grouped field routing
+
+Run field_routes.py on Kaggle CPU alongside metrics.py and validation_ocr.py. Private run aravision-routes-e08cf37 evaluated the same 368 validation images. It sorts 92 base document IDs by SHA-256 and assigns every fourth group to one fold. For each field, the other 69 groups select a mode and optional fallback by normalized F1. A fallback fills missing readings only. The first option wins ties. All predictions are scored once on their respective 23 held-out groups. No final test split is accessed. Previous work on this validation set informed the candidate list.
+
+In [the aggregate output](field_routes_results.json), mode indices 0, 1 and 2 denote original PSM 11, original PSM 3 and resized PSM 11. Each pair gives primary and fallback, with null disabling fallback. The observed recall gain came with lower precision. Multiple passes increase computational cost. Do not infer performance of a single fixed production router.
