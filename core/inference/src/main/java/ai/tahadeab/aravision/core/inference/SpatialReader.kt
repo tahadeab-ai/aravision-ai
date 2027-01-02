@@ -68,45 +68,83 @@ object SpatialReader {
                     val w = box.right - box.left
                     val h = box.bottom - box.top
                     require(w.toLong() * h <= 4000000L)
-                    val width = (48.0 * w / h).roundToInt().coerceIn(32, 960)
-                    val stride = maxOf(320, width)
-                    val crop = Bitmap.createBitmap(page, box.left, box.top, w, h)
-                    val pixels = IntArray(width * 48)
-                    try {
-                        val scaled = Bitmap.createScaledBitmap(crop, width, 48, true)
-                        try { scaled.getPixels(pixels, 0, width, 0, 0, width, 48) }
-                        finally { if (scaled !== crop) scaled.recycle() }
-                    } finally { if (crop !== page) crop.recycle() }
-                    val input = FloatArray(stride * 48 * 3)
-                    pixels.forEachIndexed { i, color ->
-                        val gray = (0.299f * Color.red(color) + 0.587f * Color.green(color) +
-                            0.114f * Color.blue(color)) / 127.5f - 1f
-                        for (c in 0..2) input[(c * 48 + i / width) * stride + i % width] = gray
-                    }
-                    val raw = StringBuilder()
-                    OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, 48, stride.toLong())).use { tensor ->
-                        session.run(mapOf(session.inputNames.single() to tensor)).use { result ->
-                            val output = result[0] as OnnxTensor
-                            val shape = output.info.shape
-                            check(shape.size == 3 && shape[0] == 1L && shape[2] == symbols.size.toLong())
-                            val scores = output.floatBuffer
-                            var last = -1
-                            repeat(shape[1].toInt()) {
-                                var best = 0
-                                var peak = Float.NEGATIVE_INFINITY
-                                for (id in symbols.indices) {
-                                    val score = scores.get()
-                                    if (score > peak) { peak = score; best = id }
+                    val source = Bitmap.createBitmap(page, box.left, box.top, w, h)
+                    fun recognize(crop: Bitmap): String {
+                        val w = crop.width
+                        val h = crop.height
+                        val width = (48.0 * w / h).roundToInt().coerceIn(32, 960)
+                        val stride = maxOf(320, width)
+                        val pixels = IntArray(width * 48)
+                        try {
+                            val scaled = Bitmap.createScaledBitmap(crop, width, 48, true)
+                            try { scaled.getPixels(pixels, 0, width, 0, 0, width, 48) }
+                            finally { if (scaled !== crop) scaled.recycle() }
+                        } finally { if (crop !== source) crop.recycle() }
+                        val input = FloatArray(stride * 48 * 3)
+                        pixels.forEachIndexed { i, color ->
+                            val gray = (0.299f * Color.red(color) + 0.587f * Color.green(color) +
+                                0.114f * Color.blue(color)) / 127.5f - 1f
+                            for (c in 0..2) input[(c * 48 + i / width) * stride + i % width] = gray
+                        }
+                        val raw = StringBuilder()
+                        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, 48, stride.toLong())).use { tensor ->
+                            session.run(mapOf(session.inputNames.single() to tensor)).use { result ->
+                                val output = result[0] as OnnxTensor
+                                val shape = output.info.shape
+                                check(shape.size == 3 && shape[0] == 1L && shape[2] == symbols.size.toLong())
+                                val scores = output.floatBuffer
+                                var last = -1
+                                repeat(shape[1].toInt()) {
+                                    var best = 0
+                                    var peak = Float.NEGATIVE_INFINITY
+                                    for (id in symbols.indices) {
+                                        val score = scores.get()
+                                        if (score > peak) { peak = score; best = id }
+                                    }
+                                    if (best != last && best != 0) raw.append(symbols[best])
+                                    last = best
                                 }
-                                if (best != last && best != 0) raw.append(symbols[best])
-                                last = best
                             }
                         }
+                        val text = raw.toString().trim()
+                        return if (text.any { it in '\u0621'..'\u064a' }) {
+                            Bidi(text, Bidi.DIRECTION_RIGHT_TO_LEFT).writeReordered(Bidi.DO_MIRRORING.toInt())
+                        } else text
                     }
-                    val text = raw.toString().trim()
-                    val logical = if (text.any { it in '\u0621'..'\u064a' }) {
-                        Bidi(text, Bidi.DIRECTION_RIGHT_TO_LEFT).writeReordered(Bidi.DO_MIRRORING.toInt())
-                    } else text
+                    val logical = try {
+                        val whole = recognize(source)
+                        // Recover a dropped script only across a clear two-word gap.
+                        val hasArabic = whole.any { it in '\u0621'..'\u064a' }
+                        val hasLatin = whole.any { it in 'A'..'Z' || it in 'a'..'z' }
+                        if (hasArabic == hasLatin || w < h * 2 || w > 4096) whole else {
+                            val row = IntArray(w)
+                            val occupied = BooleanArray(w)
+                            for (y in 0 until h) {
+                                source.getPixels(row, 0, w, 0, y, w, 1)
+                                for (x in row.indices) if (Color.green(row[x]) < 150) occupied[x] = true
+                            }
+                            val gaps = mutableListOf<IntRange>()
+                            var prev = -1
+                            for (x in occupied.indices) if (occupied[x]) {
+                                if (prev >= 0 && x - prev - 1 >= maxOf(4, h / 6)) gaps.add(prev + 1 until x)
+                                prev = x
+                            }
+                            val gap = gaps.maxByOrNull { it.last - it.first }
+                            if (gap == null || gap.first < h / 2 || w - gap.last < h / 2) whole else {
+                                val cut = (gap.first + gap.last) / 2
+                                val left = recognize(Bitmap.createBitmap(source, 0, 0, cut, h))
+                                val right = recognize(Bitmap.createBitmap(source, cut, 0, w - cut, h))
+                                val arabic = Regex("[\u0621-\u064a]+")
+                                val latin = Regex("[a-zA-Z]+")
+                                when {
+                                    whole != left && whole != right -> whole
+                                    arabic.matches(right) && latin.matches(left) -> "$right $left"
+                                    latin.matches(right) && arabic.matches(left) -> "$left $right"
+                                    else -> whole
+                                }
+                            }
+                        }
+                    } finally { if (source !== page) source.recycle() }
                     Reading(match, logical, System.nanoTime() - start)
                 }
             }
