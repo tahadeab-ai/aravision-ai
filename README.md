@@ -183,6 +183,8 @@ The emulator used pre-staged, digest-checked files. This diagnostic does not mea
 
 Resizing improved vendor and total extraction but reduced ID accuracy. Retain the original Arabic-first baseline. The 90% field target remains unmet. Shared CPU scheduling affects the latency figures.
 
+**Ten workflow entry points.** [Studio navigation](app/src/androidTest/java/ai/tahadeab/aravision/StudioNavigationTest.kt) opens and dismisses book PDF, image PDF, receipt ledger, comparison, editable text, notes summary, invoice CSV, searchable exam PDF, contract DOCX and vault workflows. It verifies that actions are disabled without inputs. The [output tests](app/src/androidTest/java/OrganizationTest.kt) reopen a bilingual comparison report and verify unchanged, removed and added lines. Library reports recheck both source revisions before saving. These checks do not cover every live OCR, translation, cancellation and storage-provider combination.
+
 ### Search by meaning · البحث بالمعنى
 
 With the optional pack installed, an empty Library search offers **Search by meaning** for nonnumeric queries with at least three letters. It examines up to 64 OCR pages from up to 64 eligible documents in the current filters. Archived, trashed and private documents are excluded. The app offers at most one suggestion and requires a second document for comparison. These suggestions never become automatic citations.

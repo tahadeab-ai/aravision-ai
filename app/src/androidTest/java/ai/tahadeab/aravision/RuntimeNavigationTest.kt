@@ -31,6 +31,13 @@ class RuntimeNavigationTest {
     private fun waitText(text:String) {
         ui.waitUntil(20000){ui.onAllNodesWithText(text,substring=true).fetchSemanticsNodes().isNotEmpty()}
     }
+    private fun waitForRotatedPage() {
+        // Activity recreation may detach the old root before the new one is composed.
+        ui.waitUntil(20000) {
+            ui.onAllNodesWithText("Page 1", substring = true)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+    }
     private fun separate(vararg nodes:SemanticsNodeInteraction) {
         val bounds=nodes.map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
         for(i in bounds.indices) for(j in 0 until i)
@@ -402,13 +409,13 @@ class RuntimeNavigationTest {
         try {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
             ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE}
-            waitText("Page 1")
+            waitForRotatedPage()
             screen("07-landscape")
         } finally {
             instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
         }
         ui.waitUntil(15000){context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}
-        waitText("Page 1")
+        waitForRotatedPage()
         back()
         destination("Home")
         // The only stored document was created via the disposable picker fixture above.
