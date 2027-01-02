@@ -355,7 +355,8 @@ internal fun SmartWorkflowsDialog(
                                     revision.verifiedInput()
                                 }
                                 check(inputs.any { !it.ocrText.isNullOrBlank() })
-                                SearchablePdfExporter.export(inputs, out)
+                                val exportJob = currentCoroutineContext()[Job]!!
+                                SearchablePdfExporter.export(inputs, out) { exportJob.ensureActive() }
                                 out
                             }
                             pendingFile = pdfFile

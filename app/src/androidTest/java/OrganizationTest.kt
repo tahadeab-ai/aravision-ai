@@ -3,6 +3,8 @@ package ai.tahadeab.aravision
 import ai.tahadeab.aravision.core.database.*
 import ai.tahadeab.aravision.core.common.ReceiptLedger
 import ai.tahadeab.aravision.core.common.StructuredExtractor
+import ai.tahadeab.aravision.core.pdf.PdfTextExtractor
+import ai.tahadeab.aravision.core.pdf.SearchablePdfExporter
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
 import java.util.UUID
@@ -130,6 +132,36 @@ class OrganizationTest {
                 spread.outputStream().use { check(sample.compress(android.graphics.Bitmap.CompressFormat.JPEG,96,it)) }
             } finally { sample.recycle() }
             val before = ImageRevision.hash(spread)
+            val exam = File(context.cacheDir, "exam-" + UUID.randomUUID() + ".pdf")
+            try {
+                PdfTextExtractor.init(context)
+                val input = SearchablePdfExporter.PageInput(spread, "Exam reference ABC731", 602, 440,
+                    requireImage = true)
+                SearchablePdfExporter.export(listOf(input), exam)
+                assertTrue(PdfTextExtractor.extract(exam).contains("ABC731"))
+                ReadingSession(exam).use { reader ->
+                    val bitmap = reader.image(0, 602)
+                    val y = bitmap.height / 2
+                    assertTrue(android.graphics.Color.red(bitmap.getPixel(bitmap.width / 4, y)) < 64)
+                    assertTrue(android.graphics.Color.red(bitmap.getPixel(bitmap.width * 3 / 4, y)) > 190)
+                }
+            } finally { exam.delete() }
+            assertArrayEquals(before, ImageRevision.hash(spread))
+            val privateId = UUID.randomUUID().toString()
+            docs.save(DocumentEntity(privateId, "Synthetic ID", 1L), listOf(
+                PageEntity(UUID.randomUUID().toString(), privateId, 0, spread.path, ocrText = "vaultfixture")))
+            val privateIds = setOf(privateId)
+            moveVaultDocuments(context, docs, privateIds, true)
+            assertTrue(VaultCrypto.isEncrypted(spread))
+            assertTrue(privateId in context.excludedFromChat())
+            assertTrue(docs.libraryEvidence(context, "vaultfixture", privateId).first.isEmpty())
+            val unlocked = VaultCrypto.decryptToEphemeral(spread, context.cacheDir)
+            assertArrayEquals(before, ImageRevision.hash(unlocked))
+            moveVaultDocuments(context, docs, privateIds, false)
+            assertFalse(unlocked.exists())
+            assertFalse(privateId in context.excludedFromChat())
+            assertArrayEquals(before, ImageRevision.hash(spread))
+            assertEquals(privateId, docs.libraryEvidence(context, "vaultfixture", privateId).first.single().documentId)
             for (book in listOf(false,true)) {
                 val output = File(context.cacheDir,"test-"+UUID.randomUUID()+".pdf")
                 try {
