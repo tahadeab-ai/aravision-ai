@@ -83,6 +83,13 @@ internal suspend fun LibraryDao.workflowInput(ctx: Context, id: String): Workflo
     })
 }
 
+internal suspend fun bilingualContract(text: String): String {
+    val fromArabic = ai.tahadeab.aravision.core.inference.TranslationSupport.detectSourceLang(text) == "ar"
+    val translated = translateLocal(text, fromArabic)
+    check(translated.isNotBlank())
+    return text + "\n\n—\n\n" + translated + "\n"
+}
+
 internal fun writeReviewedText(target: File, kind: WorkflowKind, title: String, body: String) {
     require(body.isNotBlank())
     when (kind) {
@@ -376,22 +383,10 @@ internal fun SmartWorkflowsDialog(
 
                         currentStep = 1
                         updateStep(1, StepStatus.RUNNING)
-                        val fromArabic = text.any { it.code in 0x600..0x6FF }
-                        val translated = withContext(Dispatchers.IO) {
-                            translateLocal(text, fromArabic)
-                        }
+                        val bilingualBody = withContext(Dispatchers.IO) { bilingualContract(text) }
                         updateStep(1, StepStatus.DONE)
-
                         currentStep = 2
                         updateStep(2, StepStatus.RUNNING)
-                        val bilingualBody = buildString {
-                            appendLine(text)
-                            appendLine()
-                            appendLine("—")
-                            appendLine()
-                            appendLine(translated)
-                        }
-                        check(translated.isNotBlank())
                         reviewTitle = doc.title
                         reviewText = bilingualBody
                     }

@@ -15,6 +15,10 @@ if [[ "${2:-offline}" == mini ]]; then
     bash scripts/mini_probe.sh
     adb shell pm clear "$pkg"
 fi
+if [[ "${3:-normal}" == workflows ]]; then
+    bash scripts/workflow_probe.sh
+    adb shell pm clear "$pkg"
+fi
 timeout 150 adb shell am instrument -w -e class ai.tahadeab.aravision.PerformanceTest ai.tahadeab.aravision.emulator.test/androidx.test.runner.AndroidJUnitRunner | tee runtime-evidence/performance.txt
 grep -q 'OK (1 test)' runtime-evidence/performance.txt
 adb logcat -d -s AraPerf:I -v raw | tee runtime-evidence/metrics.txt
